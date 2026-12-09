@@ -5,6 +5,7 @@ import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import {
   BookOpenIcon,
   GithubIcon,
+  TerminalIcon,
   HomeIcon,
   LanguagesIcon,
   UserRoundIcon,
@@ -15,7 +16,7 @@ import NextLink from "next/link";
 const BLOG_URL = "https://blog.youngwon.me";
 const GITHUB_URL = "https://github.com/yw7148";
 
-export default function Navbar({ showAccount }: { showAccount: boolean }) {
+export default function Navbar({ showAccount, devhubUrl }: { showAccount: boolean; devhubUrl?: string }) {
   const locale = useLocale();
   const pathname = usePathname();
   const router = useRouter();
@@ -26,6 +27,7 @@ export default function Navbar({ showAccount }: { showAccount: boolean }) {
           navigation: "사이트 메뉴",
           portfolio: "포트폴리오",
           blog: "블로그",
+          devhub: "DevHub",
           github: "GitHub (새 창)",
           locale: "English",
           theme: "테마 전환",
@@ -35,6 +37,7 @@ export default function Navbar({ showAccount }: { showAccount: boolean }) {
           navigation: "Site navigation",
           portfolio: "Portfolio",
           blog: "Blog",
+          devhub: "DevHub",
           github: "GitHub (new tab)",
           locale: "Korean",
           theme: "Toggle theme",
@@ -61,6 +64,11 @@ export default function Navbar({ showAccount }: { showAccount: boolean }) {
         >
           <BookOpenIcon aria-hidden="true" />
         </a>
+        {devhubUrl ? (
+          <a className="dock-item" href={devhubUrl} aria-label={labels.devhub} data-tooltip="DevHub">
+            <TerminalIcon aria-hidden="true" />
+          </a>
+        ) : null}
 
         <span className="dock-separator" aria-hidden="true" />
 

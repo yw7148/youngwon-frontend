@@ -56,6 +56,10 @@ export default async function LocaleLayout({
     notFound();
   }
 
+  const configuredDevhubUrl = process.env.PORTFOLIO_DEVHUB_URL?.trim();
+  const devhubUrl = configuredDevhubUrl && URL.canParse(configuredDevhubUrl) &&
+    new URL(configuredDevhubUrl).protocol === "https:" ? configuredDevhubUrl : undefined;
+
   return (
     <NextIntlClientProvider locale={locale} messages={{}}>
       <ThemeProvider attribute="class" defaultTheme="light">
@@ -70,7 +74,7 @@ export default async function LocaleLayout({
             <a className="skip-link" href="#main-content">
               {locale === "ko" ? "본문으로 이동" : "Skip to content"}
             </a>
-            <Navbar showAccount={getUserAuthConfig() !== null} />
+            <Navbar showAccount={getUserAuthConfig() !== null} devhubUrl={devhubUrl} />
             <div className="absolute inset-0 top-0 left-0 right-0 h-[120px] overflow-hidden z-0">
               <FlickeringGrid
                 className="h-full w-full"

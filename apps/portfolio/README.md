@@ -141,3 +141,11 @@ Run from the monorepo root.
 npm run lint
 npm run build
 ```
+
+## DevHub navigation
+
+Set `PORTFOLIO_DEVHUB_URL` to the reachable HTTPS DevHub URL for the target
+environment. The link is omitted when the variable is unset. For a preview
+use the dedicated DevHub preview URL; for production set
+`https://devhub.youngwon.me` only after DNS, TLS and the DevHub deployment
+are verified. DevHub links back to the Portfolio and Blog.
