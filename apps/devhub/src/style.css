@@ -1,0 +1,30 @@
+:root {
+  color: #203b36;
+  background: #f3f6f1;
+  font: 16px/1.6 system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { max-width: 780px; margin: 0 auto; padding: 24px 20px; }
+header, nav { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+header { justify-content: space-between; border-bottom: 1px solid #cfdad2; padding-bottom: 14px; }
+a { color: #245744; }
+a[aria-current] { text-decoration-thickness: 2px; font-weight: 650; }
+h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); }
+h2 { font-size: 1.2rem; }
+.panel, .counts > div { background: white; border: 1px solid #cfdad2; border-radius: 10px; padding: 16px; }
+.panel { margin: 14px 0; }
+.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 10px; }
+dd { margin: 0; font-size: 1.7rem; font-weight: 650; }
+.recent { padding-left: 24px; }
+button, input, select, textarea { font: inherit; max-width: 100%; }
+input, select, textarea { padding: 8px; border: 1px solid #82968b; border-radius: 5px; }
+label { display: block; margin-bottom: 10px; }
+input, select { margin-inline-start: 8px; }
+textarea { display: block; width: 100%; margin-top: 4px; }
+button { padding: 8px 14px; color: white; background: #245744; border: 1px solid #245744; border-radius: 5px; cursor: pointer; }
+button:disabled { opacity: .65; cursor: default; }
+.secondary { color: #245744; background: transparent; }
+.message { padding-top: 12px; border-top: 1px solid #cfdad2; }
+.message p { white-space: pre-wrap; overflow-wrap: anywhere; }
+[role="status"]:empty { display: none; }
