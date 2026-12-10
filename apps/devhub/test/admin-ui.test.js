@@ -64,7 +64,7 @@ test('authorized owner receives only the private module, never conversation data
   assert.match(response.headers['Cache-Control'], /private, no-store/)
   assert.equal(response.headers['Vary'], 'Authorization')
   assert.equal(response.failure, undefined)
-  assert.match(response.body.toString(), /비서 작업실/)
+  assert.match(response.body.toString(), /영원의 작업대/)
   assert.doesNotMatch(response.body.toString(), /TEST_ONLY_PRIVATE_CONVERSATION/)
 })
 
@@ -92,7 +92,7 @@ test('deployed handler finds its private bundle from the monorepo root', async (
     await handler({ method: 'GET', headers: { authorization: 'Bearer owner' } }, response)
     assert.equal(response.statusCode, 200)
     assert.match(headers['Content-Type'], /javascript/)
-    assert.match(response.body.toString(), /비서 작업실/)
+    assert.match(response.body.toString(), /영원의 작업대/)
     assert.doesNotMatch(response.body.toString(), /TEST_ONLY_PRIVATE_CONVERSATION/)
   } finally {
     process.chdir(previousCwd)
@@ -104,10 +104,10 @@ test('deployed handler finds its private bundle from the monorepo root', async (
 test('public build has no conversation bundle, task routes or preload', async () => {
   const dist = new URL('../dist/', import.meta.url)
   const html = await readFile(new URL('index.html', dist), 'utf8')
-  assert.doesNotMatch(html, /modulepreload|admin\.js|비서 작업실/)
+  assert.doesNotMatch(html, /modulepreload|admin\.js|영원의 작업대/)
   const assets = await readdir(new URL('assets/', dist))
   for (const filename of assets) {
     const source = await readFile(new URL('assets/' + filename, dist), 'utf8')
-    assert.doesNotMatch(source, /\/api\/(summary|tasks)|비서 작업실|선택한 대화|TEST_ONLY_PRIVATE_CONVERSATION|Hermes/)
+    assert.doesNotMatch(source, /\/api\/(summary|tasks|notes)|영원의 작업대|선택한 대화|TEST_ONLY_PRIVATE_CONVERSATION|Hermes/)
   }
 })

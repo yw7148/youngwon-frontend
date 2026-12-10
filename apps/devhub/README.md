@@ -6,8 +6,8 @@ remain in the [Devhub backend repository](https://github.com/yw7148/devhub).
 ## Source and API contract
 
 The UI was imported from [devhub@a44bf69](https://github.com/yw7148/devhub/tree/a44bf690fe233cb0237646eb260580ac7d96e5fe/frontend).
-The type snapshot in `src/api-contract.ts` comes from
-[`shared/api.ts` at the same commit](https://github.com/yw7148/devhub/blob/a44bf690fe233cb0237646eb260580ac7d96e5fe/shared/api.ts).
+The type snapshot in `src/api-contract.ts` follows
+[Devhub's worktable API contract](https://github.com/yw7148/devhub/blob/24042f39e77eae4f787a20adc34519426ae993ba/shared/api.ts).
 The backend owns the contract. Update the snapshot and validate compatibility
 when the backend contract changes.
 
@@ -15,6 +15,23 @@ when the backend contract changes.
 - `GET /api/tasks` returns the owner's conversation list.
 - `POST /api/tasks` accepts a new task (`task: null`) or a follow-up message and
   returns HTTP 202 with its task ID. An active task can return HTTP 409.
+- `GET /api/notes` lists private notes; `POST /api/notes` creates one with `{memo}`.
+  `PUT /api/notes/{id}` edits it and `DELETE /api/notes/{id}` deletes it (409
+  while published).
+- Owner-only `PUT /api/tasks/{id}/publication` and
+  `PUT /api/notes/{id}/publication` accept separately authored
+  `{title, memo, link}` and return a public note. DELETE on that route
+  unpublishes it without deleting the private source. Existing publications
+  appear as optional `publication` in the private task/note lists.
+- Anonymous `GET /api/public/notes` returns only
+  `{id, title, memo, link, publishedAt}[]`. Public IDs are independent UUIDs,
+  not private source IDs. The web client does not send credentials to this
+  endpoint. The backend's integer IDs are parsed losslessly in the protected
+  module to preserve legacy SQLite IDs.
+
+Deployment depends on [DevHub PR #11](https://github.com/yw7148/devhub/pull/11)
+and [Gateway PR #8](https://github.com/yw7148/gateway-server/pull/8) being
+deployed with the new routes and CORS before this UI is released.
 
 The browser calls the Gateway, which verifies and authorizes the owner's Bearer
 access token for the protected endpoints. The Gateway forwards approved requests
@@ -79,13 +96,17 @@ The Portfolio Vercel project continues to use `apps/portfolio`.
 
 ## Public and administrator boundary
 
-The public homepage is a worktable of manually selected notes in `src/notes.ts`.
-Each note links directly to a public merged change or a published blog post; it
-is not a live task list. The CDN work is represented by a single note linked to
+The public homepage is a worktable of manually selected notes in `src/notes.ts`
+and intentionally published notes fetched from the anonymous projection.
+Each curated note links directly to a public merged change or a published blog
+post; the public homepage is not a live task list. The CDN work is represented by a single note linked to
 [merged PR #31](https://github.com/yw7148/youngwon-frontend/pull/31).
 The page makes no task API calls and displays no private operational metadata.
-Keep new notes grounded in publicly available artifacts; do not derive them
-from workroom conversations or status data.
+The administrator writes a separate public title, memo and optional HTTPS
+link, reviews the preview and explicitly commits publication; private text
+is never auto-populated. Update and unpublish are available in the source
+detail. Public rendering projects the public fields only, with no source data,
+and refreshes on page focus/history restore.
 
 The public dock shares `packages/site-dock/dock.css` with Portfolio, matching
 the Blog dock dimensions, positioning, interaction, palette and breakpoints.
@@ -93,7 +114,7 @@ The notes are in reading order in the DOM, with CSS-only placement on larger
 screens. Opening a note uses a native modal dialog; Escape or the close button
 returns focus to the originating note.
 
-`build:private` bundles the existing workroom and status dashboard as one module
+`build:private` bundles the personal worktable, conversation and notes editor as one module
 in `.private/admin.js`, outside `dist`. Vercel's install command generates
 the module before function packaging, and its build command also generates it
 for local/CI validation. The Vercel function `GET /api/admin-ui` includes that
@@ -106,8 +127,9 @@ Unexpected upstream failures and missing module errors log only fixed stage name
 (no tokens, upstream bodies, or exception details).
 The browser loads this module only after a successful owner authorization,
 revokes the temporary module URL, and unmounts the workroom on logout, expiry,
-or authorization failure. Tokens, drafts and task responses are not persisted.
-The public bundle includes only the anonymous home and the login gate.
+or authorization failure. Tokens, unsaved drafts and task responses are not persisted in browser
+storage. A refresh requires reauthentication by design; saved tasks, notes and
+publications persist on the server. The public bundle includes only the anonymous home and the login gate.
 
 The Gateway must enforce owner authorization on **all** private endpoints,
 including summary, and return no-store responses. The frontend gate is not a
@@ -121,3 +143,28 @@ authorization gate and public output. Verify public home, direct SPA routes,
 OIDC callback, ordinary account denial, authenticated task list, task submissions,
 polling, token expiry and logout before rollout. Real OIDC preview login still
 requires an explicitly registered preview callback and Gateway CORS origin.
+
+### Synthetic browser verification
+
+Run the CI browser flow locally with Node 24:
+
+```sh
+npx playwright install chromium
+npm run test:browser --workspace=devhub-frontend
+```
+
+The script launches an isolated, synthetic loopback API and Vite server with a
+fixture-only owner key. It tests login, opening an actual task response,
+follow-up and new task submission, polling, private note creation/search/edit/
+delete, preview before any publication request, explicit publish/edit/unpublish
+for tasks and notes, anonymous isolation, reload/re-login persistence, keyboard
+focus, mobile touch and logout. CI uses the contract fixture; to test the real
+backend implementation locally, build the coordinated DevHub backend and set
+`DEVHUB_BACKEND_DIR` to its `backend` directory. The script will start it with
+a fresh temporary SQLite database and synthetic Hermes server, never an existing
+DB or real account.
+
+Optional `DEVHUB_CAPTURE_DIR` writes **synthetic-only** desktop/mobile captures
+and public projection previews; `DEVHUB_CHROME` can specify an installed Chrome.
+Do not capture or publish operational conversations. The test uses the
+development-only key gate; actual OIDC rollout remains a separate smoke check.
