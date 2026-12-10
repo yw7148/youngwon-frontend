@@ -28,6 +28,7 @@ const eslintConfig = defineConfig([
         '**/out/**',
         '**/build/**',
         '**/dist/**',
+        'apps/devhub/.private/**',
         '**/next-env.d.ts',
     ]),
 ])

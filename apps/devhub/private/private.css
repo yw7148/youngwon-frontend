@@ -1,0 +1,15 @@
+.private-workroom { max-width: 780px; margin-top: 24px; }
+.private-workroom h2 { font-size: 1.4rem; margin: 12px 0; }
+.private-workroom h3 { font-size: 1.1rem; }
+.private-workroom .panel, .private-workroom .counts > div { background: white; border: 1px solid #cfdad2; border-radius: 10px; padding: 16px; }
+.private-workroom .panel { margin: 14px 0; }
+.private-workroom .counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 10px; }
+.private-workroom dd { margin: 0; font-size: 1.7rem; font-weight: 650; }
+.private-workroom .recent { padding-left: 24px; }
+.private-workroom input, .private-workroom select, .private-workroom textarea { font: inherit; max-width: 100%; padding: 8px; border: 1px solid #82968b; border-radius: 5px; }
+.private-workroom label { display: block; margin-bottom: 10px; }
+.private-workroom select { margin-inline-start: 8px; }
+.private-workroom textarea { display: block; width: 100%; margin-top: 4px; }
+.private-workroom .secondary { color: #245744; background: transparent; }
+.private-workroom .message { padding: 12px 0; border-top: 1px solid #cfdad2; }
+.private-workroom .message p { white-space: pre-wrap; overflow-wrap: anywhere; }
