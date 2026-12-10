@@ -132,7 +132,30 @@ With no configuration, only the explicit model-unconfigured state is shown;
 the service does not substitute generated or fixed mock answers. A request
 failure preserves the input and current draft so the same answer can be retried.
 
-### Enable the real model (separate rollout)
+### Protected Vercel Preview (OIDC)
+
+For a deliberately protected PR preview, set only the non-secret variable
+`DEVHUB_PROMISE_GATEWAY_PREVIEW_MODEL=meta/muse-ember-1.1` in the DevHub
+project's Preview environment **for that Git branch**. Redeploy the PR
+preview and use its normal Vercel Authentication. This is an independent
+preview-only switch: it requires Vercel's Preview runtime and the project's
+per-invocation `x-vercel-oidc-token`, never pulls a local token or uses an
+API key, and does not fall back to the direct provider. Keep it unset in
+other environments. Do not use it for an unprotected deployment.
+
+The request uses [Gateway OIDC](https://vercel.com/docs/ai-gateway/authentication-and-byok/oidc)
+and [OpenResponses](https://vercel.com/docs/ai-gateway/sdks-and-apis/openresponses)
+with the same schema and evidence validation. It pins the Meta provider and
+model, supplies no fallback models or tools, and selects minimal reasoning
+and at most 1,600 output tokens. The
+[public model endpoint catalog](https://ai-gateway.vercel.sh/v1/models/meta/muse-ember-1.1/endpoints)
+must confirm zero text input/output/reasoning/cache-read rates and structured
+outputs before each model invocation; if this check fails, no model is called.
+Web search is billable and is not enabled. Model availability and account
+restrictions still apply. Never change billing or account settings merely to
+make a smoke test pass.
+
+### Enable the direct OpenAI model (separate public rollout)
 
 Use a dedicated, authorized OpenAI project key, with provider access to a
 [Responses API model supporting strict Structured Outputs](https://developers.openai.com/api/reference/resources/responses/methods/create).

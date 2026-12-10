@@ -1,6 +1,8 @@
 const fields = ['audience', 'context', 'change', 'criterion']
 const maxBody = 64 * 1024
 const maxTurns = 10
+const previewModel = 'meta/muse-ember-1.1'
+const gatewayOrigin = 'https://ai-gateway.vercel.sh'
 
 const object = (properties) => ({
   type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
@@ -52,9 +54,46 @@ function validateOutput(data, input) {
   })
 }
 
-function config(env) {
-  return env.DEVHUB_PROMISE_AI_ENABLED === 'true' &&
-    Boolean(env.DEVHUB_PROMISE_OPENAI_KEY?.trim() && env.DEVHUB_PROMISE_MODEL?.trim())
+function config(req, env) {
+  // An explicit branch-scoped opt-in for the protected Vercel Preview only.
+  // Vercel injects this project's current OIDC credential into each invocation.
+  // Never use a browser Authorization header, local OIDC env var, generic
+  // AI_GATEWAY_API_KEY, or fall back to a different provider on preview failure.
+  if (env.DEVHUB_PROMISE_GATEWAY_PREVIEW_MODEL) {
+    const token = req.headers['x-vercel-oidc-token']
+    if (env.VERCEL !== '1' || env.VERCEL_ENV !== 'preview' ||
+        env.DEVHUB_PROMISE_GATEWAY_PREVIEW_MODEL !== previewModel ||
+        typeof token !== 'string' || !token.trim()) return null
+    return { gateway: true, model: previewModel, token }
+  }
+  if (env.DEVHUB_PROMISE_AI_ENABLED !== 'true' ||
+      !env.DEVHUB_PROMISE_OPENAI_KEY?.trim() || !env.DEVHUB_PROMISE_MODEL?.trim()) return null
+  return { gateway: false, model: env.DEVHUB_PROMISE_MODEL, token: env.DEVHUB_PROMISE_OPENAI_KEY }
+}
+
+async function isFreePreview(call) {
+  // Price and availability may change after deployment. Fail closed before a
+  // model call unless the official endpoint still advertises zero text and
+  // reasoning rates and structured output. No credential on catalog requests.
+  try {
+    const response = await call(gatewayOrigin + '/v1/models/' + previewModel + '/endpoints', {
+      signal: AbortSignal.timeout(4000),
+      redirect: 'error',
+      cache: 'no-store',
+    })
+    if (!response.ok) {
+      await response.body?.cancel()
+      return false
+    }
+    const { data } = await response.json()
+    const endpoints = data?.endpoints?.filter(endpoint => endpoint.provider_name === 'meta')
+    return data?.id === previewModel && Boolean(endpoints?.length) && endpoints.every(endpoint =>
+      endpoint.tags?.includes('structured-output') &&
+      endpoint.pricing?.prompt === '0' && endpoint.pricing?.completion === '0' &&
+      endpoint.pricing?.internal_reasoning === '0' && endpoint.pricing?.input_cache_read === '0')
+  } catch {
+    return false
+  }
 }
 
 const headers = {
@@ -91,10 +130,10 @@ async function readBody(req) {
 // Deliberately independent of the administrator workroom, Gateway and Hermes.
 // Only the dedicated server configuration controls provider/model/key. No tools.
 export async function userPromise(req, res, env, call = fetch) {
-  const enabled = config(env)
-  if (req.method === 'GET') return reply(res, 200, { configured: enabled })
+  const provider = config(req, env)
+  if (req.method === 'GET') return reply(res, 200, { configured: Boolean(provider) })
   if (req.method !== 'POST') return reply(res, 405, { error: 'method' })
-  if (!enabled) return reply(res, 503, { error: 'unconfigured' })
+  if (!provider) return reply(res, 503, { error: 'unconfigured' })
 
   // Reject cross-site browser requests; this is not authentication or a quota.
   // Public activation requires edge rate limits and a dedicated provider budget.
@@ -115,28 +154,60 @@ export async function userPromise(req, res, env, call = fetch) {
   try { input = await readBody(req) } catch { return reply(res, 400, { error: 'input' }) }
   if (!validInput(input)) return reply(res, 400, { error: 'input' })
 
+  if (provider.gateway && !await isFreePreview(call)) {
+    console.warn('DevHub user promise: preview price/capability not confirmed')
+    return reply(res, 503, { error: 'preview_price' })
+  }
+
   try {
-    const result = await call('https://api.openai.com/v1/responses', {
+    const result = await call(provider.gateway ? gatewayOrigin + '/v1/responses' : 'https://api.openai.com/v1/responses', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + env.DEVHUB_PROMISE_OPENAI_KEY, 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + provider.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: env.DEVHUB_PROMISE_MODEL,
-        instructions,
-        input: JSON.stringify(input),
+        model: provider.model,
+        ...(provider.gateway ? {
+          input: [
+            { type: 'message', role: 'system', content: instructions },
+            { type: 'message', role: 'user', content: JSON.stringify(input) },
+          ],
+          max_output_tokens: 1600,
+          reasoning: { effort: 'minimal' },
+          tools: [],
+          tool_choice: 'none',
+          providerOptions: { gateway: { only: ['meta'], models: [] } },
+        } : {
+          instructions,
+          input: JSON.stringify(input),
+          max_output_tokens: 2400,
+        }),
         store: false,
-        max_output_tokens: 2400,
         text: { format: { type: 'json_schema', name: 'user_promise', strict: true, schema } },
       }),
       signal: AbortSignal.timeout(40_000),
       redirect: 'error',
     })
     if (!result.ok) {
-      await result.body?.cancel()
+      // Only a fixed classification is ever exposed; no upstream messages.
+      let verificationRequired = false
+      if (provider.gateway && result.status === 402) {
+        try {
+          const { error } = await result.json()
+          verificationRequired = [error?.code, error?.type].includes('customer_verification_required')
+        } catch { /* Keep generic payment classification. */ }
+      } else {
+        await result.body?.cancel()
+      }
       console.warn('DevHub user promise: provider HTTP', result.status)
+      if (provider.gateway && result.status === 402) {
+        return reply(res, 402, { error: verificationRequired ? 'gateway_verification' : 'gateway_payment' })
+      }
+      if (provider.gateway && [401, 403].includes(result.status)) {
+        return reply(res, 502, { error: 'gateway_access' })
+      }
       return reply(res, result.status === 429 ? 429 : 502, { error: result.status === 429 ? 'rate_limit' : 'provider' })
     }
     const data = await result.json()
-    if (data.status !== 'completed') throw new Error('Incomplete response')
+    if (data.status !== 'completed' || (provider.gateway && data.model !== previewModel)) throw new Error('Incomplete or unexpected model response')
     const content = data.output?.filter(item => item.type === 'message')
       .flatMap(item => item.content ?? []).filter(item => item.type === 'output_text')
       .map(item => item.text).join('')

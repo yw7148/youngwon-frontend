@@ -30,7 +30,7 @@ async function withServer(env, call, run) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const url = 'http://127.0.0.1:' + server.address().port
   const send = (data = input, headers = {}) => fetch(url + '/api/user-promise', {
-    method: 'POST', headers: { origin: url, 'content-type': 'application/json', ...headers }, body: JSON.stringify(data),
+    method: 'POST', headers: { origin: env.VERCEL === '1' ? url.replace('http:', 'https:') : url, 'content-type': 'application/json', ...headers }, body: JSON.stringify(data),
   })
   try { await run(url, send) } finally { await new Promise(resolve => server.close(resolve)) }
 }
@@ -103,6 +103,107 @@ test('invalid/incomplete/refused model responses and provider failures are never
       const response = await send()
       assert.equal(response.status, i === 5 ? 429 : 502)
       assert.deepEqual(await response.json(), { error: i === 5 ? 'rate_limit' : 'provider' })
+    }
+  })
+})
+
+const previewModel = 'meta/muse-ember-1.1'
+const previewEnv = {
+  VERCEL: '1', VERCEL_ENV: 'preview', DEVHUB_PROMISE_GATEWAY_PREVIEW_MODEL: previewModel,
+  AI_GATEWAY_API_KEY: 'test-do-not-use-generic', VERCEL_OIDC_TOKEN: 'test-do-not-use-local',
+}
+const oidcHeaders = { 'x-vercel-oidc-token': 'test-invocation-token' }
+const catalogUrl = 'https://ai-gateway.vercel.sh/v1/models/' + previewModel + '/endpoints'
+const endpoint = {
+  provider_name: 'meta', tags: ['structured-output'],
+  pricing: { prompt: '0', completion: '0', internal_reasoning: '0', input_cache_read: '0', web_search: '0.0025' },
+}
+const catalog = (endpoints = [endpoint]) => Response.json({ data: { id: previewModel, endpoints } })
+const gatewayReply = (model = previewModel, draft = output) => Response.json({
+  model, status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(draft) }] }],
+})
+
+test('preview OIDC opt-in is fail-closed outside Vercel Preview or without invocation credential', async () => {
+  for (const [settings, headers] of [
+    [{ ...previewEnv, VERCEL_ENV: 'production' }, oidcHeaders],
+    [{ ...previewEnv, VERCEL: undefined }, oidcHeaders],
+    [{ ...previewEnv, DEVHUB_PROMISE_GATEWAY_PREVIEW_MODEL: 'another/model' }, oidcHeaders],
+    [previewEnv, { Authorization: 'Bearer browser-key' }],
+    [{ ...env, ...previewEnv }, {}], // no direct fallback if opt-in cannot be used
+  ]) {
+    await withServer(settings, () => assert.fail('unexpected provider call'), async (url, send) => {
+      assert.deepEqual(await (await fetch(url, { headers })).json(), { configured: false })
+      assert.equal((await send(input, headers)).status, 503)
+    })
+  }
+})
+
+test('preview routes only the approved free model; uses per-request OIDC and existing structured schema', async () => {
+  let n = 0
+  await withServer(previewEnv, async (url, options) => {
+    n++
+    if (url === catalogUrl) {
+      assert.equal(options.headers, undefined)
+      return catalog()
+    }
+    assert.equal(url, 'https://ai-gateway.vercel.sh/v1/responses')
+    assert.equal(options.headers.Authorization, 'Bearer ' + (n === 2 ? 'test-invocation-token' : 'test-refreshed-token'))
+    const body = JSON.parse(options.body)
+    assert.equal(body.model, previewModel)
+    assert.equal(body.store, false)
+    assert.equal(body.max_output_tokens, 1600)
+    assert.equal(body.reasoning.effort, 'minimal')
+    assert.deepEqual(body.tools, [])
+    assert.equal(body.tool_choice, 'none')
+    assert.deepEqual(body.providerOptions.gateway, { only: ['meta'], models: [] })
+    assert.equal(body.text.format.strict, true)
+    assert.match(body.input[0].content, /한국어 인터뷰 파트너/)
+    assert.equal(body.input[0].role, 'system')
+    assert.deepEqual(JSON.parse(body.input[1].content), input)
+    return gatewayReply()
+  }, async (url, send) => {
+    assert.deepEqual(await (await fetch(url, { headers: oidcHeaders })).json(), { configured: true })
+    assert.deepEqual(await (await send(input, oidcHeaders)).json(), output)
+    assert.deepEqual(await (await send(input, { 'x-vercel-oidc-token': 'test-refreshed-token' })).json(), output)
+  })
+  assert.equal(n, 4)
+})
+
+test('preview refuses inference when current endpoint support or zero price is not confirmed', async () => {
+  const candidates = [
+    catalog([]),
+    catalog([{ ...endpoint, pricing: { ...endpoint.pricing, completion: '0.00001' } }]),
+    catalog([{ ...endpoint, pricing: { ...endpoint.pricing, internal_reasoning: '0.00001' } }]),
+    catalog([{ ...endpoint, tags: [] }]),
+    catalog([{ ...endpoint, provider_name: 'other' }]),
+    new Response('unavailable', { status: 503 }),
+  ]
+  await withServer(previewEnv, async (url) => {
+    assert.equal(url, catalogUrl)
+    return candidates.shift()
+  }, async (_url, send) => {
+    for (let i = 0; i < 6; i++) {
+      const res = await send(input, oidcHeaders)
+      assert.equal(res.status, 503)
+      assert.deepEqual(await res.json(), { error: 'preview_price' })
+    }
+  })
+})
+
+test('preview rejects unapproved model responses, invented evidence and account failures without leaking upstream data', async () => {
+  const responses = [
+    gatewayReply('other/model'),
+    gatewayReply(previewModel, { ...output, draft: { ...output.draft, context: field('invented', ['없는 근거']) } }),
+    Response.json({ error: { code: 'customer_verification_required', message: 'private' } }, { status: 402 }),
+    Response.json({ error: { message: 'private' } }, { status: 402 }),
+    Response.json({ error: { message: 'private' } }, { status: 403 }),
+  ]
+  await withServer(previewEnv, async (url) => url === catalogUrl ? catalog() : responses.shift(), async (_url, send) => {
+    const expected = [[502, 'provider'], [502, 'provider'], [402, 'gateway_verification'], [402, 'gateway_payment'], [502, 'gateway_access']]
+    for (const [status, error] of expected) {
+      const res = await send(input, oidcHeaders)
+      assert.equal(res.status, status)
+      assert.deepEqual(await res.json(), { error })
     }
   })
 })
