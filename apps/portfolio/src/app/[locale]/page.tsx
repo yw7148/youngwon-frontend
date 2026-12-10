@@ -3,70 +3,47 @@ import CaseStudiesSection from "@/components/section/case-studies-section";
 import ContactSection from "@/components/section/contact-section";
 import ExperienceSection from "@/components/section/experience-section";
 import ProjectsSection from "@/components/section/projects-section";
+import ServicesSection from "@/components/section/services-section";
 import { getPortfolio } from "@/content";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   const data = getPortfolio(locale);
-  const copy = locale === "ko" ? {
-    title: "해결할 문제를 정의하고, 그에 맞는 설계 기준을 세웁니다.",
-    contact: "연락하기", cases: "대표 사례 보기", skills: "주로 사용하는 기술",
-  } : {
-    title: "I define the problem and set the design criteria to solve it.",
-    contact: "Get in touch", cases: "View the featured case", skills: "Core technologies",
-  };
 
   return (
-    <main className="relative flex min-h-dvh flex-col gap-16 sm:gap-20">
-      <section id="hero" className="grid items-center gap-8 sm:grid-cols-[1fr_auto]">
-        <div className="space-y-6">
-          <p className="text-sm font-medium tracking-wide text-muted-foreground">{data.name} · Backend Engineer</p>
-          <h1 className="max-w-3xl text-4xl font-semibold leading-tight sm:text-5xl">{copy.title}</h1>
-          <p className="max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">{data.summary}</p>
-          <div className="flex flex-wrap gap-3 text-sm">
-            <a href="#projects" className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-3 font-medium text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-              {copy.cases}<ArrowRight className="size-4" aria-hidden />
-            </a>
-            <a href={`mailto:${data.contact.email}`} className="rounded-md border px-4 py-3 font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">{copy.contact}</a>
-          </div>
+    <main className="relative flex min-h-dvh flex-col gap-12 sm:gap-16">
+      <section id="hero" aria-labelledby="hero-title" className="grid grid-cols-[1fr_auto] items-start gap-x-5 gap-y-4 sm:gap-x-12 sm:gap-y-5">
+        <div className="min-w-0 self-center space-y-2 sm:self-start sm:space-y-3">
+          <p className="text-sm font-semibold text-[var(--dock-accent-strong)]">Backend Engineer</p>
+          <h1 id="hero-title" className="text-4xl font-semibold tracking-tight sm:text-5xl">{data.name}</h1>
         </div>
-        <img src={data.avatarUrl} alt={data.name} width={96} height={96} className="hidden size-24 rounded-full border object-cover sm:block" />
-      </section>
-
-      <ExperienceSection experience={data.experience} title={data.labels.experience} strengthLabel={data.labels.strength} />
-
-      <CaseStudiesSection featuredCase={data.featuredCase} relatedCase={data.relatedCase} labels={data.labels} />
-
-      <section id="writing" aria-labelledby="writing-title" className="space-y-6 scroll-mt-24">
-        <div className="space-y-3">
-          <h2 id="writing-title" className="text-2xl font-semibold">{data.labels.writing}</h2>
-          <p className="max-w-2xl text-muted-foreground">{data.labels.writingDescription}</p>
-        </div>
-        <div className="divide-y rounded-xl border bg-card px-5 sm:px-6">
-          {data.writing.map((post) => (
-            <article key={post.href} className="py-5">
-              <h3 className="font-semibold">
-                <a href={post.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-2 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  {post.label}<ArrowUpRight className="mt-0.5 size-4 shrink-0" aria-hidden />
-                </a>
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{post.description}</p>
-            </article>
-          ))}
+        <img
+          src={data.avatarUrl}
+          alt={data.name}
+          width={240}
+          height={240}
+          className="col-start-2 row-start-1 size-24 self-start rounded-2xl border object-cover sm:row-span-3 sm:self-center sm:size-52 lg:size-60"
+        />
+        <p className="col-span-2 max-w-xl text-sm leading-relaxed text-muted-foreground sm:col-span-1 sm:col-start-1 sm:row-start-2 sm:text-base">{data.summary}</p>
+        <div className="col-span-2 sm:col-span-1 sm:col-start-1 sm:row-start-3">
+          <ExperienceSection experience={data.experience} title={data.labels.experience} />
         </div>
       </section>
+
+      <ServicesSection services={data.services} labels={data.labels} />
+
+      <CaseStudiesSection writing={data.writing} labels={data.labels} />
 
       <ProjectsSection items={data.projects} title={data.labels.projects} description={data.labels.projectsDescription} />
 
-      <section id="skills" aria-labelledby="skills-title" className="space-y-4">
-        <h2 id="skills-title" className="text-2xl font-semibold">{copy.skills}</h2>
+      <section id="skills" aria-labelledby="skills-title" className="space-y-4 scroll-mt-24">
+        <h2 id="skills-title" className="text-2xl font-semibold">{data.labels.skills}</h2>
         <ul className="flex flex-wrap gap-2">
           {data.skills.map((skill) => <li key={skill.name} className="rounded-md border px-3 py-2 text-sm">{skill.name}</li>)}
         </ul>
       </section>
 
-      <section id="contact">
+      <section id="contact" className="scroll-mt-24">
         <ContactSection label={data.labels.contact} title={data.labels.contactTitle} description={data.labels.contactDescription} email={data.contact.email} />
       </section>
     </main>
