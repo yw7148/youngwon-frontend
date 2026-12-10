@@ -2,7 +2,6 @@ import { Icons } from "@/components/icons";
 import type { PortfolioData } from "./schema";
 import {
   BookOpenIcon,
-  BriefcaseBusinessIcon,
   HomeIcon,
   MailIcon,
   TerminalIcon,
@@ -34,8 +33,6 @@ export const portfolioEn = {
     writing: "Selected articles",
     writingDescription: "Real project challenges and how I approached, designed, and verified their solutions.",
     blog: "Read more on the blog",
-    projects: "Public projects I operate",
-    projectsDescription: "Infrastructure I configure and operate, with public artifacts to explore.",
     skills: "Core Stack",
     contact: "Contact",
     contactTitle: "Build with systems that hold up",
@@ -45,7 +42,6 @@ export const portfolioEn = {
   },
   navbar: [
     { href: "/", icon: HomeIcon, label: "Home" },
-    { href: "/#projects", icon: BriefcaseBusinessIcon, label: "Projects" },
     { href: "/#writing", icon: BookOpenIcon, label: "Writing" },
     { href: "/#contact", icon: MailIcon, label: "Contact" },
   ],
@@ -146,14 +142,6 @@ export const portfolioEn = {
       label: "Splitting a transaction made an event lose its data.",
       href: "https://blog.youngwon.me/posts/transaction-boundaries-and-events/",
       description: "Investigating event timing and data visibility after changing transaction boundaries.",
-    },
-  ],
-  projects: [
-    {
-      title: "Personal service platform",
-      description: "Operates an OCI k3s runtime and a home-node Argo CD management cluster, with deployment and configuration managed through GitOps.",
-      technologies: ["OCI", "k3s", "Argo CD", "Terraform"],
-      links: [{ label: "Infrastructure repository", href: "https://github.com/yw7148/server" }],
     },
   ],
 } satisfies PortfolioData;

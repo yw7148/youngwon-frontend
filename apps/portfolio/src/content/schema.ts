@@ -34,13 +34,6 @@ export type ExperienceItem = {
   strength: string;
 };
 
-export type ProjectItem = {
-  title: string;
-  description: string;
-  technologies: string[];
-  links: LinkItem[];
-};
-
 export type ServiceItem = {
   title: string;
   href: string;
@@ -73,8 +66,6 @@ export type PortfolioData = {
     writing: string;
     writingDescription: string;
     blog: string;
-    projects: string;
-    projectsDescription: string;
     skills: string;
     contact: string;
     contactTitle: string;
@@ -90,5 +81,4 @@ export type PortfolioData = {
   experience: ExperienceItem[];
   services: ServiceItem[];
   writing: WritingItem[];
-  projects: ProjectItem[];
 };

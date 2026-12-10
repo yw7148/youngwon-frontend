@@ -2,7 +2,6 @@ import { Icons } from "@/components/icons";
 import type { PortfolioData } from "./schema";
 import {
   BookOpenIcon,
-  BriefcaseBusinessIcon,
   HomeIcon,
   MailIcon,
   TerminalIcon,
@@ -34,8 +33,6 @@ export const portfolioKo = {
     writing: "대표 기술 글",
     writingDescription: "실제 프로젝트에서 마주한 문제와 설계·검증 과정을 담은 글입니다.",
     blog: "블로그에서 더 읽기",
-    projects: "공개 운영 프로젝트",
-    projectsDescription: "직접 구성하고 운영하는 인프라와 공개 결과물입니다.",
     skills: "핵심 스택",
     contact: "Contact",
     contactTitle: "안정적인 시스템을 함께 만들고 싶다면",
@@ -45,7 +42,6 @@ export const portfolioKo = {
   },
   navbar: [
     { href: "/", icon: HomeIcon, label: "홈" },
-    { href: "/#projects", icon: BriefcaseBusinessIcon, label: "프로젝트" },
     { href: "/#writing", icon: BookOpenIcon, label: "글" },
     { href: "/#contact", icon: MailIcon, label: "연락" },
   ],
@@ -146,14 +142,6 @@ export const portfolioKo = {
       label: "트랜잭션을 나눴더니 이벤트는 데이터를 잃었다.",
       href: "https://blog.youngwon.me/posts/transaction-boundaries-and-events/",
       description: "트랜잭션 경계를 변경하며 발견한 이벤트 실행 시점과 데이터 가시성 문제를 다룹니다.",
-    },
-  ],
-  projects: [
-    {
-      title: "개인 서비스 운영 플랫폼",
-      description: "OCI의 k3s 런타임과 홈 노드의 Argo CD를 구성하고, GitOps로 배포와 운영 설정을 관리합니다.",
-      technologies: ["OCI", "k3s", "Argo CD", "Terraform"],
-      links: [{ label: "인프라 구성 저장소", href: "https://github.com/yw7148/server" }],
     },
   ],
 } satisfies PortfolioData;

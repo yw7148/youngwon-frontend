@@ -39,15 +39,12 @@ The root route redirects to `/ko` by default. English is available at `/en`.
 - Focus: Kotlin, Spring, backend architecture, infrastructure, performance, and
   AI/RAG service pipelines.
 - Do not add GraphQL, Apollo, or e-commerce API placeholder skills/content.
-- Home introduces experience by company before the featured project case,
-  a short related case that links directly to its article, and the blog archive.
-  Technical writing and publicly operated projects follow.
+- Home introduces experience by company, followed by operated services, selected
+  technical articles, the core stack, and contact information.
 - Content is maintained statically in `src/content/portfolio.ko.tsx` and
   `src/content/portfolio.en.tsx`; no backend or environment variables are needed.
-- Add a verified public article URL to a case's optional `article: { label, href }`
-  field in both locales when the detailed post is published. Omit the field
-  while unpublished; do not substitute private repositories or placeholder URLs.
-- Technical posts live in `writing`, separate from `featuredCase` and `relatedCase`.
+- Add only verified public article URLs to `writing` in both locales; do not
+  substitute private repositories or placeholder URLs.
 
 ## Local Development
 

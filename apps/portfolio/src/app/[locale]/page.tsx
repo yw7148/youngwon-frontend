@@ -2,7 +2,6 @@
 import CaseStudiesSection from "@/components/section/case-studies-section";
 import ContactSection from "@/components/section/contact-section";
 import ExperienceSection from "@/components/section/experience-section";
-import ProjectsSection from "@/components/section/projects-section";
 import ServicesSection from "@/components/section/services-section";
 import { getPortfolio } from "@/content";
 
@@ -33,8 +32,6 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       <ServicesSection services={data.services} labels={data.labels} />
 
       <CaseStudiesSection writing={data.writing} labels={data.labels} />
-
-      <ProjectsSection items={data.projects} title={data.labels.projects} description={data.labels.projectsDescription} />
 
       <section id="skills" aria-labelledby="skills-title" className="space-y-4 scroll-mt-24">
         <h2 id="skills-title" className="text-2xl font-semibold">{data.labels.skills}</h2>
