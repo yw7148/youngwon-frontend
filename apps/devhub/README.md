@@ -79,9 +79,19 @@ The Portfolio Vercel project continues to use `apps/portfolio`.
 
 ## Public and administrator boundary
 
-The homepage contains a manually selected case from the public
-[merged PR #31](https://github.com/yw7148/youngwon-frontend/pull/31), not a live task list.
-It performs no API calls and displays no private operational metadata.
+The public homepage is a worktable of manually selected notes in `src/notes.ts`.
+Each note links directly to a public merged change or a published blog post; it
+is not a live task list. The CDN work is represented by a single note linked to
+[merged PR #31](https://github.com/yw7148/youngwon-frontend/pull/31).
+The page makes no task API calls and displays no private operational metadata.
+Keep new notes grounded in publicly available artifacts; do not derive them
+from workroom conversations or status data.
+
+The public dock shares `packages/site-dock/dock.css` with Portfolio, matching
+the Blog dock dimensions, positioning, interaction, palette and breakpoints.
+The notes are in reading order in the DOM, with CSS-only placement on larger
+screens. Opening a note uses a native modal dialog; Escape or the close button
+returns focus to the originating note.
 
 `build:private` bundles the existing workroom and status dashboard as one module
 in `.private/admin.js`, outside `dist`. Vercel's install command generates
