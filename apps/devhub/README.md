@@ -87,10 +87,13 @@ It performs no API calls and displays no private operational metadata.
 in `.private/admin.js`, outside `dist`. Vercel's install command generates
 the module before function packaging, and its build command also generates it
 for local/CI validation. The Vercel function `GET /api/admin-ui` includes that
-file in its server-only package. Every request is checked against the configured
+file in its server-only package and resolves it relative to the deployed handler,
+not the process working directory. Every request is checked against the configured
 Gateway's owner-protected `GET /api/tasks`; only a successful JSON response
 allows the module to be delivered. Neither task data nor upstream errors are
 returned by this function. Both successful and denied responses are no-store.
+Unexpected upstream failures and missing module errors log only fixed stage names
+(no tokens, upstream bodies, or exception details).
 The browser loads this module only after a successful owner authorization,
 revokes the temporary module URL, and unmounts the workroom on logout, expiry,
 or authorization failure. Tokens, drafts and task responses are not persisted.
