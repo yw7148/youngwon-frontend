@@ -18,11 +18,18 @@ if (prefix) {
     ];
     // Next generates this exact public metadata route. Never enumerate
     // .next/server: it contains server bundles and route data.
-    const favicon = ".next/server/app/favicon.ico.body";
-    if (!await existing(favicon) || !(await readFile(favicon)).equals(await readFile("src/app/favicon.ico"))) {
+    const source = await readFile("src/app/favicon.ico");
+    const body = ".next/server/app/favicon.ico.body";
+    // Next's Vercel adapter can omit the prerender body while exposing the same
+    // source bytes in its compiler-emitted, hashed media asset. Verify either
+    // actual output; do not enumerate .next/server.
+    const generated = await existing(body)
+      ? [body]
+      : files.filter(({path}) => /\/media\/favicon\.[A-Za-z0-9_-]+\.ico$/.test(path)).map(({file}) => file);
+    if (!generated.length || !(await Promise.all(generated.map(async file => (await readFile(file)).equals(source)))).every(Boolean)) {
       throw Error("Next generated favicon differs from public source");
     }
-    files.push({ path: "favicon.ico", file: favicon });
+    files.push({ path: "favicon.ico", bytes: source });
     const paths = new Set(files.map(({path}) => path));
     const visit = value => {
       if (typeof value === "string" && value.startsWith("static/") && !paths.has("_next/" + value)) {
@@ -52,6 +59,8 @@ if (prefix) {
     }
   }
   await checkClientReferences(files, origin + "/" + prefix);
-  await ensureLegacy(app, JSON.parse(await readFile("legacy-static.json", "utf8")));
+  for (const path of ["legacy-static.json", "legacy-static-latest.json"]) {
+    await ensureLegacy(app, JSON.parse(await readFile(path, "utf8")));
+  }
   await publish(prefix, files);
 }

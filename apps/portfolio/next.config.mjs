@@ -15,7 +15,15 @@ function publicPaths(directory, prefix = "") {
   });
 }
 const stablePaths = assetBase ? [...publicPaths(publicRoot), "/favicon.ico"] : [];
-const legacy = JSON.parse(readFileSync(new URL("./legacy-static.json", import.meta.url), "utf8"));
+const legacy = ["legacy-static.json", "legacy-static-latest.json"].map(file =>
+  JSON.parse(readFileSync(new URL("./" + file, import.meta.url), "utf8")));
+const legacyPaths = new Map();
+for (const inventory of legacy) {
+  for (const {path, sha256} of inventory.files) {
+    if (legacyPaths.has(path) && legacyPaths.get(path).sha256 !== sha256) throw Error("Legacy hash path collision: " + path);
+    legacyPaths.set(path, { sha256, deployment: inventory.deployment });
+  }
+}
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -25,9 +33,9 @@ const nextConfig = {
     return {
       beforeFiles: stablePaths.map(source => ({ source, destination: assetBase + source })),
       afterFiles: [],
-      fallback: assetBase ? legacy.files.map(({path}) => ({
+      fallback: assetBase ? [...legacyPaths].map(([path, {deployment}]) => ({
         source: "/" + path,
-        destination: "https://assets.youngwon.me/releases/portfolio/legacy-" + legacy.deployment + "/" + path,
+        destination: "https://assets.youngwon.me/releases/portfolio/legacy-" + deployment + "/" + path,
       })) : [],
     };
   },
