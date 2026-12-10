@@ -24,5 +24,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: node --test scripts/static-assets.test.mjs
 
       - run: npm run test --workspace=devhub-frontend

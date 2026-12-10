@@ -1,0 +1,78 @@
+{
+  "source": "https://youngwon.me",
+  "deployment": "dpl_LpF5wc1KPsXHoSTuzGdPrRoL8EAT",
+  "files": [
+    {
+      "path": "_next/static/immutable/chunks/1-w3zpy6gup21.js",
+      "sha256": "bc8daee58ceb9131afbf71e7c6ff002b21fa94883126877aaa7ade392a4a4bcc",
+      "size": 169434,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/chunks/1rd1xk6x70aba.js",
+      "sha256": "1658d5d204e4b68457bf92ada444af23da717bca3655014ce689278dec1b7848",
+      "size": 229794,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/chunks/1vkbvs5cv4r1l.js",
+      "sha256": "279a2bc6537b1cdd6b489788ca91ab8582f1a7d1a4c34b94a0cf0b75ee0784b1",
+      "size": 29127,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/chunks/25kvgcvbp6c14.js",
+      "sha256": "8a943b00599e56b53569f36f4341e3465ae7705c1391562cd6c7e1f290c0c387",
+      "size": 5364,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/chunks/2ao0j8ikkq3y0.css",
+      "sha256": "744c3d6ca4773adb76af555ee2ea85d385a2ea7aeef5d53dcb8e50a7ba48817d",
+      "size": 47330,
+      "sourceMime": "text/css"
+    },
+    {
+      "path": "_next/static/immutable/chunks/2e3h9pb9lkjmr.js",
+      "sha256": "b936fc5e14ecfa8af8da62c21325ce5bfde0e248ec7a13b3b3da8eb88e115db5",
+      "size": 91170,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/chunks/2k81sve8ux3u0.js",
+      "sha256": "9508ec6f2260ff19f8a616d80a15db93d2281c2fb5ed71cf7aac2b68cf712427",
+      "size": 229794,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/chunks/2p53kkb69hb3l.js",
+      "sha256": "74e94ba3d1b4b4ad7b34e1946502a4993ff923f4174b9bef6c28471399b3219d",
+      "size": 7862,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/chunks/3sav3yefleyvp.js",
+      "sha256": "0f13eecc75702fa059f047636cf8814acbb7acaf3702e75d5835ef85a49528b1",
+      "size": 13994,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/chunks/43b4t3568rtgy.js",
+      "sha256": "69768a8708c9e73c06be0ceafa8005a49c76dbf63728fe4861d1f1d2f39bd502",
+      "size": 29892,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/chunks/turbopack-3xd-7z66s-4wg.js",
+      "sha256": "439be7f075d69bbf510ceca09cbc0856956be6f1268f40948a2566148e13de07",
+      "size": 9974,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_next/static/immutable/media/WantedSansVariable-s.p.3n02niaf43yh7.woff2",
+      "sha256": "4259e7e9a172e634c2cb419d793b84148990316341e910443e5d10965b2c8f16",
+      "size": 1289292,
+      "sourceMime": "font/woff2"
+    }
+  ]
+}
