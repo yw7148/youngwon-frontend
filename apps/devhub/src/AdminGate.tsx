@@ -30,6 +30,7 @@ async function authorize(token: string, signal: AbortSignal): Promise<Session> {
   try {
     const module = await import(/* @vite-ignore */ url) as AdminModule
     signal.throwIfAborted()
+    if (typeof module.mount !== 'function') throw new Error('Invalid workroom module')
     return { token, module }
   } finally {
     URL.revokeObjectURL(url)
@@ -37,9 +38,11 @@ async function authorize(token: string, signal: AbortSignal): Promise<Session> {
 }
 
 function errorMessage(error: unknown) {
-  return error instanceof AccessError && [401, 403].includes(error.status)
-    ? '관리자 계정으로 로그인해 주세요.'
-    : '관리자 연결을 확인해 주세요.'
+  if (error instanceof AccessError) {
+    if (error.status === 401) return '로그인 세션을 확인할 수 없습니다. 다시 로그인해 주세요.'
+    if (error.status === 403) return '관리자 권한이 없는 계정입니다. 관리자 계정으로 로그인해 주세요.'
+  }
+  return '관리자 권한 확인 또는 작업실 연결에 실패했습니다. 다시 로그인해 주세요.'
 }
 
 function AdminMount({ session, logout }: { session: Session; logout: () => void }) {
@@ -92,16 +95,23 @@ export function AdminGate() {
     pending.current = controller
 
     async function check() {
+      let phase: 'login' | 'workroom' = 'login'
       try {
         if (!oidc) return
         const user = await finishLogin(oidc)
-        if (controller.signal.aborted || !user || user.expired) return
+        if (controller.signal.aborted || !user) return
+        if (user.expired) {
+          setStatus('로그인 세션이 만료됐습니다. 다시 로그인해 주세요.')
+          await oidc.removeUser()
+          return
+        }
+        phase = 'workroom'
         const next = await authorize(user.access_token, controller.signal)
         if (!controller.signal.aborted) setSession(next)
       } catch (error) {
         if (!controller.signal.aborted) {
           await oidc?.removeUser()
-          setStatus(errorMessage(error))
+          setStatus(phase === 'login' ? '인증을 완료하지 못했습니다. Google 계정으로 다시 로그인해 주세요.' : errorMessage(error))
         }
       } finally {
         if (!controller.signal.aborted) setChecking(false)
@@ -154,7 +164,10 @@ export function AdminGate() {
         <section className="login-card">
           <p>관리자 인증이 필요한 공간입니다.</p>
           {oidc ? (
-            <button type="button" disabled={checking} onClick={() => void signIn()}>관리자 로그인</button>
+            <>
+              <p>관리자 권한이 부여된 Google 계정으로 로그인해 주세요.</p>
+              <button type="button" disabled={checking} onClick={() => void signIn()}>관리자 로그인</button>
+            </>
           ) : import.meta.env.DEV ? (
             <form onSubmit={localSignIn}>
               <label>관리자 키 <input name="key" type="password" required /></label>

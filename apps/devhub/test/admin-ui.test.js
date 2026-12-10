@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import handler from '../api/admin-ui.js'
 import { adminUI } from '../server/admin-ui.js'
 
 let gateway, origin, requestCount = 0
@@ -61,8 +63,42 @@ test('authorized owner receives only the private module, never conversation data
   assert.match(response.headers['Content-Type'], /javascript/)
   assert.match(response.headers['Cache-Control'], /private, no-store/)
   assert.equal(response.headers['Vary'], 'Authorization')
+  assert.equal(response.failure, undefined)
   assert.match(response.body.toString(), /비서 작업실/)
   assert.doesNotMatch(response.body.toString(), /TEST_ONLY_PRIVATE_CONVERSATION/)
+})
+
+test('authorization rejection and server failure do not release the private module', async () => {
+  const unavailable = await adminUI('GET', 'Bearer owner', origin, new URL('../.private/missing.js', import.meta.url))
+  assert.equal(unavailable.status, 503)
+  assert.equal(unavailable.body, '')
+  assert.equal(unavailable.failure, 'private-module-unavailable')
+  assert.equal((await adminUI('GET', 'Bearer html', origin, privateBundle)).failure, 'gateway-unexpected-response')
+  assert.equal((await adminUI('GET', 'Bearer redirect', origin, privateBundle)).failure, 'gateway-unreachable')
+  assert.equal((await adminUI('GET', 'Bearer member', origin, privateBundle)).failure, undefined)
+})
+
+test('deployed handler finds its private bundle from the monorepo root', async () => {
+  const previousCwd = process.cwd()
+  const previousOrigin = process.env.VITE_DEVHUB_API_ORIGIN
+  const headers = {}
+  const response = {
+    setHeader(name, value) { headers[name] = value },
+    end(body) { this.body = body },
+  }
+  try {
+    process.chdir(fileURLToPath(new URL('../../../', import.meta.url)))
+    process.env.VITE_DEVHUB_API_ORIGIN = origin
+    await handler({ method: 'GET', headers: { authorization: 'Bearer owner' } }, response)
+    assert.equal(response.statusCode, 200)
+    assert.match(headers['Content-Type'], /javascript/)
+    assert.match(response.body.toString(), /비서 작업실/)
+    assert.doesNotMatch(response.body.toString(), /TEST_ONLY_PRIVATE_CONVERSATION/)
+  } finally {
+    process.chdir(previousCwd)
+    if (previousOrigin === undefined) delete process.env.VITE_DEVHUB_API_ORIGIN
+    else process.env.VITE_DEVHUB_API_ORIGIN = previousOrigin
+  }
 })
 
 test('public build has no conversation bundle, task routes or preload', async () => {
