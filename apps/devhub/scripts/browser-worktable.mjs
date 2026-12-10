@@ -162,10 +162,10 @@ try {
     const publicPage = await browser.newPage()
     const ownRequests = []
     publicPage.on('request', request => { if (request.url().startsWith(process.env.VITE_DEVHUB_API_ORIGIN)) ownRequests.push(request) })
-    const publicResponse = publicPage.waitForResponse(response => response.url().endsWith('/api/public/notes'))
+    const publicResponse = publicPage.waitForEvent('requestfinished', { predicate: request => request.url().endsWith('/api/public/notes') })
     await publicPage.goto(origin)
     await publicPage.getByRole('button', { name: /사진은 그대로/ }).waitFor()
-    const response = await publicResponse
+    const response = await (await publicResponse).response()
     assert.equal(response.status(), 200)
     const publicRecords = await response.json()
     assert.equal(publicRecords.some(note => note.title === title), expected)
