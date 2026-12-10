@@ -6,6 +6,7 @@ import { adminUI } from './server/admin-ui.js'
 export default defineConfig(({ mode }) => {
   const { VITE_DEVHUB_API_ORIGIN } = loadEnv(mode, process.cwd())
   return {
+    base: process.env.ASSET_RELEASE_BASE ? process.env.ASSET_RELEASE_BASE + '/' : '/',
     plugins: [
       react(),
       {
