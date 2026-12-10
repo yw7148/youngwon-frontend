@@ -29,6 +29,7 @@ export type ExperienceItem = {
   company: string;
   role: string;
   period: string;
+  focus: string;
   description: string;
   strength: string;
 };
@@ -40,19 +41,15 @@ export type ProjectItem = {
   links: LinkItem[];
 };
 
-export type CaseStudyItem = {
-  id: string;
+export type ServiceItem = {
   title: string;
-  context: string;
-  role: string;
-  problem: string;
-  decision: string;
-  outcome: string;
-  technologies: string[];
-  article?: LinkItem;
+  href: string;
+  description: string;
+  icon: IconComponent;
 };
 
 export type WritingItem = LinkItem & {
+  id: string;
   description: string;
 };
 
@@ -69,11 +66,10 @@ export type PortfolioData = {
     about: string;
     experience: string;
     strength: string;
-    cases: string;
-    role: string;
-    problem: string;
-    decision: string;
-    outcome: string;
+    services: string;
+    servicesDescription: string;
+    visitService: string;
+    readArticle: string;
     writing: string;
     writingDescription: string;
     blog: string;
@@ -92,8 +88,7 @@ export type PortfolioData = {
   };
   skills: SkillItem[];
   experience: ExperienceItem[];
-  featuredCase: CaseStudyItem;
-  relatedCase: WritingItem & { id: string };
+  services: ServiceItem[];
   writing: WritingItem[];
   projects: ProjectItem[];
 };
