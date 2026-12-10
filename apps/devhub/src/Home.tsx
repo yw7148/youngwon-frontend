@@ -1,3 +1,5 @@
+import { promisePath, promiseTitle } from './promise-model'
+
 const pullRequest = 'https://github.com/yw7148/youngwon-frontend/pull/31'
 
 export function Home() {
@@ -8,6 +10,10 @@ export function Home() {
         <h1 id="intro">작은 변경에도,<br/><em>명확한 이유를.</em></h1>
         <p>안녕하세요, 개발자 영원입니다. 실제로 공개한 코드와 글을 바탕으로 어떤 문제를 발견하고, 어떻게 결정했으며, 무엇을 검증했는지 기록합니다.</p>
         <a className="primary-link" href="#featured">대표 작업 읽기 <span aria-hidden="true">↓</span></a>
+      </section>
+      <section className="home-service" aria-label="AI 서비스">
+        <div><span className="eyebrow">NEW / AI SERVICE</span><h2>{promiseTitle}</h2><p>한 줄 아이디어를 AI와 대화하며 사용자에게 약속할 변화와 검증 기준으로 다듬어 보세요.</p></div>
+        <a className="primary-link" href={promisePath}>아이디어 발견하기 <span aria-hidden="true">↗</span></a>
       </section>
       <section id="featured" className="featured" aria-labelledby="case-title">
         <div className="section-heading"><span>01 / FEATURED WORK</span><span><time dateTime="2026-12-10">2026.12.10</time> · 병합 완료</span></div>

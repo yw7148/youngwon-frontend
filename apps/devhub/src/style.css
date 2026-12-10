@@ -84,3 +84,9 @@ button:disabled { opacity: .65; cursor: default; }
 @media (prefers-reduced-motion: no-preference) {
   a:hover { text-decoration: underline; }
 }
+
+.home-service { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 55px; background: #eaf1e4; border: 1px solid #c9dbc6; border-radius: 14px; padding: 25px 32px; }
+.home-service h2 { font-size: clamp(1.5rem, 3vw, 2.2rem); margin: 6px 0; letter-spacing: -.065em; }
+.home-service p { color: var(--muted); font-size: .93rem; word-break: keep-all; }
+.home-service .primary-link { margin-top: 0; flex-shrink: 0; }
+@media(max-width:700px) { .home-service { align-items: flex-start; flex-direction: column; padding: 22px; } }
