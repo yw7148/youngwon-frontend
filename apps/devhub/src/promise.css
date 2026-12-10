@@ -1,0 +1,98 @@
+.promise-page { padding: 119px 0 64px; flex: 1; }
+.promise-page .eyebrow { display: flex; align-items: center; gap: 10px; }
+.promise-page .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+.promise-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 28px; }
+.promise-back { display: inline-block; font-size: .85rem; margin-bottom: 24px; }
+.promise-intro h1 { font-size: clamp(2.05rem, 5vw, 3.7rem); font-weight: 760; letter-spacing: -.08em; line-height: 1.2; margin: 10px 0 13px; word-break: keep-all; }
+.promise-intro p:not(.eyebrow), .promise-panel-head p, .promise-library p { color: var(--muted); word-break: keep-all; }
+.promise-status { display: grid; justify-items: end; gap: 9px; flex-shrink: 0; }
+.connection-pill { display: inline-flex; align-items: center; gap: 6px; font-size: .76rem; font-weight: 650; color: #775322; border: 1px solid #d5bb8c; border-radius: 99px; padding: 5px 10px; background: #fff8e9; }
+.connection-pill::before { content: ''; width: 7px; height: 7px; background: currentColor; border-radius: 50%; }
+.connection-pill.connected { color: var(--green); border-color: #b3cfb6; background: #eef7ec; }
+.promise-secondary { color: var(--green); background: transparent; border-color: #b7c8ba; font-size: .85rem; }
+.promise-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; background: #fff8e9; color: #654a24; padding: 14px 18px; border: 1px solid #e0ceb0; border-radius: 10px; margin-bottom: 16px; font-size: .88rem; }
+.promise-notice p { flex: 1 1 300px; }
+.promise-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.promise-conversation, .promise-draft { min-width: 0; background: white; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.promise-panel-head { border-bottom: 1px solid var(--line); padding: 22px 24px; }
+.promise-panel-head > span { color: var(--muted); font-size: .72rem; letter-spacing: .09em; font-weight: 720; }
+.promise-panel-head h2, .promise-library h2 { font-size: 1.45rem; letter-spacing: -.055em; line-height: 1.4; margin: 4px 0; }
+.promise-panel-head p { font-size: .86rem; }
+.promise-conversation { display: flex; flex-direction: column; min-height: 580px; }
+.promise-thread { padding: 24px; flex: 1; min-height: 240px; overflow-wrap: anywhere; }
+.promise-welcome { text-align: center; padding: 10px 0; }
+.promise-avatar { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: #e6f1de; color: #285a48; font-size: 26px; margin: 0 auto 14px; }
+.promise-welcome h3 { letter-spacing: -.045em; font-size: 1.45rem; }
+.promise-welcome p { font-size: .88rem; color: var(--muted); margin: 8px 0 24px; word-break: keep-all; }
+.promise-examples { display: grid; gap: 7px; max-width: 440px; margin: auto; text-align: left; }
+.promise-examples > span, .promise-hint { font-size: .77rem; color: var(--muted); }
+.promise-example { display: flex; align-items: center; justify-content: space-between; text-align: left; font-size: .86rem; background: #f7f8f3; color: var(--green); border: 1px solid var(--line); gap: 10px; }
+.promise-exchange { display: grid; gap: 18px; margin-bottom: 24px; }
+.promise-message { padding: 13px 16px; border-radius: 12px; max-width: 94%; white-space: pre-wrap; }
+.promise-message > span { display: block; font-size: .75rem; font-weight: 720; margin-bottom: 5px; }
+.promise-message p { font-size: .94rem; }
+.user-message { background: #285a48; color: white; justify-self: end; border-bottom-right-radius: 3px; }
+.user-message span { color: #d9ebd4; }
+.assistant-message { background: #f2f5ed; color: #223d31; justify-self: start; border-bottom-left-radius: 3px; }
+.assistant-message span { color: var(--green); }
+.promise-wait { padding: 12px; background: #f2f5ed; border-radius: 8px; color: var(--green); font-size: .85rem; }
+.promise-composer { padding: 20px 24px; border-top: 1px solid var(--line); display: grid; gap: 9px; }
+.promise-composer label { font-size: .85rem; font-weight: 650; }
+.promise-page textarea { display: block; width: 100%; padding: 11px; border: 1px solid #b9c8bd; border-radius: 7px; color: #1c2925; background: #fff; font: inherit; font-size: .9rem; resize: vertical; }
+.promise-page textarea:disabled { background: #f5f6f1; }
+.promise-compose-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.promise-compose-actions span { color: var(--muted); font-size: .76rem; }
+.promise-compose-actions button, .promise-confirm button { font-weight: 650; font-size: .92rem; }
+.promise-field { padding: 17px 24px; border-bottom: 1px solid #e6e9e1; }
+.promise-field-label { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; font-size: .88rem; font-weight: 720; }
+.promise-field-label > span:first-child { font: .75rem monospace; color: var(--green); }
+.promise-placeholder { color: var(--muted); border: 1px dashed #cdd6c8; padding: 10px 12px; border-radius: 7px; font-size: .85rem; }
+.promise-evidence { margin-top: 7px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; overflow-wrap: anywhere; }
+.promise-badge { padding: 2px 7px; font-size: .72rem; font-weight: 650; border-radius: 4px; color: #285a48; background: #eaf2e6; }
+.promise-badge.direct { background: #e1eaf7; color: #2c4e7c; }
+.promise-evidence blockquote { margin: 0; padding-left: 9px; border-left: 2px solid #9fc1a6; color: #43584a; font-size: .8rem; }
+.promise-assumption { color: #74501d; background: #fff8ea; font-size: .79rem; padding: 5px 8px; border-radius: 4px; }
+.promise-assumption span { font-weight: 720; margin-right: 4px; }
+.promise-text-button { background: none; border: none; color: var(--green); text-decoration: underline; padding: 2px 0; font-size: .75rem; }
+.promise-remaining { padding: 15px 24px; border-bottom: 1px solid var(--line); }
+.promise-remaining h3 { font-size: .9rem; }
+.promise-remaining ul { margin: 6px 0 0; padding-left: 17px; color: var(--muted); font-size: .83rem; overflow-wrap: anywhere; }
+.promise-confirm { padding: 20px 24px; display: grid; gap: 10px; }
+.promise-confirm p { font-size: .8rem; color: var(--muted); word-break: keep-all; }
+.promise-error { color: #9f2722; font-size: .85rem; background: #fff1ed; padding: 8px 10px; border-radius: 6px; }
+.promise-confirm .promise-save-message { color: #285a48; font-weight: 650; }
+.promise-confirmed-meta { padding: 17px 24px; background: #eaf3e7; color: #244c3b; overflow-wrap: anywhere; }
+.promise-confirmed-meta > span { font-size: .79rem; font-weight: 720; }
+.promise-confirmed-meta p { font-weight: 650; margin: 6px 0; }
+.confirmed-value { color: #233b30; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .93rem; }
+.promise-library { padding-top: 36px; }
+.promise-library h2 span { color: var(--muted); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.promise-library p { font-size: .86rem; }
+.promise-library ul { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; list-style: none; padding: 0; }
+.promise-empty { border: 1px dashed #bbc9b9; border-radius: 9px; margin-top: 16px; padding: 18px; }
+.promise-saved { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; width: 100%; text-align: left; color: #223d31; background: white; border-color: var(--line); padding: 15px; overflow-wrap: anywhere; }
+.promise-saved[aria-pressed=true] { border-color: var(--green); background: #edf4e8; }
+.promise-saved span { font-size: .8rem; color: var(--muted); grid-column: 1; }
+.promise-saved strong { grid-column: 1; font-size: .93rem; }
+.promise-saved b { grid-column: 2; grid-row: 1/4; align-self: center; }
+@media(max-width: 760px) {
+  .promise-intro { align-items: flex-start; flex-direction: column; gap: 16px; }
+  .promise-status { display: flex; flex-wrap: wrap; align-items: center; }
+  .promise-layout, .promise-library ul { grid-template-columns: 1fr; }
+  .promise-conversation { min-height: auto; }
+  .promise-page { padding: 26px 0 42px; }
+  .promise-panel-head, .promise-thread, .promise-field, .promise-composer, .promise-confirm, .promise-remaining { padding-inline: 17px; }
+}
+
+.dark .promise-page { --green: #a5dfc0; }
+.dark .promise-back { color: var(--green); }
+.dark .promise-conversation, .dark .promise-draft, .dark .promise-saved { background: var(--dock-surface); }
+.dark .promise-page textarea { color: var(--desk-ink); background: #222f27; border-color: #54675b; }
+.dark .promise-page textarea:disabled, .dark .promise-example, .dark .assistant-message, .dark .promise-wait { background: #293a30; color: var(--desk-ink); }
+.dark .promise-field { border-color: var(--line); }
+.dark .promise-placeholder, .dark .promise-empty, .dark .promise-secondary { border-color: #54675b; }
+.dark .promise-evidence blockquote { color: var(--desk-ink); }
+.dark .promise-confirm .promise-save-message, .dark .confirmed-value, .dark .promise-saved, .dark .promise-saved strong { color: var(--desk-ink); }
+.dark .promise-saved[aria-pressed=true] { background: #293a30; }
+.dark .connection-pill.connected { color: #285a48; }
+.dark .promise-notice .promise-secondary { color: #285a48; }

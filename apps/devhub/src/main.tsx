@@ -2,12 +2,16 @@ import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ThemeProvider } from 'next-themes'
 import { Home } from './Home'
+import { promisePath } from './promise-model'
 import { PublicDock } from './PublicDock'
 import './style.css'
 import './public.css'
 
 const AdminGate = lazy(() => import('./AdminGate').then(module => ({ default: module.AdminGate })))
-const isAdmin = ['/workspace', '/auth/callback', '/admin'].includes(window.location.pathname.replace(/\/$/, ''))
+const UserPromise = lazy(() => import('./UserPromise').then(module => ({ default: module.UserPromise })))
+const path = window.location.pathname.replace(/\/$/, '')
+const isAdmin = ['/workspace', '/auth/callback', '/admin'].includes(path)
+const isPromise = path === promisePath
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root')
 
@@ -33,10 +37,12 @@ createRoot(root).render(
         <div className="public-shell">
           <a className="skip-link" href="#main">본문 바로가기</a>
           <PublicDock />
-          <Home />
+          {isPromise
+            ? <Suspense fallback={<main id="main"><p role="status">서비스 열기…</p></main>}><UserPromise /></Suspense>
+            : <Home />}
           <footer className="desk-footer">
             <span>DevHub · Youngwon</span>
-            <span>공개된 글과 변경 기록에서 고른 메모입니다.</span>
+            <span>{isPromise ? 'AI 제품 가설 발견 · 공개 서비스' : '공개된 글과 변경 기록에서 고른 메모입니다.'}</span>
           </footer>
         </div>
       </ThemeProvider>

@@ -1,6 +1,7 @@
 import { ArrowDownRightIcon, ArrowUpRightIcon, XIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { notes } from './notes'
+import { promisePath, promiseTitle } from './promise-model'
 
 type Note = typeof notes[number]
 
@@ -34,6 +35,10 @@ export function Home() {
         </div>
         <p className="desk-hint">메모를 펼치면 작업의 이유와 결과를 볼 수 있어요. <ArrowDownRightIcon aria-hidden="true" /></p>
       </div>
+      <section className="home-service" aria-label="AI 서비스">
+        <div><span className="eyebrow">NEW / AI SERVICE</span><h2>{promiseTitle}</h2><p>한 줄 아이디어를 AI와 대화하며 사용자에게 약속할 변화와 검증 기준으로 다듬어 보세요.</p></div>
+        <a className="primary-link" href={promisePath}>아이디어 발견하기 <ArrowUpRightIcon aria-hidden="true" /></a>
+      </section>
       <ul className="desk" aria-label="공개 작업 메모">
         {notes.map(note => (
           <li key={note.id} className={`note-place note-place--${note.id}`}>

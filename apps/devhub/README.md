@@ -107,7 +107,7 @@ Unexpected upstream failures and missing module errors log only fixed stage name
 The browser loads this module only after a successful owner authorization,
 revokes the temporary module URL, and unmounts the workroom on logout, expiry,
 or authorization failure. Tokens, drafts and task responses are not persisted.
-The public bundle includes only the anonymous home and the login gate.
+The public bundle includes the anonymous home, the login gate, and the separate AI product-discovery service described below; it does not include the administrator workroom.
 
 The Gateway must enforce owner authorization on **all** private endpoints,
 including summary, and return no-store responses. The frontend gate is not a
@@ -121,3 +121,126 @@ authorization gate and public output. Verify public home, direct SPA routes,
 OIDC callback, ordinary account denial, authenticated task list, task submissions,
 polling, token expiry and logout before rollout. Real OIDC preview login still
 requires an explicitly registered preview callback and Gateway CORS origin.
+
+## AI 제품 가설 발견 — 사용자에게 뭘 제공할까?
+
+The home card and navigation link open `/user-promise`. The public service is
+independent of the administrator workroom: it uses same-origin
+`GET /api/user-promise` (configuration status) and `POST /api/user-promise` (a
+bounded interview turn), not the Gateway, Hermes, task API, administrator token
+or any existing application's key. Vite and the Vercel Node function share the
+same server implementation. The data contract is
+`{turns: [{answer, question}], edits: {audience?, context?, change?, criterion?}}`;
+the last question is empty for a new turn. On success the server returns
+`{question, draft, remaining}`: four fields with `value`, exact user
+`evidence` quotes, and `assumption`. Invalid/non-verbatim output is rejected.
+The browser labels even evidence-backed summaries as AI drafts, maintains
+direct edits across turns, and asks the user to decide the final values.
+No tools or persistent provider response IDs are used.
+
+With no configuration, only the explicit model-unconfigured state is shown;
+the service does not substitute generated or fixed mock answers. A request
+failure preserves the input and current draft so the same answer can be retried.
+
+### Protected Vercel Preview (OIDC)
+
+For a deliberately protected PR preview, set only the non-secret variable
+`DEVHUB_PROMISE_GATEWAY_PREVIEW_MODEL=meta/muse-ember-1.1` in the DevHub
+project's Preview environment **for that Git branch**. Redeploy the PR
+preview and use its normal Vercel Authentication. This is an independent
+preview-only switch: it requires Vercel's Preview runtime and the project's
+per-invocation `x-vercel-oidc-token`, never pulls a local token or uses an
+API key, and does not fall back to the direct provider. Keep it unset in
+other environments. Do not use it for an unprotected deployment.
+
+The request uses [Gateway OIDC](https://vercel.com/docs/ai-gateway/authentication-and-byok/oidc)
+and [OpenResponses](https://vercel.com/docs/ai-gateway/sdks-and-apis/openresponses)
+with the same schema and evidence validation. It pins the Meta provider and
+model, supplies no fallback models or tools, and selects minimal reasoning
+and at most 1,600 output tokens. The
+[public model endpoint catalog](https://ai-gateway.vercel.sh/v1/models/meta/muse-ember-1.1/endpoints)
+must confirm zero text input/output/reasoning/cache-read rates and structured
+outputs before each model invocation; if this check fails, no model is called.
+Web search is billable and is not enabled. Model availability and account
+restrictions still apply. Never change billing or account settings merely to
+make a smoke test pass.
+
+### Enable the direct OpenAI model (separate public rollout)
+
+Use a dedicated, authorized OpenAI project key, with provider access to a
+[Responses API model supporting strict Structured Outputs](https://developers.openai.com/api/reference/resources/responses/methods/create).
+Set **server-only** variables in `apps/devhub/.env.local` for local testing or the
+existing DevHub Vercel project's environment settings for deployment:
+
+| Variable | Purpose |
+| --- | --- |
+| `DEVHUB_PROMISE_OPENAI_KEY` | Dedicated API key for this feature, not another application's key |
+| `DEVHUB_PROMISE_MODEL` | Exact provider model ID supporting the Responses API and strict JSON schema |
+| `DEVHUB_PROMISE_AI_ENABLED` | Set to `true` only after approving the following activation prerequisites |
+
+For a local authorized smoke test, restart `npm run dev:devhub` after setting
+these values. For a public deployment, **before enabling** configure
+platform-side rate limiting for POST `/api/user-promise` (for example a Vercel
+Firewall rule), a dedicated provider/API key quota/spend control and monitoring,
+and verify that the deployment's route goes to the server function. The
+same-origin check only limits browser cross-origin requests; it is not an
+authentication or distributed quota mechanism. The endpoint is anonymous
+when enabled. The request body, individual answers, number of turns and output
+tokens are bounded; model calls have a 40-second deadline. Leave the enable
+switch off until abuse/cost controls are in place. No new paid service,
+provider credentials, WAF changes or production promotion are included.
+
+The conversation and edits go to the provider on each request, with
+`store: false` (provider data handling policies still apply). Application logs
+omit content, raw provider errors and secrets. The browser stores each confirmed
+four-field snapshot and initial idea independently in versioned localStorage.
+There is no account, server-side conversation database or cross-device sync.
+Unconfirmed conversations are in memory and clear on reload; deleting browser
+data removes confirmed records. New conversations never overwrite existing
+confirmed snapshots, and failed storage writes leave the draft editable.
+
+### Verification
+
+```sh
+npm run build --workspace=devhub-frontend
+npm run test --workspace=devhub-frontend
+npm run dev:devhub
+```
+
+1. Open `http://localhost:5173/`, click the new AI service card and confirm
+   the direct `/user-promise` URL also loads. Without configuration the status
+   must say “AI 모델 미설정” and sending must be disabled.
+2. In an authorized, configured environment, enter “혼자 일하는 사람이 오늘 할 일을 쉽게 정하도록 돕기.”
+   Answer the AI's actual question with specifics (e.g. “여러 고객 일을 혼자 맡는
+   프리랜서, 마감이 겹치는 월요일”). Verify relevant fields/evidence change.
+   Try a second conversation with a different audience/context and verify the
+   model changes the draft and question in response. Check any assumptions are
+   separate from quoted user text. The exact model output is not predetermined.
+3. Edit a field, send another answer and confirm the direct edit is retained.
+   Review/fill all four fields, click “이 약속 확정하고 저장하기”, refresh and
+   reopen the record from “확정한 약속”. Start a new conversation and verify
+   the first record retains the edited value.
+4. Simulate provider failure in the isolated test or browser network tool
+   (HTTP 502 for POST, keeping GET successful). Check the answer stays in the
+   composer, error is visible and retry does not duplicate a successful turn.
+5. Check a narrow viewport and administrator route regression. The automated
+   server tests use a test-only injected provider, not live AI or any API key.
+
+For a repeatable **mocked browser regression** (no credentials or live model
+calls), start the unconfigured Vite server as above. Install Playwright into
+a temporary directory and point the optional script at it and an installed
+Chromium-compatible browser (macOS Chrome example):
+
+```sh
+tmp=$(mktemp -d)
+npm install --prefix "$tmp" --no-save playwright
+PLAYWRIGHT_MODULE="$tmp/node_modules/playwright/index.mjs" \
+CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+SCREENSHOT_DIR="$tmp/screenshots" node apps/devhub/scripts/verify-user-promise.mjs
+```
+
+The script checks the real unconfigured status first, then intercepts only
+the model API inside its isolated browser session. Differentiated responses,
+error/retry, editable fields, confirmation and reopening, independent
+conversations, and narrow-screen layout are checked. These fixtures are
+not evidence of live model behavior and are never shipped as app responses.
