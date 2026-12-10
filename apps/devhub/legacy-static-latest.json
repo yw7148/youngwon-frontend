@@ -1,0 +1,24 @@
+{
+  "source": "https://devhub.youngwon.me",
+  "deployment": "dpl_56N1b64HFBoVShc1zwkv8HGp9YS7",
+  "files": [
+    {
+      "path": "assets/AdminGate-CnYQTQAc.js",
+      "sha256": "f94adbd3e7dd7b6f25cd721311a84a6d1b30215a61b03b1a64ab4f522551c9aa",
+      "size": 71159,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "assets/index-CNbEdLcI.js",
+      "sha256": "fd547c5463c04bd749100dc2b3e6636e08cc185564c01feaf2ee7dc2b47232aa",
+      "size": 226873,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "assets/index-CrSrrljB.css",
+      "sha256": "9e9c7be2ef86a9fc9ad01d208b786d8c5e8425b0d449bf328dee106c2fc5adac",
+      "size": 5542,
+      "sourceMime": "text/css"
+    }
+  ]
+}

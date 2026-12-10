@@ -3,11 +3,19 @@
 // remains same-origin and is never forwarded to the public CDN.
 import { readdirSync, existsSync } from 'node:fs'
 import legacy from './legacy-static.json' with { type: 'json' }
+import latest from './legacy-static-latest.json' with { type: 'json' }
 
 const releaseId = process.env.VERCEL_DEPLOYMENT_ID
 const production = process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'production'
 if (production && !/^dpl_[A-Za-z0-9]+$/.test(releaseId ?? '')) throw Error('Missing production deployment identity')
 const base = `https://assets.youngwon.me/releases/devhub/${releaseId}`
+const legacyPaths = new Map<string, {sha256: string; deployment: string}>()
+for (const inventory of [legacy, latest]) {
+  for (const {path, sha256} of inventory.files) {
+    if (legacyPaths.has(path) && legacyPaths.get(path)?.sha256 !== sha256) throw Error('Legacy hash path collision: ' + path)
+    legacyPaths.set(path, { sha256, deployment: inventory.deployment })
+  }
+}
 const privatePaths = ['/admin', '/workspace', '/auth/callback']
 const privateHeaders = [
   { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
@@ -54,9 +62,9 @@ export const config = {
         headers: noStore,
       })),
       { handle: 'filesystem' },
-      ...legacy.files.map(({path}) => ({
+      ...[...legacyPaths].map(([path, {deployment}]) => ({
         src: '^/' + escape(path) + '$',
-        dest: 'https://assets.youngwon.me/releases/devhub/legacy-' + legacy.deployment + '/' + path,
+        dest: 'https://assets.youngwon.me/releases/devhub/legacy-' + deployment + '/' + path,
         methods: ['GET', 'HEAD'],
       })),
     ],
