@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { readFile, readdir } from 'node:fs/promises'
+import { after, before, test } from 'node:test'
+import { adminUI } from '../server/admin-ui.js'
+
+let gateway, origin, requestCount = 0
+const privateBundle = new URL('../.private/admin.js', import.meta.url)
+
+before(async () => {
+  gateway = createServer((req, res) => {
+    requestCount++
+    assert.equal(req.url, '/api/tasks')
+    assert.equal(req.method, 'GET')
+    const auth = req.headers.authorization
+    if (auth === 'Bearer owner') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end('[{"content":"TEST_ONLY_PRIVATE_CONVERSATION"}]')
+    } else if (auth === 'Bearer member') {
+      res.writeHead(403).end()
+    } else if (auth === 'Bearer redirect') {
+      res.writeHead(302, { Location: '/login' }).end()
+    } else if (auth === 'Bearer html') {
+      res.writeHead(200, { 'Content-Type': 'text/html' }).end('login')
+    } else {
+      res.writeHead(401).end()
+    }
+  })
+  await new Promise(resolve => gateway.listen(0, '127.0.0.1', resolve))
+  origin = 'http://127.0.0.1:' + gateway.address().port
+})
+after(() => new Promise(resolve => gateway.close(resolve)))
+
+test('anonymous and unsupported methods never contact Gateway', async () => {
+  const previous = requestCount
+  for (const [method, auth, status] of [
+    ['GET', undefined, 401], ['GET', 'malformed', 401], ['POST', 'Bearer owner', 405],
+  ]) {
+    const response = await adminUI(method, auth, origin, privateBundle)
+    assert.equal(response.status, status)
+    assert.equal(response.body, '')
+    assert.match(response.headers['Cache-Control'], /no-store/)
+  }
+  assert.equal(requestCount, previous)
+})
+
+test('ordinary and invalid sessions, redirects, HTML responses are denied', async () => {
+  for (const [token, status] of [
+    ['member', 403], ['expired', 401], ['redirect', 503], ['html', 503],
+  ]) {
+    const response = await adminUI('GET', 'Bearer ' + token, origin, privateBundle)
+    assert.equal(response.status, status)
+    assert.equal(response.body, '')
+    assert.equal(response.headers['CDN-Cache-Control'], 'no-store')
+  }
+})
+
+test('authorized owner receives only the private module, never conversation data', async () => {
+  const response = await adminUI('GET', 'Bearer owner', origin, privateBundle)
+  assert.equal(response.status, 200)
+  assert.match(response.headers['Content-Type'], /javascript/)
+  assert.match(response.headers['Cache-Control'], /private, no-store/)
+  assert.equal(response.headers['Vary'], 'Authorization')
+  assert.match(response.body.toString(), /비서 작업실/)
+  assert.doesNotMatch(response.body.toString(), /TEST_ONLY_PRIVATE_CONVERSATION/)
+})
+
+test('public build has no conversation bundle, task routes or preload', async () => {
+  const dist = new URL('../dist/', import.meta.url)
+  const html = await readFile(new URL('index.html', dist), 'utf8')
+  assert.doesNotMatch(html, /modulepreload|admin\.js|비서 작업실/)
+  const assets = await readdir(new URL('assets/', dist))
+  for (const filename of assets) {
+    const source = await readFile(new URL('assets/' + filename, dist), 'utf8')
+    assert.doesNotMatch(source, /\/api\/(summary|tasks)|비서 작업실|선택한 대화|TEST_ONLY_PRIVATE_CONVERSATION|Hermes/)
+  }
+})

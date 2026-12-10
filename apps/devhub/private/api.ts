@@ -1,6 +1,6 @@
-import type { AcceptedTask, Summary, Task, TaskState, TaskSubmission } from './api-contract'
+import type { AcceptedTask, Summary, Task, TaskState, TaskSubmission } from '../src/api-contract'
 
-export type { Summary, Task } from './api-contract'
+export type { Summary, Task } from '../src/api-contract'
 
 export const labels = {
   running: '진행 중',
@@ -10,7 +10,7 @@ export const labels = {
 } satisfies Record<TaskState, string>
 
 const apiOrigin = import.meta.env.VITE_DEVHUB_API_ORIGIN ??
-  (import.meta.env.PROD ? 'https://devhub-api.youngwon.me' : '')
+  (import.meta.env.MODE !== 'development' ? 'https://devhub-api.youngwon.me' : '')
 
 export class ApiError extends Error {
   constructor(readonly status: number) {
@@ -19,13 +19,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(apiOrigin + path, options)
+  const response = await fetch(apiOrigin + path, { ...options, cache: 'no-store', redirect: 'error' })
   if (!response.ok) throw new ApiError(response.status)
   return response.json() as Promise<T>
 }
 
-export function getSummary(signal: AbortSignal) {
-  return request<Summary>('/api/summary', { signal })
+export function getSummary(token: string, signal: AbortSignal) {
+  return request<Summary>('/api/summary', { headers: { Authorization: 'Bearer ' + token }, signal })
 }
 
 export function getTasks(token: string, signal?: AbortSignal) {

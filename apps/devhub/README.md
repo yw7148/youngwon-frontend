@@ -1,6 +1,6 @@
 # Devhub
 
-React dashboard and owner workroom for Devhub tasks. The API and its deployment
+Public editorial development journal and separately gated administrator workroom for DevHub tasks. The API and its deployment
 remain in the [Devhub backend repository](https://github.com/yw7148/devhub).
 
 ## Source and API contract
@@ -11,7 +11,7 @@ The type snapshot in `src/api-contract.ts` comes from
 The backend owns the contract. Update the snapshot and validate compatibility
 when the backend contract changes.
 
-- `GET /api/summary` returns public status counts and up to ten recent tasks.
+- `GET /api/summary` returns status counts and up to ten recent tasks; the frontend only calls it inside the authorized workroom.
 - `GET /api/tasks` returns the owner's conversation list.
 - `POST /api/tasks` accepts a new task (`task: null`) or a follow-up message and
   returns HTTP 202 with its task ID. An active task can return HTTP 409.
@@ -32,8 +32,9 @@ npm run lint
 npm run build
 ```
 
-Open `http://localhost:5173/` for the public dashboard or
-`http://localhost:5173/workspace` for the workroom. The Vite development proxy
+Open `http://localhost:5173/` for the public journal or
+`http://localhost:5173/admin` for the administrator gate. The legacy
+`/workspace` and `/auth/callback` URLs remain supported. The Vite development proxy
 forwards local `/api` calls to `http://127.0.0.1:8081`. An explicit
 `VITE_DEVHUB_API_ORIGIN` can point to a local test Gateway.
 
@@ -50,7 +51,7 @@ Set the Devhub project's Root Directory to `apps/devhub` in
 and enable **Include source files outside of the Root Directory**. Use the
 root `package-lock.json` with npm Workspaces. The build command is
 `npm run build`, run from the app root, and the output directory is `dist`.
-The app's `vercel.json` rewrites `/workspace` and `/auth/callback` to the SPA.
+The app's `vercel.json` rewrites `/admin`, `/workspace` and `/auth/callback` to the SPA and sets private/no-store headers on those paths.
 
 Configure these public, build-time environment variables per deployment:
 
@@ -76,5 +77,34 @@ separately registered callback and origin for a preview that exercises real OIDC
 DNS and the existing production deployment are managed as separate rollout steps.
 The Portfolio Vercel project continues to use `apps/portfolio`.
 
-Verify public summary, direct SPA routes, OIDC callback, authenticated task list,
-task submissions and polling, 401/403 responses, and app logout before rollout.
+## Public and administrator boundary
+
+The homepage contains a manually selected case from the public
+[merged PR #31](https://github.com/yw7148/youngwon-frontend/pull/31), not a live task list.
+It performs no API calls and displays no private operational metadata.
+
+`build:private` bundles the existing workroom and status dashboard as one module
+in `.private/admin.js`, outside `dist`. Vercel's install command generates
+the module before function packaging, and its build command also generates it
+for local/CI validation. The Vercel function `GET /api/admin-ui` includes that
+file in its server-only package. Every request is checked against the configured
+Gateway's owner-protected `GET /api/tasks`; only a successful JSON response
+allows the module to be delivered. Neither task data nor upstream errors are
+returned by this function. Both successful and denied responses are no-store.
+The browser loads this module only after a successful owner authorization,
+revokes the temporary module URL, and unmounts the workroom on logout, expiry,
+or authorization failure. Tokens, drafts and task responses are not persisted.
+The public bundle includes only the anonymous home and the login gate.
+
+The Gateway must enforce owner authorization on **all** private endpoints,
+including summary, and return no-store responses. The frontend gate is not a
+replacement for Gateway/API authorization. Configure the same trusted Gateway
+origin for the server function and browser; never put secrets in Vite variables.
+The Vite development server implements the same gate locally and denies direct
+serving of private sources and artifacts. Restart it after changing private UI.
+
+Run `npm run test --workspace=devhub-frontend` after building to check the
+authorization gate and public output. Verify public home, direct SPA routes,
+OIDC callback, ordinary account denial, authenticated task list, task submissions,
+polling, token expiry and logout before rollout. Real OIDC preview login still
+requires an explicitly registered preview callback and Gateway CORS origin.

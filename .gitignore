@@ -36,3 +36,6 @@ docs/*
 
 # codex
 .omx
+
+# DevHub private deployment artifact (never in static output)
+apps/devhub/.private/
