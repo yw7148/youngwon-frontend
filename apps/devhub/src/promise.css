@@ -1,4 +1,6 @@
-.promise-page { padding: 42px 0 64px; }
+.promise-page { padding: 119px 0 64px; flex: 1; }
+.promise-page .eyebrow { display: flex; align-items: center; gap: 10px; }
+.promise-page .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
 .promise-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 28px; }
 .promise-back { display: inline-block; font-size: .85rem; margin-bottom: 24px; }
 .promise-intro h1 { font-size: clamp(2.05rem, 5vw, 3.7rem); font-weight: 760; letter-spacing: -.08em; line-height: 1.2; margin: 10px 0 13px; word-break: keep-all; }
@@ -81,3 +83,16 @@
   .promise-page { padding: 26px 0 42px; }
   .promise-panel-head, .promise-thread, .promise-field, .promise-composer, .promise-confirm, .promise-remaining { padding-inline: 17px; }
 }
+
+.dark .promise-page { --green: #a5dfc0; }
+.dark .promise-back { color: var(--green); }
+.dark .promise-conversation, .dark .promise-draft, .dark .promise-saved { background: var(--dock-surface); }
+.dark .promise-page textarea { color: var(--desk-ink); background: #222f27; border-color: #54675b; }
+.dark .promise-page textarea:disabled, .dark .promise-example, .dark .assistant-message, .dark .promise-wait { background: #293a30; color: var(--desk-ink); }
+.dark .promise-field { border-color: var(--line); }
+.dark .promise-placeholder, .dark .promise-empty, .dark .promise-secondary { border-color: #54675b; }
+.dark .promise-evidence blockquote { color: var(--desk-ink); }
+.dark .promise-confirm .promise-save-message, .dark .confirmed-value, .dark .promise-saved, .dark .promise-saved strong { color: var(--desk-ink); }
+.dark .promise-saved[aria-pressed=true] { background: #293a30; }
+.dark .connection-pill.connected { color: #285a48; }
+.dark .promise-notice .promise-secondary { color: #285a48; }
