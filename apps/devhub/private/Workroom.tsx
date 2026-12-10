@@ -53,11 +53,24 @@ function Publication({ token, source, current, refresh, onError, busy, setBusy, 
   const [status, setStatus] = useState('')
   const [editing, setEditing] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const editField = useRef<HTMLInputElement>(null)
+  const previewHeading = useRef<HTMLParagraphElement>(null)
+  const cancelHeading = useRef<HTMLParagraphElement>(null)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(false)
+
+  useLayoutEffect(() => {
+    if (preview) previewHeading.current?.focus()
+    else if (editing) editField.current?.focus()
+    else if (confirmCancel) cancelHeading.current?.focus()
+    else if (wasEditing.current) editButton.current?.focus()
+    wasEditing.current = editing || preview || confirmCancel
+  }, [editing, preview, confirmCancel])
 
   function review(event: FormEvent) {
     event.preventDefault()
     if (!fields.title.trim() || !fields.memo.trim()) { setStatus('공개 제목과 메모를 입력해 주세요.'); return }
-    if (fields.link?.trim() && !publicLink(fields.link.trim())) { setStatus('공개 링크는 HTTPS 주소만 입력할 수 있습니다.'); return }
+    if (fields.link?.trim() && !publicLink(fields.link.trim())) { setStatus('공개 링크는 누구나 접근 가능한 HTTPS 주소를 입력해 주세요.'); return }
     setFields({ title: fields.title.trim(), memo: fields.memo.trim(), link: fields.link?.trim() || null })
     setStatus('')
     setPreview(true)
@@ -94,15 +107,15 @@ function Publication({ token, source, current, refresh, onError, busy, setBusy, 
         <>
           {published && <div className="publication-preview"><PublishedPaper fields={published} /></div>}
           <div className="button-row">
-            <button className="secondary" type="button" disabled={busy} onClick={() => { setFields(published ? { title: published.title, memo: published.memo, link: published.link } : { title: '', memo: '', link: null }); setEditing(true); setConfirmCancel(false); setStatus('') }}>{published ? '공개 메모 수정' : '공개 메모 작성'}</button>
+            <button ref={editButton} className="secondary" type="button" disabled={busy} onClick={() => { setFields(published ? { title: published.title, memo: published.memo, link: published.link } : { title: '', memo: '', link: null }); setEditing(true); setConfirmCancel(false); setStatus('') }}>{published ? '공개 메모 수정' : '공개 메모 작성'}</button>
             {published && <button className="secondary" type="button" disabled={busy} onClick={() => setConfirmCancel(true)}>게시 취소</button>}
           </div>
         </>
       )}
-      {confirmCancel && <div className="confirmation"><p>공개 홈에서 이 메모를 내릴까요?</p><div className="button-row"><button type="button" disabled={busy} onClick={() => void cancelPublication()}>게시 취소 확인</button><button className="secondary" type="button" disabled={busy} onClick={() => setConfirmCancel(false)}>돌아가기</button></div></div>}
+      {confirmCancel && <div className="confirmation"><p ref={cancelHeading} tabIndex={-1}>공개 홈에서 이 메모를 내릴까요?</p><div className="button-row"><button type="button" disabled={busy} onClick={() => void cancelPublication()}>게시 취소 확인</button><button className="secondary" type="button" disabled={busy} onClick={() => setConfirmCancel(false)}>돌아가기</button></div></div>}
       {editing && !preview && (
         <form onSubmit={review} className="stack-form">
-          <label>공개 제목<input value={fields.title} maxLength={200} required onChange={e => setFields({ ...fields, title: e.target.value })} /></label>
+          <label>공개 제목<input ref={editField} value={fields.title} maxLength={200} required onChange={e => setFields({ ...fields, title: e.target.value })} /></label>
           <label>공개 메모<textarea value={fields.memo} maxLength={10000} required rows={4} onChange={e => setFields({ ...fields, memo: e.target.value })} /></label>
           <label>공개 링크 (선택)<input type="url" placeholder="https://" value={fields.link ?? ''} maxLength={2048} onChange={e => setFields({ ...fields, link: e.target.value })} /></label>
           <div className="button-row"><button disabled={busy}>공개 미리보기</button><button className="secondary" type="button" disabled={busy} onClick={() => { setEditing(false); setStatus('') }}>닫기</button></div>
@@ -110,7 +123,7 @@ function Publication({ token, source, current, refresh, onError, busy, setBusy, 
       )}
       {preview && (
         <div className="confirmation">
-          <p className="quiet-label">공개 홈에 나타날 내용</p>
+          <p ref={previewHeading} tabIndex={-1} className="quiet-label">공개 홈에 나타날 내용</p>
           <div className="publication-preview" aria-label="공개 미리보기"><PublishedPaper fields={fields} /></div>
           {fields.link && <p className="helper">선택한 링크: {fields.link}</p>}
           <p className="helper">이 세 필드가 누구에게나 공개됩니다. 개인 정보와 비공개 링크가 없는지 확인해 주세요.</p>

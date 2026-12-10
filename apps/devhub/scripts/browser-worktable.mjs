@@ -149,7 +149,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'ko-KR' })
   const pageErrors = []
   page.on('pageerror', error => pageErrors.push(error.message))
-  const capture = async (name, target = page) => { if (captures) { await mkdir(captures, { recursive: true }); await target.screenshot({ path: join(captures, name + '.png'), animations: 'disabled' }) } }
+  const capture = async (name, target = page) => { if (captures) { await mkdir(captures, { recursive: true }); await target.screenshot({ path: join(captures, name + '.png'), animations: 'disabled', fullPage: name === 'public-with-publication' }) } }
   const button = (name, target = page) => target.getByRole('button', { name, exact: true })
   async function signIn(target = page) {
     await target.goto(origin + '/admin')
@@ -165,10 +165,16 @@ try {
     const publicResponse = publicPage.waitForResponse(response => response.url().endsWith('/api/public/notes'))
     await publicPage.goto(origin)
     await publicPage.getByRole('button', { name: /사진은 그대로/ }).waitFor()
-    await publicResponse
+    const response = await publicResponse
+    assert.equal(response.status(), 200)
+    const publicRecords = await response.json()
+    assert.equal(publicRecords.some(note => note.title === title), expected)
+    assert.ok(publicRecords.every(note => Object.keys(note).sort().join(',') === 'id,link,memo,publishedAt,title'))
+    assert.ok(!JSON.stringify(publicRecords).includes(secret))
     if (expected) await publicPage.getByText(title, { exact: true }).waitFor()
     assert.equal(await publicPage.getByText(title, { exact: true }).count(), expected ? 1 : 0)
     assert.equal(await publicPage.getByText(secret, { exact: false }).count(), 0)
+    assert.equal(await publicPage.getByText('배포 테스트에서 이미지 경로 점검하기', { exact: false }).count(), 0)
     assert.ok(ownRequests.length && ownRequests.every(req => new URL(req.url()).pathname === '/api/public/notes' && !req.headers().authorization), 'anonymous public page must only request public endpoint without credentials')
     if (expected && title === '합성 공개 기록') {
       await capture('public-with-publication', publicPage)
@@ -196,6 +202,7 @@ try {
   await page.getByLabel('공개 링크 (선택)').fill('https://example.com/notes')
   await button('공개 미리보기').click()
   await page.getByLabel('공개 미리보기').waitFor()
+  assert.equal(await page.getByText('공개 홈에 나타날 내용').evaluate(el => el === document.activeElement), true)
   await capture('desktop-publish-preview')
   await assertPublic('합성 공개 기록', false)
   await button('공개 홈에 게시').click()
