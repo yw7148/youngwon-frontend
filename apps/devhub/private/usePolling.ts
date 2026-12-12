@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 export function usePolling<T>(load: ((signal: AbortSignal) => Promise<T>) | null, revision = 0) {
   const [result, setResult] = useState<{ data?: T; error?: unknown }>({})
@@ -26,5 +26,8 @@ export function usePolling<T>(load: ((signal: AbortSignal) => Promise<T>) | null
     }
   }, [load, revision])
 
-  return result
+  const update = useCallback((transform: (current: T | undefined) => T | undefined) => {
+    setResult(current => ({ ...current, data: transform(current.data) }))
+  }, [])
+  return { ...result, update }
 }

@@ -1,7 +1,7 @@
-// Type snapshot from yw7148/devhub@a44bf690fe233cb0237646eb260580ac7d96e5fe (shared/api.ts).
+// Type snapshot from yw7148/devhub@24042f39e77eae4f787a20adc34519426ae993ba (shared/api.ts).
 export type TaskState = 'running' | 'completed' | 'failed' | 'interrupted'
 
-type TaskId = number | bigint
+export type TaskId = number | bigint
 
 export type TaskMessage<Id extends TaskId = number> = {
   task: Id
@@ -19,7 +19,19 @@ export type Summary<Id extends TaskId = number> = {
 export type Task<Id extends TaskId = number> = RecentTask<Id> & {
   created: string | null
   messages?: TaskMessage<Id>[]
+  publication?: PublicNote
 }
 
-export type TaskSubmission = { task: number | null; message: string }
+export type TaskSubmission = { task: TaskId | null; message: string }
 export type AcceptedTask<Id extends TaskId = number> = { id: Id }
+
+// Worktable contract coordinated with the DevHub backend owner.
+export type PublicationInput = { title: string; memo: string; link: string | null }
+export type PublicNote = PublicationInput & { id: string; publishedAt: string }
+export type PrivateNote<Id extends TaskId = number> = {
+  id: Id
+  memo: string
+  createdAt: string
+  updatedAt: string
+  publication?: PublicNote
+}

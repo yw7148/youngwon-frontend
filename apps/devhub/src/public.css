@@ -312,3 +312,26 @@
   .note { transition: none; }
   .note:hover, .note:focus-visible { transform: rotate(var(--tilt)); }
 }
+
+.note-place--published {
+  grid-column: span 4;
+  margin-top: 6px;
+  --paper: #f3e6c8;
+  --paper-ink: #413d2f;
+  --paper-muted: #5a5140;
+  --tilt: -.8deg;
+  --note-height: 205px;
+}
+.note-place--published:nth-child(even) { --tilt: 1.4deg; --paper: #dcebdc; }
+.published-excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.published-memo { white-space: pre-wrap; overflow-wrap: anywhere; }
+.public-load-status { margin-top: 14px; font-size: .85rem; color: var(--desk-muted); }
+@media (max-width: 940px) { .note-place--published { grid-column: span 6; } }
+@media (max-width: 760px) { .note-place--published { margin: 0; } }
+.admin-shell .admin-gate { padding-top: 119px; flex: 1; }
+.admin-shell .login-card { background: var(--dock-surface); border-color: var(--desk-line); }
+.admin-shell .login-card p { color: var(--desk-muted); }
+.admin-shell .login-card input { background: var(--dock-surface); color: var(--desk-ink); }
+@media (max-width: 760px) { .admin-shell .admin-gate { padding-top: 40px; } }
+.note-place--published .note-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.note-detail h2 { overflow-wrap: anywhere; white-space: pre-line; }

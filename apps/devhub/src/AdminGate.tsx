@@ -158,8 +158,8 @@ export function AdminGate() {
   }
 
   return (
-    <main className="admin-gate" id="main" tabIndex={-1}>
-      <h1>관리자 공간</h1>
+    <main className="home admin-gate" id="main" tabIndex={-1}>
+      {!session && <h1>관리자 공간</h1>}
       {session ? <AdminMount session={session} logout={logout} /> : (
         <section className="login-card">
           <p>관리자 인증이 필요한 공간입니다.</p>

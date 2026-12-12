@@ -16,7 +16,6 @@ for (const inventory of [legacy, latest]) {
     legacyPaths.set(path, { sha256, deployment: inventory.deployment })
   }
 }
-const promisePath = '/user-promise'
 const privatePaths = ['/admin', '/workspace', '/auth/callback']
 const privateHeaders = [
   { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
@@ -56,7 +55,6 @@ export const config = {
         headers: Object.fromEntries(privateHeaders.map(({key, value}) => [key, value])),
       })),
       // Before filesystem so the public page is actually served from OCI.
-      { src: '^' + escape(promisePath) + '/?$', methods: ['GET', 'HEAD'], dest: base + '/index.html', headers: noStore },
       ...['/', '/index.html', ...publicPaths()].map(path => ({
         src: '^' + escape(path) + '$',
         methods: ['GET', 'HEAD'],
@@ -71,7 +69,7 @@ export const config = {
       })),
     ],
   } : {
-    rewrites: [...privatePaths, promisePath].map(source => ({ source, destination: '/index.html' })),
+    rewrites: privatePaths.map(source => ({ source, destination: '/index.html' })),
     headers: privatePaths.map(source => ({ source, headers: privateHeaders })),
   }),
 }

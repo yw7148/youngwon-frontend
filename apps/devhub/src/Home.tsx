@@ -1,12 +1,40 @@
 import { ArrowDownRightIcon, ArrowUpRightIcon, XIcon } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Laboratory } from './Laboratory'
 import { notes } from './notes'
-import { promisePath, promiseTitle } from './promise-model'
+import type { PublicNote } from './api-contract'
+import { getPublicNotes } from './public-api'
+import { PublishedPaper } from './PublishedPaper'
 
-type Note = typeof notes[number]
+type Note = typeof notes[number] | PublicNote
 
 export function Home() {
-  const [selected, setSelected] = useState<Note | null>(null)
+  const [published, setPublished] = useState<PublicNote[]>([])
+  const [loadError, setLoadError] = useState(false)
+  useEffect(() => {
+    let pending: AbortController | undefined
+    function refresh() {
+      pending?.abort()
+      const controller = new AbortController()
+      pending = controller
+      getPublicNotes(controller.signal).then(notes => {
+        if (!controller.signal.aborted) { setPublished(notes); setLoadError(false) }
+      }).catch(() => {
+        if (!controller.signal.aborted) { setPublished([]); setLoadError(true) }
+      })
+    }
+    refresh()
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) refresh() }
+    window.addEventListener('pageshow', onShow)
+    window.addEventListener('focus', refresh)
+    return () => {
+      pending?.abort()
+      window.removeEventListener('pageshow', onShow)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+  const [selection, setSelected] = useState<Note | null>(null)
+  const selected = selection && 'kind' in selection ? selection : published.find(note => note.id === selection?.id) ?? null
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
 
@@ -17,6 +45,7 @@ export function Home() {
 
   useLayoutEffect(() => {
     if (selected && !dialog.current?.open) dialog.current?.showModal()
+    else if (!selected && dialog.current?.open) { dialog.current.close(); trigger.current?.focus() }
   }, [selected])
 
   function closeNote() {
@@ -35,10 +64,6 @@ export function Home() {
         </div>
         <p className="desk-hint">메모를 펼치면 작업의 이유와 결과를 볼 수 있어요. <ArrowDownRightIcon aria-hidden="true" /></p>
       </div>
-      <section className="home-service" aria-label="AI 서비스">
-        <div><span className="eyebrow">NEW / AI SERVICE</span><h2>{promiseTitle}</h2><p>한 줄 아이디어를 AI와 대화하며 사용자에게 약속할 변화와 검증 기준으로 다듬어 보세요.</p></div>
-        <a className="primary-link" href={promisePath}>아이디어 발견하기 <ArrowUpRightIcon aria-hidden="true" /></a>
-      </section>
       <ul className="desk" aria-label="공개 작업 메모">
         {notes.map(note => (
           <li key={note.id} className={`note-place note-place--${note.id}`}>
@@ -55,11 +80,23 @@ export function Home() {
             </button>
           </li>
         ))}
+        {published.map(note => (
+          <li key={'published-' + note.id} className="note-place note-place--published">
+            <button type="button" className="note" aria-haspopup="dialog" onClick={event => openNote(note, event.currentTarget)}>
+              <span className="note-top">공개 작업 메모</span>
+              <span className="note-title">{note.title}</span>
+              <span className="note-memo published-excerpt">{note.memo}</span>
+              <span className="note-bottom"><span className="note-mark">{new Date(note.publishedAt).toLocaleDateString('ko-KR')}</span><ArrowUpRightIcon aria-hidden="true" /></span>
+            </button>
+          </li>
+        ))}
       </ul>
+      {loadError && <p className="public-load-status" role="status">새로 게시한 메모를 불러오지 못했습니다. 잠시 후 다시 방문해 주세요.</p>}
+      <Laboratory />
       <dialog
         ref={dialog}
         className="note-dialog"
-        aria-labelledby="note-dialog-title"
+        aria-label={selected?.title ?? "공개 작업 메모"}
         onCancel={event => {
           event.preventDefault()
           closeNote()
@@ -69,15 +106,17 @@ export function Home() {
         }}
       >
         {selected && (
-          <article className={`note-detail note-place--${selected.id}`}>
+          <article className={`note-detail note-place--${'kind' in selected ? selected.id : 'published'}`}>
             <div className="detail-top">
-              <p>{selected.kind} / {selected.topic}</p>
+              <p>{'kind' in selected ? selected.kind + ' / ' + selected.topic : '공개 작업 메모'}</p>
               <button type="button" className="detail-close" onClick={closeNote} aria-label="메모 닫기"><XIcon aria-hidden="true" /></button>
             </div>
-            <h2 id="note-dialog-title">{selected.title}</h2>
+            {'kind' in selected ? <>
+            <h2>{selected.title}</h2>
             <p>{selected.reason}</p>
             <p>{selected.result}</p>
             <a className="detail-link" href={selected.url}>{selected.linkLabel} <ArrowUpRightIcon aria-hidden="true" /></a>
+            </> : <PublishedPaper fields={selected} />}
           </article>
         )}
       </dialog>
