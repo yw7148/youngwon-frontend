@@ -121,3 +121,131 @@
 .work-detail h2 { word-break: keep-all; }
 .work-detail .message { word-break: keep-all; }
 .work-detail .detail-close { width: 44px; height: 44px; }
+
+.colleague-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 29%);
+  align-items: start;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.colleague-desk > div { min-width: 0; padding: 13px 15px; border: 1px solid var(--desk-line); border-radius: 8px; background: var(--paper-white); }
+.colleague-desk-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-bottom: 6px; }
+.colleague-desk h2 { font-size: 1.1rem; letter-spacing: -.03em; }
+.colleague-desk h3 { font-size: 1rem; letter-spacing: -.025em; }
+.colleague-roster { display: flex; flex-wrap: wrap; gap: 4px 15px; padding: 0; margin: 0; list-style: none; }
+.colleague-seat { display: flex; align-items: center; gap: 5px; min-height: 29px; }
+.colleague-avatar, .opinion-owner { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; background: #d6e8dc; color: #24513d; border-radius: 8px; }
+.colleague-avatar svg { width: 19px; height: 19px; stroke-width: 1.8; }
+.colleague-avatar--inventor { background: #f4dda1; color: #6b4a16; border-radius: 50%; }
+.colleague-avatar--critic { background: #e5def4; color: #56426d; border-radius: 12px 12px 6px 6px; }
+.colleague-seat .colleague-avatar { width: 24px; height: 24px; }
+.colleague-seat .colleague-avatar svg { width: 14px; height: 14px; }
+.colleague-seat-name { font-weight: 720; line-height: 1.3; font-size: .84rem; }
+.colleague-seat-state { display: flex; align-items: center; gap: 5px; color: var(--desk-muted); font-size: .73rem; }
+.colleague-seat-state::before, .colleague-state > span { content: ''; display: inline-block; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
+.colleague-seat-state[data-active=true] { color: var(--dock-accent-strong); font-weight: 720; }
+.colleague-desk-notice { color: var(--desk-muted); }
+.colleague-recent { list-style: none; padding: 0; margin: 8px 0 0; }
+.colleague-recent li { border-top: 1px solid var(--desk-line); }
+.private-workroom .colleague-recent .colleague-shortcut {
+  width: 100%;
+  padding: 6px 3px;
+  justify-content: start;
+  color: var(--desk-ink);
+  background: transparent;
+  border: 0;
+  text-align: start;
+}
+.private-workroom .colleague-shortcut:hover { background: var(--dock-surface-muted); }
+.colleague-shortcut .colleague-avatar { width: 28px; height: 28px; }
+.colleague-shortcut-content { display: grid; flex: 1; min-width: 0; }
+.colleague-shortcut-byline { display: flex; align-items: center; gap: 6px; font-size: .78rem; }
+.colleague-shortcut-byline strong { flex: none; }
+.colleague-shortcut-note, .colleague-shortcut-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.colleague-shortcut-note { color: var(--desk-muted); }
+.colleague-shortcut-text { font-size: .84rem; }
+.colleague-shortcut > svg { color: var(--desk-muted); }
+.scrum-card { display: grid; justify-items: start; align-content: start; gap: 5px; }
+.scrum-card-title, .scrum-schedule, .scrum-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.scrum-card-title svg { width: 17px; height: 17px; color: var(--dock-accent-strong); }
+.scrum-schedule, .scrum-card-status { color: var(--desk-muted); font-size: .8rem; }
+.scrum-schedule svg { width: 14px; height: 14px; }
+.scrum-card button { font-size: .83rem; margin-top: 4px; }
+.colleague-unread, .colleague-state { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: .73rem; font-weight: 720; line-height: 1.4; }
+.colleague-unread { padding: 2px 7px; width: max-content; border-radius: 12px; color: #23513c; background: #daedcc; }
+.colleague-state { color: var(--desk-muted); }
+.colleague-state svg { width: 14px; height: 14px; }
+.colleague-state--running, .colleague-state--ready { color: var(--dock-accent-strong); }
+.colleague-state--failed { color: #a33627; }
+.dark .colleague-state--failed { color: #ffaca0; }
+.quick-choices { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 0; padding: 0; min-inline-size: 0; border: 0; }
+.quick-choices label, .scrum-settings-form .scrum-checkbox { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; font-size: .84rem; }
+.quick-choices label { padding: 4px 8px; border: 1px solid transparent; border-radius: 5px; }
+.quick-choices label:has(input:checked) { background: #fff7d7; border-color: #9d8c50; }
+.private-workroom .quick-choices input, .private-workroom .scrum-checkbox input { width: 16px; height: 16px; margin: 0; accent-color: #285a48; flex: none; }
+.quick-choices label svg { width: 14px; }
+.quick-footer button { flex: none; }
+.quick-consent { font-size: .8rem; }
+.note-opinion { display: grid; gap: 4px; width: 100%; margin-top: 9px; padding: 8px 9px; border-radius: 5px; background: #fffcf07a; }
+.note-opinion-byline, .note-opinion-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; font-size: .75rem; }
+.note-opinion-byline .colleague-avatar { width: 24px; height: 24px; }
+.private-workroom .note-opinion-byline .colleague-avatar svg { width: 14px; height: 14px; }
+.note-opinion-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: .8rem; line-height: 1.45; }
+.note-opinion-meta, .note-opinion .colleague-state { color: var(--paper-muted); }
+.note-opinion-task { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.note-opinion-meta:empty { display: none; }
+.note-opinion .colleague-state--failed { color: #8c2b24; }
+.note-thread { display: grid; gap: 11px; margin-top: 23px; padding-top: 17px; border-top: 1px solid var(--desk-line); }
+.note-thread .section-heading { margin-bottom: 0; align-items: center; }
+.note-thread h3 { display: flex; align-items: center; gap: 7px; }
+.note-thread h3 svg { width: 17px; color: var(--dock-accent-strong); }
+.thread-task-list { display: grid; justify-items: start; gap: 5px; color: var(--desk-muted); font-size: .84rem; }
+.thread-task-list button { text-align: start; }
+.thread-notice, .thread-read { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .85rem; }
+.colleague-opinions { display: grid; list-style: none; margin: 0; padding: 0; }
+.colleague-opinion { padding: 10px 8px; border-bottom: 1px solid var(--desk-line); }
+.colleague-opinion:focus { outline: 2px solid var(--dock-accent-strong); outline-offset: -2px; border-radius: 5px; background: var(--dock-surface-muted); }
+.opinion-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 35px; }
+.opinion-actions button { font-size: .82rem; }
+.opinion-byline { display: flex; align-items: center; gap: 8px; font-size: .84rem; }
+.opinion-byline .colleague-avatar, .opinion-owner { width: 27px; height: 27px; }
+.opinion-byline .colleague-avatar svg { width: 16px; height: 16px; }
+.opinion-owner { background: var(--dock-surface-muted); color: var(--desk-ink); font-weight: 720; }
+.opinion-purpose { margin-left: 6px; color: var(--desk-muted); font-size: .75rem; }
+.opinion-byline time { margin-left: auto; color: var(--desk-muted); font-size: .69rem; white-space: nowrap; }
+.colleague-opinion > p { margin: 3px 0 0 35px; white-space: pre-wrap; font-size: .9rem; line-height: 1.55; }
+.colleague-question { padding: 12px; background: var(--dock-surface-muted); border-radius: 6px; }
+.private-workroom select { min-width: 0; width: 100%; min-height: 44px; padding: 7px; border: 1px solid var(--desk-line); border-radius: 5px; background: var(--paper-white); color: var(--desk-ink); font: inherit; font-size: 1rem; }
+.scrum-detail { width: min(760px, calc(100% - 24px)); }
+.scrum-tools { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.scrum-settings { flex: 1 1 190px; }
+.scrum-settings summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 680; font-size: .9rem; }
+.scrum-settings summary:focus-visible { outline: 3px solid #387ed0; outline-offset: 2px; }
+.scrum-settings-form { display: grid; justify-items: start; gap: 8px; padding: 10px; border: 1px solid var(--desk-line); border-radius: 6px; }
+.scrum-settings-form label { font-size: .85rem; }
+.scrum-settings-form label input[type=time] { display: block; min-height: 44px; margin-top: 4px; width: auto; }
+.scrum-record-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.scrum-record-header label { display: flex; align-items: center; gap: 7px; font-size: .85rem; }
+.scrum-record-header select { width: auto; }
+.scrum-empty, .agenda-decision { padding: 12px; background: var(--dock-surface-muted); border-radius: 6px; }
+.scrum-agenda { display: grid; gap: 14px; padding: 0; margin: 9px 0 0; list-style: none; }
+.agenda-item { min-width: 0; border-top: 1px solid var(--desk-line); padding: 12px 0 4px; }
+.agenda-item > .section-heading { align-items: start; margin-bottom: 8px; }
+.agenda-item > .section-heading button { flex: none; font-size: .8rem; }
+.agenda-actions { display: grid; gap: 8px; margin-top: 12px; }
+.agenda-decision p { white-space: pre-wrap; margin: 4px 0; }
+
+@media (min-width: 900px), (max-width: 600px) {
+  .colleague-desk .scrum-card { grid-template-columns: minmax(0, 1fr) auto; }
+  .scrum-card button { grid-area: 1 / 2 / span 3; align-self: center; margin: 0; padding-inline: 9px; }
+  .scrum-card-status { grid-column: 1; }
+}
+@media (max-width: 600px) {
+  .colleague-desk { grid-template-columns: minmax(0, 1fr); gap: 9px; margin-bottom: 13px; }
+  .colleague-desk > div { padding: 9px 10px; }
+  .colleague-desk-heading { margin-bottom: 6px; }
+  .agenda-item > .section-heading { display: grid; justify-content: stretch; }
+  .agenda-item > .section-heading button { justify-self: start; }
+  .opinion-purpose { display: block; margin-left: 0; }
+}

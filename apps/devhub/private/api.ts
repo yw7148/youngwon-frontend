@@ -1,6 +1,7 @@
 import { parse, stringify } from 'lossless-json'
 import { apiOrigin } from '../src/public-api'
 import type { TaskId, AcceptedTask, Summary, Task, TaskState, TaskSubmission, PrivateNote, PublicNote, PublicationInput } from '../src/api-contract'
+import type { ColleagueRole, Workshop, WorkshopDecision, WorkshopScrum, WorkshopSettings, WorkshopThread } from './workshop-contract'
 
 export type { Summary, Task } from '../src/api-contract'
 
@@ -50,7 +51,7 @@ export function authorized<T>(token: string, path: string, method = 'GET', body?
   return request<T>(path, {
     method, signal,
     headers: { Authorization: 'Bearer ' + token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: stringify(body) }),
   })
 }
 
@@ -58,9 +59,11 @@ export function getNotes(token: string, signal?: AbortSignal) {
   return authorized<PrivateNote<TaskId>[]>(token, '/api/notes', 'GET', undefined, signal)
 }
 
-export function saveNote(token: string, id: TaskId | null, memo: string) {
+export function saveNote(token: string, id: TaskId | null, memo: string, colleagueRequestId?: string) {
   return authorized<PrivateNote<TaskId>>(token, id === null ? '/api/notes' : '/api/notes/' + id,
-    id === null ? 'POST' : 'PUT', { memo })
+    id === null ? 'POST' : 'PUT', colleagueRequestId && id === null
+      ? { memo, colleagues: true, requestId: colleagueRequestId }
+      : { memo })
 }
 
 export function deleteNote(token: string, id: TaskId) {
@@ -73,4 +76,41 @@ export function publish(token: string, source: Source, fields: PublicationInput)
 
 export function unpublish(token: string, source: Source) {
   return authorized<object>(token, '/api/' + source.kind + '/' + source.id + '/publication', 'DELETE')
+}
+
+const workshopPath = '/api/workshop'
+const threadPath = (note: TaskId) => workshopPath + '/notes/' + note
+
+export function getWorkshop(token: string, signal: AbortSignal) {
+  return authorized<Workshop>(token, workshopPath, 'GET', undefined, signal)
+}
+
+export function getThread(token: string, note: TaskId, signal: AbortSignal) {
+  return authorized<WorkshopThread>(token, threadPath(note), 'GET', undefined, signal)
+}
+
+export function askColleagues(token: string, note: TaskId, text: string, requestId: string, role?: ColleagueRole) {
+  return authorized<WorkshopThread>(token, threadPath(note) + '/messages', 'POST', { text, requestId, role })
+}
+
+export function markThreadRead(token: string, note: TaskId, messageId: string) {
+  return authorized<{ unread: number }>(token, threadPath(note) + '/read', 'PUT', { messageId })
+}
+
+export function saveWorkshopSettings(token: string, settings: Pick<WorkshopSettings, 'enabled' | 'time'>) {
+  return authorized<WorkshopSettings>(token, workshopPath + '/settings', 'PUT', settings)
+}
+
+export function openScrum(token: string, requestId: string) {
+  return authorized<WorkshopScrum | null>(token, workshopPath + '/scrums', 'POST', { requestId })
+}
+
+export function saveScrumDecision(token: string, scrum: string, note: TaskId, body: {
+  action: WorkshopDecision['action']; text: string; requestId: string; task?: TaskId | null
+}) {
+  return authorized<WorkshopDecision>(token, workshopPath + '/scrums/' + scrum + '/items/' + note + '/decision', 'PUT', body)
+}
+
+export function retryWorkshopJob(token: string, job: string, requestId: string) {
+  return authorized<{ jobId: string; status: 'queued' }>(token, workshopPath + '/jobs/' + job + '/retry', 'POST', { requestId })
 }
