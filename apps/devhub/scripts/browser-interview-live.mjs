@@ -261,10 +261,14 @@ try {
       }
     }
   }
-  const changedSituationEvidence = afterFollowUp.fields.situation?.value === afterAnswer.fields.situation?.value &&
-    afterAnswer.fields.situation?.source === 'owner' &&
-    !isDeepStrictEqual(afterFollowUp.fields.situation, afterAnswer.fields.situation)
-  Object.assign(evidence, { repeatedObservationStart, changedSituationEvidence })
+  const situationBefore = afterAnswer.fields.situation
+  const situationAfter = afterFollowUp.fields.situation
+  const withoutPeriod = value => value.trim().replace(/[.。]+$/u, '')
+  const unchangedSituation = Boolean(situationBefore && situationAfter &&
+    withoutPeriod(situationBefore.value) === withoutPeriod(situationAfter.value))
+  const changedSituationEvidence = unchangedSituation && situationBefore.source === 'owner' &&
+    (situationAfter.source !== 'owner' || !isDeepStrictEqual(situationBefore.evidence, situationAfter.evidence))
+  Object.assign(evidence, { repeatedObservationStart, unchangedSituation, changedSituationEvidence })
   await saveEvidence()
   console.log(JSON.stringify(evidence, null, 2))
   assert.equal(repeatedObservationStart, false, 'Asked about the observation start again')
