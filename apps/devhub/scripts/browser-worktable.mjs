@@ -11,6 +11,8 @@ import { chromium } from 'playwright'
 import { parse, stringify, parseNumberAndBigInt } from 'lossless-json'
 import { createServer as createVite } from 'vite'
 import { execFileSync } from 'node:child_process'
+import { colleagueNoteTitle, exerciseWorkshop } from './browser-workshop.mjs'
+import { createWorkshopFixture, proposal, scrumProposal, syntheticWorkshopModel } from './workshop-fixture.mjs'
 
 const owner = 'fixture-owner-key-only'.repeat(3)
 const secret = 'SYNTHETIC_PRIVATE_ORIGINAL'
@@ -33,7 +35,8 @@ const initialMemo = '테스트 아이디어\n작업 결과를 짧은 기록으�
 const directory = await mkdtemp(join(tmpdir(), 'devhub-browser-'))
 const captures = process.env.DEVHUB_CAPTURE_DIR && resolve(process.env.DEVHUB_CAPTURE_DIR)
 const requests = []
-let api, backend, hermes, vite, browser
+let api, backend, hermes, model, vite, browser
+let taskStarts = 0
 const date = () => new Date().toISOString()
 function respond(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(stringify(data))
@@ -48,27 +51,36 @@ async function body(req) {
   return parse(Buffer.concat(chunks).toString(), null, parseNumberAndBigInt)
 }
 
+function runFixtureTask(task, message) {
+  taskStarts++
+  const tasks = memoryFixture.tasks
+  let entry = tasks.find(item => item.id === task)
+  if (!entry) { entry = { id: tasks.at(-1).id > legacyId ? tasks.at(-1).id + 1n : legacyId + 1n, state: 'running', created: date(), messages: [] }; tasks.push(entry) }
+  entry.messages.push({ task: entry.id, role: 'user', content: message })
+  entry.state = 'running'
+  setTimeout(() => { entry.state = 'completed'; entry.messages.push({ task: entry.id, role: 'assistant', content: '합성 후속 결과 · ' + message }) }, 300)
+  return entry
+}
+const workshop = createWorkshopFixture(runFixtureTask)
+
 function memoryFixture(req, res) {
   return (async () => {
     const path = req.url, method = req.method
     const tasks = memoryFixture.tasks, notes = memoryFixture.notes
     if (path === '/api/public/notes') return respond(res, 200, [...tasks, ...notes].flatMap(item => item.publication ? [item.publication] : []))
     if (req.headers.authorization !== 'Bearer ' + owner) return respond(res, 401, {})
+    if (path.startsWith('/api/workshop')) return respond(res, ...workshop.workshopRoute(path, method, notes, method === 'GET' ? undefined : await body(req)))
     if (path === '/api/summary') return respond(res, 200, { counts: Object.fromEntries(['running', 'failed', 'completed', 'interrupted'].map(state => [state, tasks.filter(task => task.state === state).length])), recent: tasks.map(({ id, state }) => ({ id, state })) })
     if (path === '/api/tasks' && method === 'GET') return respond(res, 200, tasks)
     if (path === '/api/tasks' && method === 'POST') {
       const { task, message } = await body(req)
-      let entry = tasks.find(item => item.id === task)
-      if (!entry) { entry = { id: legacyId + 1n, state: 'running', created: date(), messages: [] }; tasks.push(entry) }
-      entry.messages.push({ task: entry.id, role: 'user', content: message })
-      entry.state = 'running'
-      setTimeout(() => { entry.state = 'completed'; entry.messages.push({ task: entry.id, role: 'assistant', content: '합성 후속 결과 · ' + message }) }, 300)
-      return respond(res, 202, { id: entry.id })
+      return respond(res, 202, { id: runFixtureTask(task, message).id })
     }
     if (path === '/api/notes' && method === 'GET') return respond(res, 200, notes)
     if (path === '/api/notes' && method === 'POST') {
-      const { memo } = await body(req)
+      const { memo, colleagues } = await body(req)
       const entry = { id: BigInt(notes.length + 1), memo, createdAt: date(), updatedAt: date() }; notes.push(entry)
+      if (colleagues) workshop.noteCreated(entry)
       return respond(res, 201, entry)
     }
     const match = path.match(/^\/api\/(notes|tasks)\/(\d+)(\/publication)?$/)
@@ -106,12 +118,23 @@ async function actualBackend(path) {
   db.close()
   hermes = createServer(async (req, res) => {
     const { input } = await body(req)
+    taskStarts++
     respond(res, 200, { status: 'completed', id: randomUUID(), output: [{ type: 'message', content: [{ type: 'output_text', text: '합성 후속 결과 · ' + input }] }] })
   })
   const hermesUrl = await listen(hermes)
+  const replyToModel = syntheticWorkshopModel()
+  model = createServer(async (req, res) => {
+    assert.equal(req.url, '/v1/chat/completions')
+    respond(res, ...replyToModel(await body(req)))
+  })
+  const modelUrl = await listen(model)
   const { startDevhub } = await import(pathToFileURL(resolve(path, 'dist/backend/src/app.js')).href)
   backend = await startDevhub({ OWNER_KEY: owner, API_SERVER_KEY: 'fixture-hermes-key'.repeat(3), DEVHUB_DB: dbPath,
-    DEVHUB_PORT: '0', DEVHUB_OWNER_PORT: '0', DEVHUB_BIND_ADDRESS: '127.0.0.1', HERMES_URL: hermesUrl })
+    DEVHUB_PORT: '0', DEVHUB_OWNER_PORT: '0', DEVHUB_BIND_ADDRESS: '127.0.0.1', HERMES_URL: hermesUrl,
+    WORKSHOP_MODEL_URL: modelUrl + '/v1/chat/completions', WORKSHOP_MODEL: 'synthetic', WORKSHOP_MODEL_KEY: 'fixture-model-key' })
+  const privateRoute = port => 'http://127.0.0.1:' + port + '/api/workshop'
+  assert.equal((await fetch(privateRoute(backend.ownerPort))).status, 401)
+  assert.equal((await fetch(privateRoute(backend.publicPort), { headers: { Authorization: 'Bearer ' + owner } })).status, 404)
   const result = await fetch('http://127.0.0.1:' + backend.ownerPort + '/api/notes', {
     method: 'POST', headers: { Authorization: 'Bearer ' + owner, 'Content-Type': 'application/json' }, body: JSON.stringify({ memo: initialMemo }),
   })
@@ -156,7 +179,7 @@ try {
     await target.getByLabel('관리자 키').fill(owner)
     await button('로그인', target).click()
     await target.getByRole('heading', { name: '영원의 작업대' }).waitFor()
-    await target.getByRole('button', { name: /배포 테스트에서 이미지 경로 점검하기/ }).waitFor()
+    await target.locator('.work-paper--tasks').getByRole('button', { name: /배포 테스트에서 이미지 경로 점검하기/ }).waitFor()
   }
   async function assertPublic(title, expected) {
     const publicPage = await browser.newPage()
@@ -185,6 +208,7 @@ try {
     await publicPage.close()
   }
   await signIn()
+  await page.getByText('매일 20:30 · 한국 시간', { exact: true }).waitFor()
   await capture('desktop-worktable')
   const work = page.getByRole('button', { name: /배포 테스트에서 이미지 경로 점검하기/ })
   await work.focus(); await page.keyboard.press('Enter')
@@ -222,6 +246,7 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   assert.equal(await work.evaluate(el => el === document.activeElement), true)
   await page.getByLabel('떠오른 생각').fill('합성 개인 아이디어\n다시 읽을 테스트 메모')
+  await page.getByRole('radio', { name: '나만 기록' }).check()
   await button('붙여 두기').click()
   await page.getByRole('button', { name: /합성 개인 아이디어/ }).waitFor()
   // Refresh loses volatile login, then re-authenticate; server-stored work survives.
@@ -251,6 +276,17 @@ try {
   await button('보내기').click()
   await page.getByRole('dialog').getByText('합성 후속 결과 · 합성 신규 작업', { exact: true }).waitFor()
   await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  assert.ok(await button('새 작업').evaluate(element => new Promise(done => requestAnimationFrame(() => done(element === document.activeElement)))))
+  const workshopPage = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'ko-KR' })
+  workshopPage.on('pageerror', error => pageErrors.push(error.message))
+  await signIn(workshopPage)
+  await exerciseWorkshop({
+    page: workshopPage, capture: name => capture(name, workshopPage), legacyId,
+    taskStarts: () => taskStarts, signIn: () => signIn(workshopPage),
+  })
+  await workshopPage.close()
+  await assertPublic(colleagueNoteTitle, false)
   await button('로그아웃').click()
   await page.getByLabel('관리자 키').waitFor()
   assert.equal(await page.getByText(secret, { exact: false }).count(), 0)
@@ -259,15 +295,32 @@ try {
   await signIn(mobile)
   await capture('mobile-worktable', mobile)
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-  await mobile.getByRole('button', { name: /배포 테스트에서 이미지 경로 점검하기/ }).tap()
+  await mobile.locator('.work-paper--tasks').getByRole('button', { name: /배포 테스트에서 이미지 경로 점검하기/ }).tap()
   await mobile.getByRole('dialog').waitFor()
   await mobile.waitForTimeout(250)
   await capture('mobile-conversation', mobile)
   await button('작업 닫기', mobile).tap()
+  await mobile.getByRole('list', { name: '메모에 남긴 최근 의견' }).getByRole('button', { name: /발명가.*합성 실패 후 다시 준비/ }).tap()
+  await mobile.getByRole('dialog').getByText(proposal.inventor, { exact: true }).waitFor()
+  await button('작업 닫기', mobile).tap()
+  await mobile.getByRole('list', { name: '개인 작업대' }).getByRole('button', { name: new RegExp(colleagueNoteTitle) }).tap()
+  const mobileDialog = mobile.getByRole('dialog')
+  const mobileOpinion = mobileDialog.getByText(proposal.inventor, { exact: true })
+  await mobileOpinion.waitFor()
+  await mobileOpinion.scrollIntoViewIfNeeded()
+  if (captures) await mobile.waitForTimeout(300)
+  await capture('mobile-colleague-opinion', mobile)
+  await button('작업 닫기', mobile).tap()
+  await button('스크럼 열기', mobile).tap()
+  await mobileDialog.getByText(scrumProposal.critic, { exact: true }).first().waitFor()
+  if (captures) await mobile.waitForTimeout(300)
+  await capture('mobile-scrum', mobile)
+  await button('스크럼 닫기', mobile).tap()
   await button('로그아웃', mobile).tap()
   assert.deepEqual(pageErrors, [])
   assert.ok(requests.some(req => req.path === '/api/tasks/' + legacyId + '/publication' && req.method === 'PUT'))
-  console.log('PASS: protected login, task cards, precise legacy ID, continuation and polling, private note CRUD, preview/publish/edit/unpublish, anonymous isolation, reload/login persistence, keyboard focus, mobile touch and logout (' + (backend ? 'actual backend + synthetic Hermes' : 'synthetic Gateway fixture') + ')')
+  assert.ok(requests.filter(req => req.path.startsWith('/api/workshop')).every(req => req.auth === 'Bearer ' + owner))
+  console.log('PASS: protected worktable, legacy-ID continuation and publication, private notes, colleagues and retry, scrum settings and decisions, existing-task linking, anonymous isolation, keyboard and mobile touch (' + (backend ? 'actual backend + synthetic models' : 'synthetic Gateway fixture') + ')')
 } catch (error) {
   if (browser && captures) {
     for (const context of browser.contexts()) for (const page of context.pages()) {
@@ -280,7 +333,7 @@ try {
 } finally {
   await browser?.close()
   await vite?.close()
-  for (const server of [api, hermes]) if (server) { server.closeAllConnections(); await new Promise(done => server.close(done)) }
+  for (const server of [api, hermes, model]) if (server) { server.closeAllConnections(); await new Promise(done => server.close(done)) }
   await backend?.close()
   await rm(directory, { recursive: true, force: true })
 }
