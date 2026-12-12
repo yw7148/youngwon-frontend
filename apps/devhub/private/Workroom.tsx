@@ -13,7 +13,8 @@ import { Scrum } from './Scrum'
 import { usePolling } from './usePolling'
 
 const speakers = { user: '나', assistant: 'Hermes', system: '시스템' }
-type Selection = Source | { kind: 'new'; id: null }
+const opinionPreferenceKey = 'devhub.colleague-opinions'
+type Selection = (Source & { messageId?: string }) | { kind: 'new'; id: null }
 type WorkroomSelection = Selection | { kind: 'scrum'; id: null }
 type DeskItem = { source: Source; title: string; excerpt: string; label: string; date: string | null; publication?: PublicNote; search: string }
 
@@ -149,6 +150,7 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const memoField = useRef<HTMLTextAreaElement>(null)
   const [draft, setDraft] = useState('')
   const [memo, setMemo] = useState(note?.memo ?? '')
   const [busy, setBusy] = useState(false)
@@ -204,12 +206,13 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
         {isNote ? note ? (
           <>
             <form className="stack-form" onSubmit={edit}>
-              <label>메모<textarea aria-label="메모" value={memo} maxLength={10000} rows={4} required onChange={e => setMemo(e.target.value)} /></label>
+              <label>메모<textarea ref={memoField} aria-label="메모" value={memo} maxLength={10000} rows={4} required onChange={e => setMemo(e.target.value)} /></label>
               <div className="button-row"><button disabled={busy || !memo.trim() || memo.trim() === note.memo}>메모 저장</button><button className="secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>삭제</button></div>
               {confirmDelete && <div className="confirmation"><p>이 개인 메모를 삭제할까요? 게시 중이라면 먼저 게시를 취소해 주세요.</p><div className="button-row"><button type="button" disabled={busy} onClick={() => void remove()}>삭제 확인</button><button className="secondary" type="button" onClick={() => setConfirmDelete(false)}>돌아가기</button></div></div>}
             </form>
             <NoteThread token={token} note={note.id} available={available} revision={revision} refresh={refresh} busy={busy} setBusy={setBusy}
-              tasks={related} openTask={id => select({ kind: 'tasks', id })} {...threadError} />
+              tasks={related} focusMessage={selection.messageId} openMemo={() => memoField.current?.focus()}
+              openTask={id => select({ kind: 'tasks', id })} {...threadError} />
           </>
         ) : <p role="status">{notesUnavailable ? '이 메모를 찾을 수 없습니다.' : '메모를 불러오는 중…'}</p> : (
           <>
@@ -239,7 +242,10 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   const [scrumId, setScrumId] = useState('')
   const trigger = useRef<HTMLButtonElement>(null)
   const [quickMemo, setQuickMemo] = useState('')
-  const [askOnSave, setAskOnSave] = useState(false)
+  const [askOnSave, setAskOnSave] = useState(() => {
+    try { return localStorage.getItem(opinionPreferenceKey) !== 'off' }
+    catch { return true }
+  })
   const noteKey = useRequestKey()
   const [status, setStatus] = useState('')
   const [saving, setSaving] = useState(false)
@@ -274,8 +280,10 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   const workshopResult = usePolling(loadWorkshop, revision)
   const workshop = workshopResult.data
   const canAsk = Boolean(workshop?.available && !workshopResult.error)
+  const workshopLoading = !workshop && !workshopResult.error
   const tasks = taskResult.data ?? []
   const notes = noteResult.data ?? []
+  const noteEntries = notes.map(noteItem)
   const loaded = taskResult.data !== undefined && noteResult.data !== undefined
   const error = taskResult.error || noteResult.error || summaryResult.error
   const activeTask = selected?.kind === 'tasks' ? tasks.find(task => task.id === selected.id) : undefined
@@ -292,7 +300,7 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
       related.set(item.noteId, [...links, { id, title: task ? taskItem(task).title : '작업 #' + id, state: task && labels[task.state] }])
     }
   }
-  const entries = [...tasks.map(taskItem), ...notes.map(noteItem)]
+  const entries = [...tasks.map(taskItem), ...noteEntries]
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || (b.source.id > a.source.id ? 1 : b.source.id < a.source.id ? -1 : 0))
   const visible = entries.filter(item => (filter === 'all' || item.source.kind === filter) &&
     (item.title + ' ' + item.search).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
@@ -323,6 +331,12 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
     noteResult.update(current => (current ?? []).filter(item => item.id !== id))
   }
 
+  function setOpinionPreference(enabled: boolean) {
+    setAskOnSave(enabled)
+    try { localStorage.setItem(opinionPreferenceKey, enabled ? 'on' : 'off') }
+    catch { /* Keep the current choice when browser storage is unavailable. */ }
+  }
+
   async function quickSave(event: FormEvent) {
     event.preventDefault()
     const memo = quickMemo.trim()
@@ -331,7 +345,7 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
     try {
       updateNote(await saveNote(token, null, memo, askOnSave ? noteKey.for(memo) : undefined))
       noteKey.clear()
-      setQuickMemo(''); setAskOnSave(false)
+      setQuickMemo('')
       setStatus(askOnSave ? '메모를 저장하고 동료 의견을 요청했습니다.' : '개인 메모에 저장했습니다.')
       setFilter('all'); setQuery(''); refresh()
     } catch (error) { setStatus(onWorkshopError(error)) }
@@ -354,18 +368,29 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
         <button type="button" className="secondary refresh-button" onClick={refresh}><RefreshCwIcon aria-hidden="true" /> 새로고침</button>
         <button type="button" className="new-task" onClick={event => open({ kind: 'new', id: null }, event.currentTarget)}><PlusIcon aria-hidden="true" /> 새 작업</button>
       </div>
-      <ColleagueDesk workshop={workshop} hasError={Boolean(workshopResult.error)} openScrum={event => open({ kind: 'scrum', id: null }, event.currentTarget)} />
+      <ColleagueDesk workshop={workshop} hasError={Boolean(workshopResult.error)}
+        noteTitle={id => noteEntries.find(note => note.source.id === id)?.title}
+        openOpinion={(id, messageId, button) => open({ kind: 'notes', id, messageId }, button)}
+        openScrum={event => open({ kind: 'scrum', id: null }, event.currentTarget)} />
       <div className="work-board">
         <form className="quick-paper" onSubmit={quickSave}>
           <label htmlFor="quick-memo"><FilePlusIcon aria-hidden="true" /> 떠오른 생각</label>
           <textarea id="quick-memo" value={quickMemo} disabled={saving} onChange={e => setQuickMemo(e.target.value)} placeholder="지금 기억해 둘 메모나 아이디어…" rows={3} maxLength={10000} required />
-          <div className="quick-footer">
-            <label className="quick-colleagues"><input type="checkbox" checked={askOnSave} aria-describedby={askOnSave ? 'quick-consent' : undefined} disabled={saving || (!canAsk && !askOnSave)} onChange={e => setAskOnSave(e.target.checked)} />
+          <fieldset className="quick-choices" aria-label="새 메모에 동료 의견" aria-describedby="quick-consent" disabled={saving}>
+            <label><input type="radio" name="quick-opinions" checked={askOnSave} onChange={() => setOpinionPreference(true)} />
               <SparklesIcon aria-hidden="true" /> 동료 의견 받기
             </label>
+            <label><input type="radio" name="quick-opinions" checked={!askOnSave} onChange={() => setOpinionPreference(false)} />
+              <LockKeyholeIcon aria-hidden="true" /> 나만 기록
+            </label>
+          </fieldset>
+          <div className="quick-footer">
+            <p className="quick-consent" id="quick-consent">{!askOnSave ? '새 의견과 스크럼 없이 개인 메모에 붙여 둡니다.'
+              : canAsk ? '관련 AI 동료가 이 메모에 먼저 의견을 남길 수 있어요.'
+              : workshopLoading ? '동료 상태를 확인하는 중이에요.'
+              : '지금은 나만 기록으로 저장할 수 있어요.'}</p>
             <button disabled={saving || !quickMemo.trim() || (askOnSave && !canAsk)}><PlusIcon aria-hidden="true" /> 붙여 두기</button>
           </div>
-          {askOnSave && <p className="quick-consent" id="quick-consent">{canAsk ? 'AI 동료가 이 메모를 읽고 의견을 남깁니다.' : '동료 요청을 해제하면 메모를 저장할 수 있습니다.'}</p>}
           <p role="status">{status}</p>
         </form>
         <div className="board-tools">

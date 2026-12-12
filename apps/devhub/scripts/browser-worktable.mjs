@@ -208,6 +208,7 @@ try {
     await publicPage.close()
   }
   await signIn()
+  await page.getByText('매일 20:30 · 한국 시간', { exact: true }).waitFor()
   await capture('desktop-worktable')
   const work = page.getByRole('button', { name: /배포 테스트에서 이미지 경로 점검하기/ })
   await work.focus(); await page.keyboard.press('Enter')
@@ -245,6 +246,7 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   assert.equal(await work.evaluate(el => el === document.activeElement), true)
   await page.getByLabel('떠오른 생각').fill('합성 개인 아이디어\n다시 읽을 테스트 메모')
+  await page.getByRole('radio', { name: '나만 기록' }).check()
   await button('붙여 두기').click()
   await page.getByRole('button', { name: /합성 개인 아이디어/ }).waitFor()
   // Refresh loses volatile login, then re-authenticate; server-stored work survives.
@@ -276,7 +278,14 @@ try {
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   assert.ok(await button('새 작업').evaluate(element => new Promise(done => requestAnimationFrame(() => done(element === document.activeElement)))))
-  await exerciseWorkshop({ page, capture, legacyId, taskStarts: () => taskStarts })
+  const workshopPage = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'ko-KR' })
+  workshopPage.on('pageerror', error => pageErrors.push(error.message))
+  await signIn(workshopPage)
+  await exerciseWorkshop({
+    page: workshopPage, capture: name => capture(name, workshopPage), legacyId,
+    taskStarts: () => taskStarts, signIn: () => signIn(workshopPage),
+  })
+  await workshopPage.close()
   await assertPublic(colleagueNoteTitle, false)
   await button('로그아웃').click()
   await page.getByLabel('관리자 키').waitFor()
@@ -291,7 +300,10 @@ try {
   await mobile.waitForTimeout(250)
   await capture('mobile-conversation', mobile)
   await button('작업 닫기', mobile).tap()
-  await mobile.getByRole('button', { name: new RegExp(colleagueNoteTitle) }).tap()
+  await mobile.getByRole('list', { name: '메모에 남긴 최근 의견' }).getByRole('button', { name: /발명가.*합성 실패 후 다시 준비/ }).tap()
+  await mobile.getByRole('dialog').getByText(proposal.inventor, { exact: true }).waitFor()
+  await button('작업 닫기', mobile).tap()
+  await mobile.getByRole('list', { name: '개인 작업대' }).getByRole('button', { name: new RegExp(colleagueNoteTitle) }).tap()
   const mobileDialog = mobile.getByRole('dialog')
   const mobileOpinion = mobileDialog.getByText(proposal.inventor, { exact: true })
   await mobileOpinion.waitFor()
