@@ -215,4 +215,7 @@ checks the source of the returned success criterion, confirms and reopens the
 draft, and verifies the Gateway's anonymous and ordinary-account denial.
 The capture directory receives desktop and mobile PNGs and the synthetic
 questions, draft fields, and HTTP status checks in `interview-live-result.json`.
-The separate `test:browser` CI command continues to use a contract fixture.
+For a byte-for-byte rerun of the original synthetic memo, set
+`DEVHUB_LIVE_REPLAY_FILE` to its JSON evidence containing `memo` and `answers`.
+Use a fresh database and capture directory for each run. The separate
+`test:browser` CI command continues to use a contract fixture.

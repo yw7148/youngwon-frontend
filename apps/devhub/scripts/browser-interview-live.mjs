@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import { execFileSync } from 'node:child_process'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { parse, parseNumberAndBigInt } from 'lossless-json'
 import { chromium } from 'playwright'
@@ -24,15 +24,20 @@ const port = Number(process.env.DEVHUB_LIVE_FRONTEND_PORT || '5173')
 assert.ok(Number.isSafeInteger(port) && port > 0 && port <= 65535)
 const captures = resolve(required('DEVHUB_CAPTURE_DIR'))
 const modelTimeout = 90_000
-const title = '합성 인터뷰 · 주말 도서관 ' + Date.now()
+const replayFile = process.env.DEVHUB_LIVE_REPLAY_FILE
+const replay = replayFile && JSON.parse(await readFile(replayFile, 'utf8'))
+const memo = replay ? replay.memo : '합성 인터뷰 · 주말 도서관 ' + Date.now() +
+  '\n주말에 동네 도서관에서 아이와 함께 그림책을 찾기 쉽게 한다.'
+const [title, ...memoLines] = memo.split('\n')
 const otherTitle = '합성 분리 메모 · 전시 안내 ' + Date.now()
 const criterion = '보호자가 2분 안에 대출 가능한 그림책 한 권의 서가 번호를 적으면 성공입니다.'
 const answer = '대상은 주말에 아이와 처음 방문한 보호자입니다. 어린이 자료실에서 대출 가능한 그림책의 위치를 찾기 어렵습니다. ' + criterion
 const manual = '어린이 자료실 입구에서 그림책 한 권의 서가 번호와 대출 가능 여부를 한 번에 확인한다.'
 const followUp = '처음 방문한 보호자는 책 제목을 모르는 경우가 많고 주말 오후에는 안내 데스크도 붐빕니다. 그래서 입구에서 어느 서가로 가야 할지 헤맵니다.'
+if (replay) assert.deepEqual(replay.answers, [answer, followUp], 'The replay must use the original synthetic answers')
 const labels = ['대상 사용자', '상황', '겪는 불편', '제공할 변화', '관찰 가능한 확인 기준']
 const protection = {}
-const evidence = { answer, followUp, expectedCriterion: criterion, protection }
+const evidence = { memo, answer, followUp, expectedCriterion: criterion, protection }
 const saveEvidence = () => writeFile(resolve(captures, 'interview-live-result.json'), JSON.stringify(evidence, null, 2) + '\n')
 const errors = []
 const shot = (target, name) => target.screenshot({ path: resolve(captures, name + '.png'), animations: 'disabled' })
@@ -102,7 +107,7 @@ try {
   const draftValues = async target => Object.fromEntries(await Promise.all(labels.map(async label =>
     [label, await field(target, label).inputValue()])))
   async function sourceEvidence(interview) {
-    const entries = [['audience', labels[0]], ['situation', labels[1]], ['successCriteria', labels[4]]]
+    const entries = ['audience', 'situation', 'pain', 'desiredChange', 'successCriteria'].map((key, index) => [key, labels[index]])
     return Object.fromEntries(await Promise.all(entries.map(async ([key, label]) => [
       key, { field: interview.fields[key], rendered: await field(page, label).locator('..').innerText() },
     ])))
@@ -122,7 +127,7 @@ try {
 
   await signIn(page)
   await page.getByRole('heading', { name: '영원의 작업대' }).waitFor()
-  const noteId = await newMemo(title, '주말에 동네 도서관에서 아이와 함께 그림책을 찾기 쉽게 한다.')
+  const noteId = await newMemo(title, memoLines.join('\n'))
   const otherNoteId = await newMemo(otherTitle, '첫 전시 방문자가 안내판 위치를 확인할 수 있게 한다.')
   const noteRoute = new RegExp('^/api/interviews/notes/' + noteId + '$')
   const subRoute = suffix => new RegExp('^/api/interviews/notes/' + noteId + '/[^/]+/' + suffix + '$')
@@ -133,7 +138,7 @@ try {
   const before = await draftValues(page)
   await field(page, '질문에 답하기').scrollIntoViewIfNeeded()
   await shot(page, 'interview-live-first-question')
-  Object.assign(evidence, { noteId, otherNoteId, firstQuestion, before })
+  Object.assign(evidence, { noteId, otherNoteId, firstQuestion, before, initialSources: await sourceEvidence(await getInterview(noteId)) })
   await saveEvidence()
   await field(page, '질문에 답하기').fill(answer)
   await submit(page, '답변 보내기', 'POST', subRoute('answers'), 202)
@@ -157,7 +162,8 @@ try {
   await submit(page, '답변 보내기', 'POST', subRoute('answers'), 202)
   const thirdQuestion = await questionAfter(page, 2)
   const afterFollowUp = await getInterview(noteId)
-  Object.assign(evidence, { thirdQuestion, followUpSources: await sourceEvidence(afterFollowUp), lockedField: afterFollowUp.fields.desiredChange,
+  const followUpSources = await sourceEvidence(afterFollowUp)
+  Object.assign(evidence, { thirdQuestion, followUpSources, lockedField: afterFollowUp.fields.desiredChange,
     persistedCriterion: afterFollowUp.fields.successCriteria })
   await saveEvidence()
   assert.equal(await field(page, '제공할 변화').inputValue(), manual)
@@ -228,7 +234,8 @@ try {
   assert.equal(observedCriterion?.source, 'owner')
   assert.ok(criterion.includes(observedCriterion.value) && observedCriterion.value.includes('2분 안에') &&
     observedCriterion.value.includes('서가 번호를 적으면'), 'The criterion must preserve the stated action and deadline')
-  for (const [key, { field: draftField, rendered }] of Object.entries(firstAnswerSources)) {
+  for (const key of ['audience', 'situation', 'successCriteria']) {
+    const { field: draftField, rendered } = firstAnswerSources[key]
     assert.equal(draftField?.source, 'owner', key + ' should have direct user evidence')
     const support = draftField.evidence.find(item => item.kind === 'answer' &&
       answer.includes(item.text) && item.text.includes(draftField.value))
@@ -237,8 +244,23 @@ try {
   assert.deepEqual(afterFollowUp.fields.successCriteria, observedCriterion, 'The stated criterion changed without a new criterion')
   assert.ok(afterFollowUp.fields.desiredChange.evidence.some(item => item.kind === 'manual' && item.text === manual))
   assert.doesNotMatch(renderedCriteria, /AI 추정/)
-  const repeatedObservationStart = [secondQuestion, thirdQuestion].every(question =>
-    /(?:언제|시점부터|지점부터).{0,20}(?:관찰|기록)/u.test(question))
+  const repeatedObservationStart = [firstQuestion, secondQuestion, thirdQuestion].filter(question =>
+    /(?:언제|시점부터|지점부터).{0,20}(?:관찰|기록)/u.test(question)).length > 1
+  for (const [stage, sources, answers] of [
+    ['first answer', firstAnswerSources, [answer]],
+    ['second answer', followUpSources, [answer, followUp]],
+  ]) {
+    for (const [key, { field: draftField, rendered }] of Object.entries(sources)) {
+      if (!draftField) continue
+      assert.equal(rendered.includes('AI 추정'), draftField.source === 'inference' && !draftField.locked, stage + ' ' + key)
+      for (const quote of draftField.evidence) {
+        const texts = quote.kind === 'note' ? [memo] : quote.kind === 'manual' ? [manual] : answers
+        const label = { note: '메모', answer: '내 답변', manual: '직접 수정' }[quote.kind]
+        assert.ok(texts.some(body => body.includes(quote.text)), stage + ' ' + key + ' invalid excerpt')
+        assert.ok(rendered.includes(label + ' · “' + quote.text + '”'), stage + ' ' + key + ' missing excerpt')
+      }
+    }
+  }
   const changedSituationEvidence = afterFollowUp.fields.situation?.value === afterAnswer.fields.situation?.value &&
     afterAnswer.fields.situation?.source === 'owner' &&
     !isDeepStrictEqual(afterFollowUp.fields.situation, afterAnswer.fields.situation)
