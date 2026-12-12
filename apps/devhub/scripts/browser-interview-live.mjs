@@ -1,6 +1,7 @@
 // Run against a disposable loopback Gateway with synthetic users and SQLite.
 // Every model-generating action goes through the real workroom buttons.
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import { execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -238,13 +239,14 @@ try {
   assert.doesNotMatch(renderedCriteria, /AI 추정/)
   const repeatedObservationStart = [secondQuestion, thirdQuestion].every(question =>
     /(?:언제|시점부터|지점부터).{0,20}(?:관찰|기록)/u.test(question))
-  const lostSituationSource = afterFollowUp.fields.situation?.value === afterAnswer.fields.situation?.value &&
-    afterAnswer.fields.situation?.source === 'owner' && afterFollowUp.fields.situation?.source !== 'owner'
-  Object.assign(evidence, { repeatedObservationStart, lostSituationSource })
+  const changedSituationEvidence = afterFollowUp.fields.situation?.value === afterAnswer.fields.situation?.value &&
+    afterAnswer.fields.situation?.source === 'owner' &&
+    !isDeepStrictEqual(afterFollowUp.fields.situation, afterAnswer.fields.situation)
+  Object.assign(evidence, { repeatedObservationStart, changedSituationEvidence })
   await saveEvidence()
   console.log(JSON.stringify(evidence, null, 2))
   assert.equal(repeatedObservationStart, false, 'Asked about the observation start again')
-  assert.equal(lostSituationSource, false, 'The saved situation lost its direct answer provenance')
+  assert.equal(changedSituationEvidence, false, 'The unchanged situation lost or replaced its direct answer evidence')
 } catch (error) {
   if (page) await shot(page, 'interview-live-last-screen')
   await saveEvidence()
