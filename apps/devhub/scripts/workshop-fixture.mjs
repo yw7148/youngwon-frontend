@@ -1,15 +1,25 @@
 import { randomUUID } from 'node:crypto'
 
+const noteCritique = {
+  counterpoint: '예시를 본 사람이 더 쉽게 시작한다는 근거가 아직 없어요.',
+  test: '예시 유무에 따라 첫 행동을 비교해 보세요.',
+}
+const scrumCritique = {
+  counterpoint: '다섯 명씩 나누면 차이가 우연일 수 있어요.',
+  test: '일주일 동안 같은 조건에서 결과가 반복되는지 확인하세요.',
+}
+const critiqueText = ({ counterpoint, test }) => counterpoint + '\n\n확인 방법 제안. ' + test
+
 export const proposal = {
   secretary: '우선 기록 화면에서 첫 행동을 정하세요. 빈 화면에서 메모로 넘어가는 비율을 확인해 보세요.',
   inventor: '전체 화면을 바꾸기 전에 예시 카드 한 장만 보여주는 작은 실험을 제안해요.',
-  critic: '예시를 본 사람이 더 쉽게 시작한다는 근거가 아직 없어요. 예시 유무에 따라 첫 행동을 비교해 보세요.',
+  critic: critiqueText(noteCritique),
 }
 export const discussion = '두 그룹에 같은 입력 과제를 주고, 제출까지의 시간을 각각 기록해 보세요.'
 export const scrumProposal = {
   secretary: '이번 안건은 예시 카드 한 장의 효과를 먼저 확인하는 것입니다. 비교를 시작할 표본 규모를 정해 주세요.',
   inventor: '비서의 표본 질문을 먼저 풀어볼게요. 다섯 명씩 나눠 첫 행동을 관찰하는 실험부터 시작하세요.',
-  critic: '다섯 명씩 나누면 차이가 우연일 수 있어요. 일주일 동안 같은 조건에서 결과가 반복되는지 확인하세요.',
+  critic: critiqueText(scrumCritique),
 }
 
 const date = () => new Date().toISOString()
@@ -106,8 +116,10 @@ export function syntheticWorkshopModel() {
     if (!failed && context.memo.includes('합성 실패')) { failed = true; return [400, {}] }
     const prompt = input.messages[0].content
     const role = prompt.includes('비평가다.') ? 'critic' : prompt.includes('비서다.') ? 'secretary' : 'inventor'
+    const meeting = /회의|스크럼의 발언/.test(prompt)
     const content = prompt.includes('JSON 배열') ? '["inventor"]'
-      : /회의|스크럼의 발언/.test(prompt) ? scrumProposal[role]
+      : role === 'critic' && prompt.includes('counterpoint') ? JSON.stringify(meeting ? scrumCritique : noteCritique)
+      : meeting ? scrumProposal[role]
       : context.recent.some(item => item.text.includes('함께 살펴볼')) ? discussion : proposal[role]
     return [200, { choices: [{ finish_reason: 'stop', message: { content } }] }]
   }
