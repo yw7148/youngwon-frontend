@@ -37,6 +37,23 @@ The browser calls the Gateway, which verifies and authorizes the owner's Bearer
 access token for the protected endpoints. The Gateway forwards approved requests
 to the private Devhub API according to its existing authorization policy.
 
+## Product designer interview
+
+Open a saved private memo in the administrator worktable and choose
+**제품 설계자와 다듬기**. The first question is requested explicitly. Responses
+appear one question at a time with a product promise draft. Save direct edits
+before continuing the interview or confirming the promise. Confirmed values
+remain attached to that memo and can be read or reopened for editing.
+
+The private module uses the coordinated ADMIN contract under
+`/api/interviews/notes/{noteId}`. GET reads the interview and polls asynchronous
+work. POST starts an interview or submits an answer or retry. PUT saves
+fields or confirms/reopens the draft. Mutations include a request UUID and
+session mutations also use the current revision. The DevHub backend owns
+persistence, verified evidence, edit locks and tool-isolated Hermes execution.
+The Gateway must route and authorize these paths before live interviews can
+run. The public note projection stays independent of interview data.
+
 ## Local development
 
 Use Node.js 24 and run commands from the repository root.
@@ -158,7 +175,10 @@ fixture-only owner key. It tests login, opening an actual task response,
 follow-up and new task submission, polling, private note creation/search/edit/
 delete, preview before any publication request, explicit publish/edit/unpublish
 for tasks and notes, anonymous isolation, reload/re-login persistence, keyboard
-focus, mobile touch and logout. CI uses the contract fixture; to test the real
+focus, mobile touch and logout. The synthetic interview fixture covers explicit
+start, quoted answer evidence, draft updates, retained edits, request replay,
+confirm/reopen, per-note isolation, an in-flight response during a note switch,
+configuration failure, model-stage retry and a mobile interview. CI uses the contract fixture; to test the real
 backend implementation locally, build the coordinated DevHub backend and set
 `DEVHUB_BACKEND_DIR` to its `backend` directory. The script will start it with
 a fresh temporary SQLite database and synthetic Hermes server, never an existing

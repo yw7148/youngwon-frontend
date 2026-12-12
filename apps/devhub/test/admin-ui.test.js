@@ -101,13 +101,13 @@ test('deployed handler finds its private bundle from the monorepo root', async (
   }
 })
 
-test('public build has no conversation bundle, task routes or preload', async () => {
+test('public build has no conversation bundle, private routes or preload', async () => {
   const dist = new URL('../dist/', import.meta.url)
   const html = await readFile(new URL('index.html', dist), 'utf8')
   assert.doesNotMatch(html, /modulepreload|admin\.js|영원의 작업대/)
   const assets = await readdir(new URL('assets/', dist))
   for (const filename of assets) {
     const source = await readFile(new URL('assets/' + filename, dist), 'utf8')
-    assert.doesNotMatch(source, /\/api\/(summary|tasks|notes)|영원의 작업대|선택한 대화|TEST_ONLY_PRIVATE_CONVERSATION|Hermes/)
+    assert.doesNotMatch(source, /\/api\/(summary|tasks|notes|interviews)|\/user-promise|제품 설계자|영원의 작업대|선택한 대화|TEST_ONLY_PRIVATE_CONVERSATION|Hermes/)
   }
 })

@@ -7,6 +7,7 @@ import { publicLink } from '../src/public-api'
 import { ApiError, deleteNote, getNotes, getSummary, getTasks, labels, publish, saveNote, sendTask, unpublish } from './api'
 import type { Source } from './api'
 import { usePolling } from './usePolling'
+import { ProductDesigner } from './ProductDesigner'
 
 const speakers = { user: '나', assistant: 'Hermes', system: '시스템' }
 type Selection = Source | { kind: 'new'; id: null }
@@ -193,11 +194,14 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
         <div className="detail-top"><p><LockKeyholeIcon aria-hidden="true" /> 나만 보는 작업실 {task && '· ' + labels[task.state]}</p><button className="detail-close" aria-label="작업 닫기" type="button" disabled={busy} onClick={dismiss}><XIcon aria-hidden="true" /></button></div>
         <h2 id="work-detail-title">{title}</h2>
         {isNote ? note ? (
-          <form className="stack-form" onSubmit={edit}>
-            <label>메모<textarea aria-label="메모" value={memo} maxLength={10000} rows={7} required onChange={e => setMemo(e.target.value)} /></label>
-            <div className="button-row"><button disabled={busy || !memo.trim() || memo.trim() === note.memo}>메모 저장</button><button className="secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>삭제</button></div>
-            {confirmDelete && <div className="confirmation"><p>이 개인 메모를 삭제할까요? 게시 중이라면 먼저 게시를 취소해 주세요.</p><div className="button-row"><button type="button" disabled={busy} onClick={() => void remove()}>삭제 확인</button><button className="secondary" type="button" onClick={() => setConfirmDelete(false)}>돌아가기</button></div></div>}
-          </form>
+          <>
+            <form className="stack-form" onSubmit={edit}>
+              <label>메모<textarea aria-label="메모" value={memo} maxLength={10000} rows={7} required onChange={e => setMemo(e.target.value)} /></label>
+              <div className="button-row"><button disabled={busy || !memo.trim() || memo.trim() === note.memo}>메모 저장</button><button className="secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>삭제</button></div>
+              {confirmDelete && <div className="confirmation"><p>이 개인 메모를 삭제할까요? 게시 중이라면 먼저 게시를 취소해 주세요.</p><div className="button-row"><button type="button" disabled={busy} onClick={() => void remove()}>삭제 확인</button><button className="secondary" type="button" onClick={() => setConfirmDelete(false)}>돌아가기</button></div></div>}
+            </form>
+            <ProductDesigner key={String(note.id)} token={token} noteId={note.id} onError={onError} />
+          </>
         ) : <p role="status">메모를 불러오는 중…</p> : (
           <>
             {task?.messages?.length ? (

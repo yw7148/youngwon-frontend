@@ -11,6 +11,7 @@ import { chromium } from 'playwright'
 import { parse, stringify, parseNumberAndBigInt } from 'lossless-json'
 import { createServer as createVite } from 'vite'
 import { execFileSync } from 'node:child_process'
+import { createInterviewFixture, firstAnswer, firstQuestion, interviewNotes, manualCriterion, secondQuestion } from './interview-fixture.mjs'
 
 const owner = 'fixture-owner-key-only'.repeat(3)
 const secret = 'SYNTHETIC_PRIVATE_ORIGINAL'
@@ -33,6 +34,7 @@ const initialMemo = '테스트 아이디어\n작업 결과를 짧은 기록으�
 const directory = await mkdtemp(join(tmpdir(), 'devhub-browser-'))
 const captures = process.env.DEVHUB_CAPTURE_DIR && resolve(process.env.DEVHUB_CAPTURE_DIR)
 const requests = []
+const interviews = createInterviewFixture()
 let api, backend, hermes, vite, browser
 const date = () => new Date().toISOString()
 function respond(res, status, data) {
@@ -54,6 +56,7 @@ function memoryFixture(req, res) {
     const tasks = memoryFixture.tasks, notes = memoryFixture.notes
     if (path === '/api/public/notes') return respond(res, 200, [...tasks, ...notes].flatMap(item => item.publication ? [item.publication] : []))
     if (req.headers.authorization !== 'Bearer ' + owner) return respond(res, 401, {})
+    if (path.startsWith('/api/interviews/notes/')) return interviews.handle(req, res, body, respond)
     if (path === '/api/summary') return respond(res, 200, { counts: Object.fromEntries(['running', 'failed', 'completed', 'interrupted'].map(state => [state, tasks.filter(task => task.state === state).length])), recent: tasks.map(({ id, state }) => ({ id, state })) })
     if (path === '/api/tasks' && method === 'GET') return respond(res, 200, tasks)
     if (path === '/api/tasks' && method === 'POST') {
@@ -90,7 +93,8 @@ function memoryFixture(req, res) {
   })()
 }
 memoryFixture.tasks = structuredClone(seed)
-memoryFixture.notes = [{ id: 1n, memo: initialMemo, createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z' }]
+memoryFixture.notes = [{ id: 1n, memo: initialMemo }, ...interviewNotes]
+  .map(item => ({ ...item, createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z' }))
 
 async function actualBackend(path) {
   const { DatabaseSync } = await import('node:sqlite')
@@ -186,6 +190,107 @@ try {
   }
   await signIn()
   await capture('desktop-worktable')
+  if (!backend) {
+    const interviewPath = '/api/interviews/notes/' + interviewNotes[0].id
+    const openNote = async (index, target = page) => {
+      await target.getByRole('button', { name: new RegExp(interviewNotes[index].memo) }).click()
+    }
+    const section = (target = page) => target.getByRole('region', { name: '제품 설계자', exact: true })
+    const interviewButton = (label, target = page) => button(label, target.getByRole('dialog'))
+    const close = target => interviewButton('작업 닫기', target).click()
+
+    assert.equal((await fetch(process.env.VITE_DEVHUB_API_ORIGIN + interviewPath)).status, 401)
+    const beforeOpen = requests.filter(request => request.path?.startsWith('/api/interviews/')).length
+    await openNote(0)
+    assert.equal(requests.filter(request => request.path?.startsWith('/api/interviews/')).length, beforeOpen)
+    await interviewButton('제품 설계자와 다듬기').click()
+    await interviewButton('첫 질문 받기').waitFor()
+    assert.ok(!requests.some(request => request.method === 'POST' && request.path === interviewPath))
+    await interviewButton('첫 질문 받기').click()
+    await page.getByText(firstQuestion, { exact: true }).waitFor()
+    assert.equal(await section().getByLabel('대상 사용자').inputValue(), '방문자')
+    assert.ok(await section().getByText('AI 추정', { exact: true }).isVisible())
+
+    await section().getByLabel('관찰 가능한 확인 기준').fill(manualCriterion)
+    interviews.dropNextMutation('draft')
+    await interviewButton('초안 수정 저장').click()
+    await interviewButton('같은 요청 다시 시도').click()
+    await section().getByText('직접 수정 · 유지', { exact: true }).waitFor()
+    assert.equal(await section().getByLabel('관찰 가능한 확인 기준').inputValue(), manualCriterion)
+    await section().getByLabel('질문에 답하기').fill(firstAnswer)
+    await interviewButton('답변 보내기').click()
+    await page.getByText(secondQuestion, { exact: true }).waitFor()
+    assert.equal(await section().getByLabel('대상 사용자').inputValue(), '아이와 처음 방문한 보호자')
+    assert.equal(await section().getByLabel('겪는 불편').inputValue(), '대출 가능한 그림책의 위치를 찾기 어렵다.')
+    assert.equal(await section().getByLabel('관찰 가능한 확인 기준').inputValue(), manualCriterion)
+    assert.ok(await section().getByText('내 답변 · “' + firstAnswer + '”', { exact: true }).first().isVisible())
+    await capture('interview-mock-draft')
+
+    await interviewButton('제품 약속 확정').click()
+    await section().getByRole('heading', { name: '확정한 제품 약속' }).waitFor()
+    await close(page)
+    await page.reload()
+    await signIn()
+    await openNote(0)
+    await interviewButton('제품 설계자와 다듬기').click()
+    await section().getByRole('heading', { name: '확정한 제품 약속' }).waitFor()
+    assert.ok(await section().getByText(manualCriterion, { exact: true }).isVisible())
+    await capture('interview-mock-confirmed')
+    await interviewButton('편집 다시 열기').click()
+    await section().getByLabel('관찰 가능한 확인 기준').waitFor()
+    assert.equal(await section().getByLabel('관찰 가능한 확인 기준').inputValue(), manualCriterion)
+    await interviewButton('제품 약속 확정').click()
+    await section().getByRole('heading', { name: '확정한 제품 약속' }).waitFor()
+    await close(page)
+
+    let resumeRead
+    interviews.holdNextRead(interviewNotes[0].id, new Promise(resolve => { resumeRead = resolve }))
+    await openNote(0)
+    const startedRead = page.waitForRequest(request => request.url().endsWith(interviewPath) && request.method() === 'GET')
+    await interviewButton('제품 설계자와 다듬기').click()
+    await startedRead
+    await close(page)
+    await openNote(1)
+    await interviewButton('제품 설계자와 다듬기').click()
+    await interviewButton('첫 질문 받기').waitFor()
+    resumeRead()
+    assert.equal(await section().getByText(manualCriterion, { exact: false }).count(), 0)
+
+    interviews.setModelConfigured(false)
+    await interviewButton('첫 질문 받기').click()
+    await section().getByRole('alert').getByText('제품 설계자용 Hermes 연결을 설정해야 합니다.').waitFor()
+    interviews.setModelConfigured(true)
+    interviews.failNextTurn()
+    await interviewButton('첫 질문 받기').click()
+    await interviewButton('마지막 단계 다시 시도').click()
+    await section().getByText('누가 전시실에서 설명을 찾나요?', { exact: true }).waitFor()
+    assert.equal(await section().getByText(firstQuestion, { exact: true }).count(), 0)
+    await close(page)
+
+    const anonymous = await browser.newPage()
+    await anonymous.goto(origin + '/admin')
+    assert.equal(await anonymous.getByRole('heading', { name: '제품 설계자' }).count(), 0)
+    assert.equal((await anonymous.request.get(origin + '/api/admin-ui')).status(), 401)
+    await anonymous.goto(origin + '/user-promise')
+    assert.equal(await anonymous.locator('a[href="/user-promise"]').count(), 0)
+    assert.equal(await anonymous.getByRole('button', { name: '제품 설계자와 다듬기' }).count(), 0)
+    assert.equal(await anonymous.getByText(manualCriterion, { exact: true }).count(), 0)
+    await anonymous.close()
+
+    const interviewMobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 })
+    await signIn(interviewMobile)
+    await openNote(0, interviewMobile)
+    await interviewButton('제품 설계자와 다듬기', interviewMobile).tap()
+    await section(interviewMobile).getByRole('heading', { name: '확정한 제품 약속' }).waitFor()
+    const dialog = interviewMobile.getByRole('dialog')
+    assert.ok(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth))
+    await section(interviewMobile).scrollIntoViewIfNeeded()
+    await capture('interview-mock-mobile', interviewMobile)
+    await interviewMobile.close()
+
+    assert.ok(requests.some(request => request.path === interviewPath && request.method === 'POST'))
+    console.log('PASS: synthetic product designer interview, grounded draft update, locked edit, idempotent retry, confirm/reopen, distinct notes, late response, administrator boundary and mobile')
+  }
   const work = page.getByRole('button', { name: /배포 테스트에서 이미지 경로 점검하기/ })
   await work.focus(); await page.keyboard.press('Enter')
   await page.getByRole('dialog').waitFor()
