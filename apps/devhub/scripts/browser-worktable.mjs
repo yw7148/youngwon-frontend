@@ -1,5 +1,6 @@
 // Synthetic end-to-end flow. Never use a production origin or account.
 import assert from 'node:assert/strict'
+import { createInterviewFixture, firstAnswer, firstQuestion, interviewNotes, manualCriterion, secondQuestion } from './interview-fixture.mjs'
 import { createServer } from 'node:http'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -11,7 +12,6 @@ import { chromium } from 'playwright'
 import { parse, stringify, parseNumberAndBigInt } from 'lossless-json'
 import { createServer as createVite } from 'vite'
 import { execFileSync } from 'node:child_process'
-import { createInterviewFixture, firstAnswer, firstQuestion, interviewNotes, manualCriterion, secondQuestion } from './interview-fixture.mjs'
 
 const owner = 'fixture-owner-key-only'.repeat(3)
 const secret = 'SYNTHETIC_PRIVATE_ORIGINAL'
@@ -34,7 +34,6 @@ const initialMemo = '테스트 아이디어\n작업 결과를 짧은 기록으�
 const directory = await mkdtemp(join(tmpdir(), 'devhub-browser-'))
 const captures = process.env.DEVHUB_CAPTURE_DIR && resolve(process.env.DEVHUB_CAPTURE_DIR)
 const requests = []
-const interviews = createInterviewFixture()
 let api, backend, hermes, vite, browser
 const date = () => new Date().toISOString()
 function respond(res, status, data) {
@@ -56,7 +55,6 @@ function memoryFixture(req, res) {
     const tasks = memoryFixture.tasks, notes = memoryFixture.notes
     if (path === '/api/public/notes') return respond(res, 200, [...tasks, ...notes].flatMap(item => item.publication ? [item.publication] : []))
     if (req.headers.authorization !== 'Bearer ' + owner) return respond(res, 401, {})
-    if (path.startsWith('/api/interviews/notes/')) return interviews.handle(req, res, body, respond)
     if (path === '/api/summary') return respond(res, 200, { counts: Object.fromEntries(['running', 'failed', 'completed', 'interrupted'].map(state => [state, tasks.filter(task => task.state === state).length])), recent: tasks.map(({ id, state }) => ({ id, state })) })
     if (path === '/api/tasks' && method === 'GET') return respond(res, 200, tasks)
     if (path === '/api/tasks' && method === 'POST') {
@@ -89,9 +87,11 @@ function memoryFixture(req, res) {
       entry.memo = (await body(req)).memo; entry.updatedAt = date()
       return respond(res, 200, entry)
     }
+    if (path.startsWith('/api/interviews/notes/')) return interviews.handle(req, res, body, respond)
     return respond(res, 404, {})
   })()
 }
+const interviews = createInterviewFixture()
 memoryFixture.tasks = structuredClone(seed)
 memoryFixture.notes = [{ id: 1n, memo: initialMemo }, ...interviewNotes]
   .map(item => ({ ...item, createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z' }))
@@ -285,6 +285,7 @@ try {
     const dialog = interviewMobile.getByRole('dialog')
     assert.ok(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth))
     await section(interviewMobile).scrollIntoViewIfNeeded()
+    if (captures) await interviewMobile.waitForTimeout(300)
     await capture('interview-mock-mobile', interviewMobile)
     await interviewMobile.close()
 

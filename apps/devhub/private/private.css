@@ -51,6 +51,35 @@
 .message--assistant { border-color: #8cbaac; }
 .message strong { font-size: .78rem; color: var(--desk-muted); }
 .message p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 5px; }
+.product-interview {
+  display: grid;
+  gap: 13px;
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid var(--desk-line);
+  border-left: 3px solid var(--dock-accent);
+  border-radius: 6px;
+  background: var(--paper-white);
+}
+.product-interview-content:not([hidden]) { display: grid; gap: 13px; }
+.product-interview .section-heading { margin-bottom: 0; flex-wrap: wrap; }
+.product-interview h4 { margin: 0; font-size: .95rem; }
+.interview-draft { display: grid; gap: 12px; }
+.interview-field { display: grid; gap: 5px; min-width: 0; }
+.interview-field-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: .88rem; font-weight: 650; }
+.interview-field-heading .quiet-label { font-weight: 500; }
+.interview-context { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 6px 10px 10px; border: 1px solid var(--desk-line); border-radius: 5px; }
+.interview-context legend { padding-inline: 4px; color: var(--desk-muted); font-size: .83rem; }
+.interview-evidence { display: grid; gap: 3px; font-size: .85rem; color: var(--desk-muted); }
+.interview-evidence blockquote { margin: 0; padding-inline-start: 9px; border-inline-start: 2px solid var(--desk-line); white-space: pre-wrap; }
+.interview-assumption { color: var(--dock-accent-strong); background: var(--dock-accent-soft); padding: 1px 6px; border-radius: 4px; font-size: .75rem; }
+.interview-value { white-space: pre-wrap; }
+.product-interview .message { background: var(--dock-surface-muted); }
+.product-interview [role=alert] { padding: 8px 10px; border: 1px solid var(--desk-line); border-radius: 5px; font-size: .86rem; }
+@media (max-width: 760px) {
+  .product-interview { padding: 12px; }
+}
+
 .stack-form { display: grid; gap: 13px; }
 .stack-form label { display: grid; gap: 5px; font-weight: 650; font-size: .9rem; }
 .stack-form label textarea, .stack-form label input { font-weight: 400; font-size: 1rem; }
@@ -92,32 +121,3 @@
 .work-detail h2 { word-break: keep-all; }
 .work-detail .message { word-break: keep-all; }
 .work-detail .detail-close { width: 44px; height: 44px; }
-
-.product-interview {
-  display: grid;
-  gap: 13px;
-  margin-top: 22px;
-  padding: 16px;
-  border: 1px solid var(--desk-line);
-  border-left: 3px solid var(--dock-accent);
-  border-radius: 6px;
-  background: var(--paper-white);
-}
-.product-interview-content:not([hidden]) { display: grid; gap: 13px; }
-.product-interview .section-heading { margin-bottom: 0; flex-wrap: wrap; }
-.product-interview h4 { margin: 0; font-size: .95rem; }
-.interview-draft { display: grid; gap: 12px; }
-.interview-field { display: grid; gap: 5px; min-width: 0; }
-.interview-field-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: .88rem; font-weight: 650; }
-.interview-field-heading .quiet-label { font-weight: 500; }
-.interview-context { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 6px 10px 10px; border: 1px solid var(--desk-line); border-radius: 5px; }
-.interview-context legend { padding-inline: 4px; color: var(--desk-muted); font-size: .83rem; }
-.interview-evidence { display: grid; gap: 3px; font-size: .85rem; color: var(--desk-muted); }
-.interview-evidence blockquote { margin: 0; padding-inline-start: 9px; border-inline-start: 2px solid var(--desk-line); white-space: pre-wrap; }
-.interview-assumption { color: var(--dock-accent-strong); background: var(--dock-accent-soft); padding: 1px 6px; border-radius: 4px; font-size: .75rem; }
-.interview-value { white-space: pre-wrap; }
-.product-interview .message { background: var(--dock-surface-muted); }
-.product-interview [role=alert] { padding: 8px 10px; border: 1px solid var(--desk-line); border-radius: 5px; font-size: .86rem; }
-@media (max-width: 760px) {
-  .product-interview { padding: 12px; }
-}
