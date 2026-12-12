@@ -1,5 +1,6 @@
 import { ArrowDownRightIcon, ArrowUpRightIcon, XIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Laboratory } from './Laboratory'
 import { notes } from './notes'
 import type { PublicNote } from './api-contract'
 import { getPublicNotes } from './public-api'
@@ -91,6 +92,7 @@ export function Home() {
         ))}
       </ul>
       {loadError && <p className="public-load-status" role="status">새로 게시한 메모를 불러오지 못했습니다. 잠시 후 다시 방문해 주세요.</p>}
+      <Laboratory />
       <dialog
         ref={dialog}
         className="note-dialog"
