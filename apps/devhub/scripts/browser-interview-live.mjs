@@ -100,6 +100,16 @@ try {
 
   const draftValues = async target => Object.fromEntries(await Promise.all(labels.map(async label =>
     [label, await field(target, label).inputValue()])))
+  async function sourceEvidence(interview) {
+    const entries = [['audience', labels[0]], ['situation', labels[1]], ['successCriteria', labels[4]]]
+    return Object.fromEntries(await Promise.all(entries.map(async ([key, label]) => [
+      key, { field: interview.fields[key], rendered: await field(page, label).locator('..').innerText() },
+    ])))
+  }
+  const showNearTop = target => target.evaluate(element => {
+    const dialog = element.closest('dialog')
+    if (dialog) dialog.scrollTop += element.getBoundingClientRect().top - dialog.getBoundingClientRect().top - 90
+  })
 
   async function getInterview(noteId) {
     const response = await page.request.get(gateway.origin + '/api/interviews/notes/' + noteId, {
@@ -130,8 +140,9 @@ try {
   const after = await draftValues(page)
   const afterAnswer = await getInterview(noteId)
   const criteriaField = field(page, '관찰 가능한 확인 기준').locator('..')
-  const renderedCriteria = await criteriaField.innerText()
-  Object.assign(evidence, { secondQuestion, after, criterion: afterAnswer.fields.successCriteria, renderedCriteria })
+  const firstAnswerSources = await sourceEvidence(afterAnswer)
+  const renderedCriteria = firstAnswerSources.successCriteria.rendered
+  Object.assign(evidence, { secondQuestion, after, criterion: afterAnswer.fields.successCriteria, renderedCriteria, firstAnswerSources })
   await saveEvidence()
   await field(page, '대상 사용자').scrollIntoViewIfNeeded()
   await shot(page, 'interview-live-desktop-draft')
@@ -145,7 +156,7 @@ try {
   await submit(page, '답변 보내기', 'POST', subRoute('answers'), 202)
   const thirdQuestion = await questionAfter(page, 2)
   const afterFollowUp = await getInterview(noteId)
-  Object.assign(evidence, { thirdQuestion, lockedField: afterFollowUp.fields.desiredChange,
+  Object.assign(evidence, { thirdQuestion, followUpSources: await sourceEvidence(afterFollowUp), lockedField: afterFollowUp.fields.desiredChange,
     persistedCriterion: afterFollowUp.fields.successCriteria })
   await saveEvidence()
   assert.equal(await field(page, '제공할 변화').inputValue(), manual)
@@ -158,7 +169,7 @@ try {
   await openInterview(page, title)
   await panel(page).getByRole('heading', { name: '확정한 제품 약속' }).waitFor()
   assert.ok(await panel(page).getByText(manual, { exact: true }).isVisible())
-  await panel(page).getByRole('heading', { name: '확정한 제품 약속' }).scrollIntoViewIfNeeded()
+  await showNearTop(panel(page).getByRole('heading', { name: '확정한 제품 약속' }))
   await shot(page, 'interview-live-desktop-confirmed')
   await submit(page, '편집 다시 열기', 'PUT', subRoute('state'), 200)
   assert.equal(await field(page, '제공할 변화').inputValue(), manual)
@@ -203,7 +214,7 @@ try {
   await confirmed.waitFor()
   const bounds = mobile.getByRole('dialog')
   assert.ok(await bounds.evaluate(element => element.scrollWidth <= element.clientWidth))
-  await confirmed.scrollIntoViewIfNeeded()
+  await showNearTop(confirmed)
   await shot(mobile, 'interview-live-mobile-confirmed')
 
   await saveEvidence()
@@ -212,14 +223,28 @@ try {
   assert.equal(new Set(questionKeys).size, 3, 'Interview questions repeated')
   assert.notEqual(before['대상 사용자'], after['대상 사용자'], 'The answer did not refine the audience')
   assert.match(after['대상 사용자'], /처음 방문한 보호자/)
-  assert.equal(afterAnswer.fields.successCriteria?.value, criterion)
-  assert.equal(afterAnswer.fields.successCriteria?.source, 'owner')
-  assert.ok(afterAnswer.fields.successCriteria.evidence.some(item => item.kind === 'answer' && item.text.includes(criterion)))
-  assert.deepEqual(afterFollowUp.fields.successCriteria, afterAnswer.fields.successCriteria, 'The stated criterion changed without a new criterion')
+  const observedCriterion = afterAnswer.fields.successCriteria
+  assert.equal(observedCriterion?.source, 'owner')
+  assert.ok(criterion.includes(observedCriterion.value) && observedCriterion.value.includes('2분 안에') &&
+    observedCriterion.value.includes('서가 번호를 적으면'), 'The criterion must preserve the stated action and deadline')
+  for (const [key, { field: draftField, rendered }] of Object.entries(firstAnswerSources)) {
+    assert.equal(draftField?.source, 'owner', key + ' should have direct user evidence')
+    const support = draftField.evidence.find(item => item.kind === 'answer' &&
+      answer.includes(item.text) && item.text.includes(draftField.value))
+    assert.ok(support && rendered.includes('내 답변 · “' + support.text + '”'), key + ' should display the exact answer excerpt')
+  }
+  assert.deepEqual(afterFollowUp.fields.successCriteria, observedCriterion, 'The stated criterion changed without a new criterion')
   assert.ok(afterFollowUp.fields.desiredChange.evidence.some(item => item.kind === 'manual' && item.text === manual))
-  assert.match(renderedCriteria, /내 답변/)
   assert.doesNotMatch(renderedCriteria, /AI 추정/)
+  const repeatedObservationStart = [secondQuestion, thirdQuestion].every(question =>
+    /(?:언제|시점부터|지점부터).{0,20}(?:관찰|기록)/u.test(question))
+  const lostSituationSource = afterFollowUp.fields.situation?.value === afterAnswer.fields.situation?.value &&
+    afterAnswer.fields.situation?.source === 'owner' && afterFollowUp.fields.situation?.source !== 'owner'
+  Object.assign(evidence, { repeatedObservationStart, lostSituationSource })
+  await saveEvidence()
   console.log(JSON.stringify(evidence, null, 2))
+  assert.equal(repeatedObservationStart, false, 'Asked about the observation start again')
+  assert.equal(lostSituationSource, false, 'The saved situation lost its direct answer provenance')
 } catch (error) {
   if (page) await shot(page, 'interview-live-last-screen')
   await saveEvidence()
