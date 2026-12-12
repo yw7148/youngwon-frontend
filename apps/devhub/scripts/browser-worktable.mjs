@@ -12,7 +12,7 @@ import { parse, stringify, parseNumberAndBigInt } from 'lossless-json'
 import { createServer as createVite } from 'vite'
 import { execFileSync } from 'node:child_process'
 import { colleagueNoteTitle, exerciseWorkshop } from './browser-workshop.mjs'
-import { createWorkshopFixture, syntheticWorkshopModel } from './workshop-fixture.mjs'
+import { createWorkshopFixture, proposal, scrumProposal, syntheticWorkshopModel } from './workshop-fixture.mjs'
 
 const owner = 'fixture-owner-key-only'.repeat(3)
 const secret = 'SYNTHETIC_PRIVATE_ORIGINAL'
@@ -292,12 +292,16 @@ try {
   await capture('mobile-conversation', mobile)
   await button('작업 닫기', mobile).tap()
   await mobile.getByRole('button', { name: new RegExp(colleagueNoteTitle) }).tap()
-  await mobile.getByRole('heading', { name: '동료 의견과 대화' }).waitFor()
-  await mobile.getByText('예시 카드 한 장만', { exact: false }).first().waitFor()
+  const mobileDialog = mobile.getByRole('dialog')
+  const mobileOpinion = mobileDialog.getByText(proposal.inventor, { exact: true })
+  await mobileOpinion.waitFor()
+  await mobileOpinion.scrollIntoViewIfNeeded()
+  if (captures) await mobile.waitForTimeout(300)
   await capture('mobile-colleague-opinion', mobile)
   await button('작업 닫기', mobile).tap()
   await button('스크럼 열기', mobile).tap()
-  await mobile.getByRole('dialog').getByRole('heading', { name: '비공개 스크럼' }).waitFor()
+  await mobileDialog.getByText(scrumProposal.critic, { exact: true }).first().waitFor()
+  if (captures) await mobile.waitForTimeout(300)
   await capture('mobile-scrum', mobile)
   await button('스크럼 닫기', mobile).tap()
   await button('로그아웃', mobile).tap()

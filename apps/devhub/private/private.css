@@ -190,6 +190,7 @@
 
 @media (max-width: 880px) {
   .colleague-seat { display: flex; flex-direction: column; justify-content: start; align-items: start; gap: 4px; }
+  .colleague-seat-name { align-self: start; }
   .colleague-seat-state { margin-top: auto; }
 }
 @media (max-width: 600px) {
