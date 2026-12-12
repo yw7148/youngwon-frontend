@@ -188,3 +188,31 @@ Optional `DEVHUB_CAPTURE_DIR` writes **synthetic-only** desktop/mobile captures
 and public projection previews; `DEVHUB_CHROME` can specify an installed Chrome.
 Do not capture or publish operational conversations. The test uses the
 development-only key gate; actual OIDC rollout remains a separate smoke check.
+
+### Browser verification with an isolated Hermes candidate
+
+Start the candidate Gateway and DevHub API on loopback with a disposable database,
+a separate tool- and memory-isolated Hermes, and a local inference model. Follow
+the backend's product designer setup in [DevHub PR #13](https://github.com/yw7148/devhub/pull/13)
+and the authorization rules in [Gateway PR #10](https://github.com/yw7148/gateway-server/pull/10).
+Allow the local Vite origin in the candidate Gateway's CORS configuration.
+
+With Node 24 and a Playwright Chromium installation, run this from `apps/devhub`.
+Provide the Gateway origin, synthetic ADMIN and USER tokens, and capture directory
+through an untracked, private environment file. Use `DEVHUB_LIVE_GATEWAY`,
+`DEVHUB_LIVE_ADMIN_TOKEN`, `DEVHUB_LIVE_USER_TOKEN`, and `DEVHUB_CAPTURE_DIR`.
+The frontend defaults to `http://127.0.0.1:5173`; `DEVHUB_LIVE_FRONTEND_PORT`
+can select another permitted loopback port. `DEVHUB_CHROME` can point to an
+installed Chrome for the test.
+
+```sh
+node --env-file=/path/to/isolated-browser.env scripts/browser-interview-live.mjs
+```
+
+The script uses the development administrator key form with the synthetic JWT.
+It creates two synthetic notes, uses the workroom controls to send model requests,
+checks the source of the returned success criterion, confirms and reopens the
+draft, and verifies the Gateway's anonymous and ordinary-account denial.
+The capture directory receives desktop and mobile PNGs and the synthetic
+questions, draft fields, and HTTP status checks in `interview-live-result.json`.
+The separate `test:browser` CI command continues to use a contract fixture.
