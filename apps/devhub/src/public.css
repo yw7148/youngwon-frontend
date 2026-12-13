@@ -336,6 +336,10 @@
 .admin-shell .login-card { background: var(--dock-surface); border-color: var(--desk-line); }
 .admin-shell .login-card p { color: var(--desk-muted); }
 .admin-shell .login-card input { background: var(--dock-surface); color: var(--desk-ink); }
+.login-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.login-actions button { min-height: 44px; }
+.login-actions .login-secondary { background: transparent; border-color: var(--desk-line); color: var(--desk-ink); }
+.login-home { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; color: var(--desk-ink); }
 .admin-install { margin-top: 12px; font-size: .9rem; }
 .admin-install summary { display: list-item; min-height: 44px; padding-block: 10px; cursor: pointer; }
 .login-card .admin-install p { margin: 0; }

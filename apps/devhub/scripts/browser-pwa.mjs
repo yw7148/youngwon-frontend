@@ -10,7 +10,7 @@ import { webkit } from 'playwright'
 import { createServer as createVite } from 'vite'
 import { createWorkshopFixture, scrumProposal } from './workshop-fixture.mjs'
 
-const accessToken = 'synthetic-pwa-owner'
+const accessTokens = { owner: 'synthetic-pwa-owner', member: 'synthetic-pwa-member' }
 const notes = ['합성 모바일 진행 안건', '합성 모바일 보류 안건'].map((memo, index) => ({
   id: BigInt(index + 1), memo, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
 }))
@@ -43,24 +43,35 @@ const fixture = createServer(async (req, res) => {
     if (searchParams.get('redirect_uri') !== appOrigin + '/auth/callback' || searchParams.get('code_challenge_method') !== 'S256' ||
       !searchParams.get('state') || !searchParams.get('code_challenge')) return json(res, 400, {})
     authorization = searchParams
+    if (searchParams.get('prompt') !== 'select_account') {
+      const account = req.headers.cookie?.match(/(?:^|; )fixture-account=(owner|member)(?:;|$)/)?.[1] ?? 'member'
+      return res.writeHead(302, { Location: '/select?account=' + account }).end()
+    }
+    return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
+      '<!doctype html><meta name="viewport" content="width=device-width">' +
+      '<p>합성 계정 선택</p><a href="/select?account=owner">합성 관리자</a> <a href="/select?account=member">합성 일반 계정</a>',
+    )
+  }
+  if (pathname === '/select') {
+    const account = searchParams.get('account')
+    if (!Object.hasOwn(accessTokens, account)) return json(res, 400, {})
     const callback = new URL(authorization.get('redirect_uri'))
     callback.searchParams.set('state', authorization.get('state'))
-    callback.searchParams.set('code', 'fixture-code')
-    const link = callback.href.replaceAll('&', '&amp;')
-    return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      `<!doctype html><meta name="viewport" content="width=device-width"><a style="display:block;padding:16px" href="${link}">합성 계정 승인</a>`,
-    )
+    callback.searchParams.set('code', 'fixture-' + account)
+    return res.writeHead(302, { Location: callback.href, 'Set-Cookie': `fixture-account=${account}; Path=/; HttpOnly; SameSite=Lax` }).end()
   }
   if (pathname === '/token') {
     const form = new URLSearchParams(await payload())
     const challenge = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')
-    if (form.get('code') !== 'fixture-code' || challenge !== authorization?.get('code_challenge')) return json(res, 400, {})
-    const claims = { sub: 'synthetic-owner', nonce: authorization.get('nonce') ?? undefined }
-    return json(res, 200, { access_token: accessToken, token_type: 'Bearer', expires_in: 3600,
+    const account = form.get('code')?.match(/^fixture-(owner|member)$/)?.[1]
+    if (!account || challenge !== authorization?.get('code_challenge')) return json(res, 400, {})
+    const claims = { sub: 'synthetic-' + account, nonce: authorization.get('nonce') ?? undefined }
+    return json(res, 200, { access_token: accessTokens[account], token_type: 'Bearer', expires_in: 3600,
       id_token: [jwtPart({ alg: 'none' }), jwtPart(claims), ''].join('.') })
   }
   if (pathname === '/api/public/notes') return json(res, 200, [])
-  if (req.headers.authorization !== 'Bearer ' + accessToken) return json(res, 401, {})
+  if (req.headers.authorization === 'Bearer ' + accessTokens.member) return json(res, 403, {})
+  if (req.headers.authorization !== 'Bearer ' + accessTokens.owner) return json(res, 401, {})
   if (pathname === '/api/tasks') return json(res, 200, tasks)
   if (pathname === '/api/notes') return json(res, 200, notes)
   if (pathname.startsWith('/api/workshop')) {
@@ -87,24 +98,27 @@ try {
   appOrigin = 'http://127.0.0.1:' + vite.httpServer.address().port
 
   browser = await webkit.launch()
-  const page = await browser.newPage({ viewport: { width: 320, height: 650 }, isMobile: true, hasTouch: true, locale: 'ko-KR' })
-  page.setDefaultTimeout(12_000)
+  const context = await browser.newContext({ viewport: { width: 320, height: 650 }, isMobile: true, hasTouch: true, locale: 'ko-KR' })
   const protectedResponses = []
-  page.on('response', response => {
-    if (response.url() === appOrigin + '/api/admin-ui') protectedResponses.push(response)
-  })
+  const openPage = async () => {
+    const tab = await context.newPage()
+    tab.setDefaultTimeout(12_000)
+    tab.on('response', response => {
+      if (response.url() === appOrigin + '/api/admin-ui') protectedResponses.push(response)
+    })
+    return tab
+  }
+  let page = await openPage()
   const button = (name, target = page) => target.getByRole('button', { name, exact: true })
-  const dialog = page.getByRole('dialog')
   const launch = async () => {
     await button('관리자 로그인').tap()
-    await page.waitForURL(url => url.origin === fixtureOrigin && url.pathname === '/authorize')
-    await page.getByRole('link', { name: '합성 계정 승인' }).tap()
     try {
       await page.getByRole('heading', { name: '영원의 작업대' }).waitFor()
     } catch (error) {
       throw new Error('OIDC callback did not open the worktable: ' + await page.locator('main').innerText(), { cause: error })
     }
     assert.equal(page.url(), appOrigin + '/admin')
+    assert.equal(authorization.has('prompt'), false)
   }
 
   await page.goto(appOrigin)
@@ -130,10 +144,43 @@ try {
     assert.equal(png.readUInt32BE(16), size)
     assert.equal(png.readUInt32BE(20), size)
   }
-  await launch()
+  const deniedMessage = () => page.getByText('이 Google 계정에는 관리자 권한이 없습니다.', { exact: true })
+  await button('관리자 로그인').tap()
+  await deniedMessage().waitFor()
+  assert.equal(authorization.has('prompt'), false)
+  assert.equal(page.url(), appOrigin + '/admin')
+  assert.equal(protectedResponses.at(-1)?.status(), 403)
+  assert.match(protectedResponses.at(-1).headers()['content-type'], /text\/plain/)
+  assert.equal(await page.getByRole('heading', { name: '영원의 작업대' }).count(), 0)
+
+  await button('로그아웃').tap()
+  await page.getByText('DevHub에서 로그아웃했습니다.', { exact: true }).waitFor()
+  assert.equal(await deniedMessage().count(), 0)
+  assert.equal((await context.cookies(fixtureOrigin)).find(cookie => cookie.name === 'fixture-account')?.value, 'member')
+  await page.reload()
+  await button('관리자 로그인').tap()
+  await deniedMessage().waitFor()
+  await page.getByRole('link', { name: '공개 작업실로 돌아가기' }).tap()
+  await page.getByRole('heading', { name: '영원의 작업실' }).waitFor()
+  assert.equal(page.url(), appOrigin + '/')
+
+  await page.close()
+  page = await openPage()
+  await page.goto(appOrigin + manifest.start_url)
+  await button('관리자 로그인').waitFor()
+  assert.equal(await deniedMessage().count(), 0)
+  await button('관리자 로그인').tap()
+  await deniedMessage().waitFor()
+  await button('다른 Google 계정으로 로그인').tap()
+  await page.getByText('합성 계정 선택', { exact: true }).waitFor()
+  assert.equal(authorization.get('prompt'), 'select_account')
+  await page.getByRole('link', { name: '합성 관리자' }).tap()
+  await page.getByRole('heading', { name: '영원의 작업대' }).waitFor()
+  assert.equal(page.url(), appOrigin + '/admin')
   assert.equal(protectedResponses.at(-1)?.status(), 200)
   assert.match(protectedResponses.at(-1).headers()['cache-control'], /no-store/)
   assert.equal(await page.evaluate(() => innerWidth), 320)
+  const dialog = page.getByRole('dialog')
   const pending = page.getByRole('button', { name: /결정 대기 안건 2건/ })
   await pending.tap()
   const agenda = memo => dialog.locator('.agenda-item').filter({ has: page.getByRole('heading', { name: memo }) })
@@ -167,9 +214,14 @@ try {
   await agenda(notes[1].memo).getByText(reason, { exact: true }).waitFor()
   assert.deepEqual(await page.evaluate(async () => ({
     controllers: (await navigator.serviceWorker.getRegistrations()).length, caches: await caches.keys(),
-    persistedToken: [localStorage, sessionStorage].some(storage => Object.values(storage).some(value => value.includes('synthetic-pwa-owner'))),
+    persistedToken: [localStorage, sessionStorage].some(storage => Object.values(storage).some(value => value.includes('synthetic-pwa-'))),
   })), { controllers: 0, caches: [], persistedToken: false })
-  console.log('PASS: iPhone-sized WebKit, PWA metadata and PNGs, OIDC+PKCE return, protected shell, opinions, defer/start and reload persistence')
+  await button('스크럼 닫기').tap()
+  await button('로그아웃').tap()
+  await page.getByText('DevHub에서 로그아웃했습니다.', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: '영원의 작업대' }).count(), 0)
+  assert.equal((await context.cookies(fixtureOrigin)).find(cookie => cookie.name === 'fixture-account')?.value, 'owner')
+  console.log('PASS: iPhone-sized WebKit, PWA metadata, ordinary account denial, local logout, public return, relaunch, account selection, OIDC+PKCE admin return and Scrum persistence')
 } finally {
   await browser?.close()
   await vite?.close()

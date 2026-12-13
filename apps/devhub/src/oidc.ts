@@ -19,6 +19,7 @@ let callback: ReturnType<UserManager['signinRedirectCallback']> | undefined
 export function finishLogin(manager: UserManager) {
   if (window.location.pathname.replace(/\/$/, '') !== '/auth/callback') return manager.getUser()
   callback ??= manager.signinRedirectCallback().finally(() => {
+    callback = undefined
     window.history.replaceState(null, '', '/admin')
   })
   return callback
