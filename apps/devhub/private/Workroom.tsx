@@ -1,22 +1,27 @@
-import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, FilePlusIcon, LockKeyholeIcon, PlusIcon, RefreshCwIcon, SearchIcon, SendIcon, SparklesIcon, XIcon } from 'lucide-react'
+import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, LockKeyholeIcon, RefreshCwIcon, SearchIcon, SendIcon, XIcon } from 'lucide-react'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { PrivateNote, PublicNote, PublicationInput, Task, TaskId } from '../src/api-contract'
+import type { PrivateNote, PublicNote, PublicationInput, Task, TaskId, WorktableCategory, WorktableClassification } from '../src/api-contract'
 import { PublishedPaper } from '../src/PublishedPaper'
 import { publicLink } from '../src/public-api'
-import { ApiError, deleteNote, getNotes, getSummary, getTasks, getWorkshop, labels, publish, saveNote, sendTask, unpublish } from './api'
+import { ApiError, createNote, deleteNote, getNotes, getTasks, getWorkshop, labels, publish, saveCategory, saveNote, sendTask, unpublish } from './api'
 import type { Source } from './api'
-import { ColleagueDesk, NoteOpinion, useRequestKey } from './Colleagues'
+import { NoteSignal, useRequestKey, WorkshopMenu } from './Colleagues'
+import { Composer } from './Composer'
+import type { ComposerChoice } from './Composer'
 import { NoteThread } from './NoteThread'
 import type { RelatedTask, WorkshopErrors } from './NoteThread'
 import { Scrum } from './Scrum'
 import { usePolling } from './usePolling'
 
 const speakers = { user: '나', assistant: 'Hermes', system: '시스템' }
-const opinionPreferenceKey = 'devhub.colleague-opinions'
-type Selection = (Source & { messageId?: string }) | { kind: 'new'; id: null }
+const categories: Record<WorktableCategory, string> = {
+  development: '개발', design: '디자인', research: '조사', operations: '운영', planning: '기획', other: '기타',
+}
+const categoryValues = Object.keys(categories) as WorktableCategory[]
+type Selection = Source
 type WorkroomSelection = Selection | { kind: 'scrum'; id: null }
-type DeskItem = { source: Source; title: string; excerpt: string; label: string; date: string | null; publication?: PublicNote; search: string }
+type DeskItem = { source: Source; title: string; excerpt: string; label: string; date: string | null; publication?: PublicNote; search: string; category?: WorktableCategory | null }
 
 function short(text: string, limit: number) {
   return text.trim().length > limit ? text.trim().slice(0, limit) + '…' : text.trim()
@@ -27,9 +32,9 @@ function taskItem(task: Task<TaskId>): DeskItem {
   const last = task.messages?.slice().reverse().find(message => message.role === 'assistant' || message.role === 'system')?.content
   return {
     source: { kind: 'tasks', id: task.id },
-    title: first ? short(first, 68) : '작업 #' + task.id,
+    title: task.title || (first ? short(first, 68) : '작업 #' + task.id),
     excerpt: last ? short(last, 160) : '아직 답변이 없습니다.',
-    label: labels[task.state], date: task.created, publication: task.publication,
+    label: labels[task.state], date: task.created, publication: task.publication, category: task.category,
     search: [task.id, ...task.messages?.map(message => message.content) ?? []].join(' '),
   }
 }
@@ -38,8 +43,8 @@ function noteItem(note: PrivateNote<TaskId>): DeskItem {
   const [first, ...rest] = note.memo.trim().split('\n')
   return {
     source: { kind: 'notes', id: note.id },
-    title: short(first, 68), excerpt: short(rest.join('\n') || (first.length > 68 ? first : ''), 160),
-    label: '개인 메모', date: note.updatedAt, publication: note.publication, search: note.memo,
+    title: note.title || short(first, 68), excerpt: short(rest.join('\n') || (first.length > 68 ? first : ''), 160),
+    label: '개인 메모', date: note.updatedAt, publication: note.publication, category: note.category, search: note.memo,
   }
 }
 
@@ -141,6 +146,24 @@ function Publication({ token, source, current, refresh, onError, busy, setBusy, 
   )
 }
 
+function CategoryField({ item, busy, save }: {
+  item: WorktableClassification; busy: boolean; save: (category: WorktableCategory | null) => Promise<boolean>
+}) {
+  const [draft, setDraft] = useState<WorktableCategory | ''>()
+  const choice = draft ?? item.category ?? ''
+  return <form className="category-form" onSubmit={async event => {
+    event.preventDefault()
+    if (await save(choice || null)) setDraft(undefined)
+  }}>
+    <label>분류<select aria-label="분류" value={choice} onChange={event => setDraft(event.target.value as WorktableCategory | '')} disabled={busy}>
+      <option value="">미분류</option>
+      {categoryValues.map(value => <option key={value} value={value}>{categories[value]}</option>)}
+    </select></label>
+    <button className="secondary" disabled={busy || choice === (item.category ?? '')}>분류 저장</button>
+    {item.categorySource && <span className="helper">{item.categorySource === 'ai' ? 'AI 분류' : '직접 지정'}</span>}
+  </form>
+}
+
 function Detail({ selection, task, note, token, close, select, refresh, updateTask, updateNote, removeNote, onError, threadError, available, revision, related, returnToScrum, notesUnavailable }: {
   selection: Selection; task?: Task<TaskId>; note?: PrivateNote<TaskId>; token: string; close: () => void
   select: (selection: Selection) => void; refresh: () => void
@@ -156,6 +179,7 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const sending = useRef(false)
 
   useLayoutEffect(() => {
     dialog.current?.showModal()
@@ -164,15 +188,30 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
 
   async function send(event: FormEvent) {
     event.preventDefault()
-    if (!draft.trim() || busy || task?.state === 'running') return
+    if (!draft.trim() || busy || sending.current || task?.state === 'running') return
+    sending.current = true
     setBusy(true)
     try {
-      const { id } = await sendTask(token, selection.kind === 'tasks' ? selection.id : null, draft.trim())
-      updateTask({ id, state: 'running', created: task?.created ?? null, publication: task?.publication,
+      const { id } = await sendTask(token, selection.id, draft.trim())
+      updateTask({ ...task, id, state: 'running', created: task?.created ?? null,
         messages: [...task?.messages ?? [], { task: id, role: 'user', content: draft.trim() }] })
       setDraft(''); setStatus('메시지를 전송했습니다.')
       select({ kind: 'tasks', id }); refresh()
     } catch (error) { setStatus(onError(error)) }
+    finally { sending.current = false; setBusy(false) }
+  }
+
+  async function classify(category: WorktableCategory | null) {
+    if (busy) return false
+    setBusy(true)
+    try {
+      const saved = await saveCategory(token, selection, category)
+      if (note) updateNote({ ...note, ...saved })
+      if (task) updateTask({ ...task, ...saved })
+      setStatus('분류를 저장했습니다.')
+      refresh()
+      return true
+    } catch (error) { setStatus(onError(error)); return false }
     finally { setBusy(false) }
   }
 
@@ -196,13 +235,15 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
   function dismiss() { dialog.current?.close(); close() }
 
   const isNote = selection.kind === 'notes'
-  const title = selection.kind === 'new' ? '새 작업 시작' : isNote ? note ? noteItem(note).title : '개인 메모' : task ? taskItem(task).title : '작업 #' + selection.id
+  const title = isNote ? note ? noteItem(note).title : '개인 메모' : task ? taskItem(task).title : '작업 #' + selection.id
+  const classified = note ?? task
   return (
     <dialog ref={dialog} className="work-detail" aria-labelledby="work-detail-title" onCancel={event => { event.preventDefault(); if (!busy) dismiss() }} onClick={event => { if (event.target === event.currentTarget && !busy) dismiss() }}>
       <article className="work-detail-body">
         <div className="detail-top"><p><LockKeyholeIcon aria-hidden="true" /> 나만 보는 작업실 {task && '· ' + labels[task.state]}</p><button className="detail-close" aria-label="작업 닫기" type="button" disabled={busy} onClick={dismiss}><XIcon aria-hidden="true" /></button></div>
         {returnToScrum && <button className="secondary" type="button" disabled={busy} onClick={returnToScrum}><ArrowLeftIcon aria-hidden="true" /> 스크럼으로 돌아가기</button>}
         <h2 ref={heading} tabIndex={-1} id="work-detail-title">{title}</h2>
+        {classified && <CategoryField item={classified} busy={busy} save={classify} />}
         {isNote ? note ? (
           <>
             <form className="stack-form" onSubmit={edit}>
@@ -211,7 +252,7 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
               {confirmDelete && <div className="confirmation"><p>이 개인 메모를 삭제할까요? 게시 중이라면 먼저 게시를 취소해 주세요.</p><div className="button-row"><button type="button" disabled={busy} onClick={() => void remove()}>삭제 확인</button><button className="secondary" type="button" onClick={() => setConfirmDelete(false)}>돌아가기</button></div></div>}
             </form>
             <NoteThread token={token} note={note.id} available={available} revision={revision} refresh={refresh} busy={busy} setBusy={setBusy}
-              tasks={related} focusMessage={selection.messageId} openMemo={() => memoField.current?.focus()}
+              tasks={related} openMemo={() => memoField.current?.focus()}
               openTask={id => select({ kind: 'tasks', id })} {...threadError} />
           </>
         ) : <p role="status">{notesUnavailable ? '이 메모를 찾을 수 없습니다.' : '메모를 불러오는 중…'}</p> : (
@@ -224,13 +265,13 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
               </section>
             ) : selection.kind === 'tasks' && <p>아직 확인할 대화가 없습니다.</p>}
             <form className="stack-form continue-form" onSubmit={send}>
-              <label>{selection.kind === 'new' ? '하고 싶은 작업' : '이어서 쓰기'}<textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder="Hermes에게 요청할 내용을 적어 보세요." rows={4} required /></label>
+              <label>이어서 쓰기<textarea value={draft} onChange={e => setDraft(e.target.value)} placeholder="Hermes에게 요청할 내용을 적어 보세요." rows={4} required /></label>
               <button disabled={busy || task?.state === 'running' || !draft.trim()}><SendIcon aria-hidden="true" /> {task?.state === 'running' ? '응답 대기 중' : '보내기'}</button>
             </form>
           </>
         )}
         <p role="status">{status}</p>
-        {selection.kind !== 'new' && (task || note) && <Publication key={selection.kind + selection.id} token={token} source={selection} current={(task || note)?.publication} refresh={refresh} onError={onError} busy={busy} setBusy={setBusy} onChange={publication => { if (task) updateTask({ ...task, publication }); if (note) updateNote({ ...note, publication }) }} />}
+        {(task || note) && <Publication key={selection.kind + selection.id} token={token} source={selection} current={(task || note)?.publication} refresh={refresh} onError={onError} busy={busy} setBusy={setBusy} onChange={publication => { if (task) updateTask({ ...task, publication }); if (note) updateNote({ ...note, publication }) }} />}
       </article>
     </dialog>
   )
@@ -241,16 +282,14 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   const [fromScrum, setFromScrum] = useState(false)
   const [scrumId, setScrumId] = useState('')
   const trigger = useRef<HTMLButtonElement>(null)
-  const [quickMemo, setQuickMemo] = useState('')
-  const [askOnSave, setAskOnSave] = useState(() => {
-    try { return localStorage.getItem(opinionPreferenceKey) !== 'off' }
-    catch { return true }
-  })
+  const searchField = useRef<HTMLInputElement>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
   const noteKey = useRequestKey()
-  const [status, setStatus] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | 'tasks' | 'notes'>('all')
+  const [category, setCategory] = useState<WorktableCategory | 'all' | 'uncategorized'>('all')
+  useLayoutEffect(() => { if (searchOpen) searchField.current?.focus() }, [searchOpen])
   const [revision, setRevision] = useState(0)
   const refresh = useCallback(() => setRevision(current => current + 1), [])
   const onError = useCallback((error: unknown) => {
@@ -272,20 +311,17 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   }, [onError])
   const loadTasks = useCallback((signal: AbortSignal) => getTasks(token, signal).catch(error => authFailure(signal, error)), [token, authFailure])
   const loadNotes = useCallback((signal: AbortSignal) => getNotes(token, signal).catch(error => authFailure(signal, error)), [token, authFailure])
-  const loadSummary = useCallback((signal: AbortSignal) => getSummary(token, signal).catch(error => authFailure(signal, error)), [token, authFailure])
   const loadWorkshop = useCallback((signal: AbortSignal) => getWorkshop(token, signal).catch(error => authFailure(signal, error)), [token, authFailure])
   const taskResult = usePolling(loadTasks, revision)
   const noteResult = usePolling(loadNotes, revision)
-  const summaryResult = usePolling(loadSummary, revision)
   const workshopResult = usePolling(loadWorkshop, revision)
   const workshop = workshopResult.data
   const canAsk = Boolean(workshop?.available && !workshopResult.error)
-  const workshopLoading = !workshop && !workshopResult.error
   const tasks = taskResult.data ?? []
   const notes = noteResult.data ?? []
   const noteEntries = notes.map(noteItem)
   const loaded = taskResult.data !== undefined && noteResult.data !== undefined
-  const error = taskResult.error || noteResult.error || summaryResult.error
+  const error = taskResult.error || noteResult.error
   const activeTask = selected?.kind === 'tasks' ? tasks.find(task => task.id === selected.id) : undefined
   const activeNote = selected?.kind === 'notes' ? notes.find(note => note.id === selected.id) : undefined
   const inbox = new Map(workshop?.inbox.map(item => [item.noteId, item]))
@@ -302,8 +338,11 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   }
   const entries = [...tasks.map(taskItem), ...noteEntries]
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || (b.source.id > a.source.id ? 1 : b.source.id < a.source.id ? -1 : 0))
-  const visible = entries.filter(item => (filter === 'all' || item.source.kind === filter) &&
-    (item.title + ' ' + item.search).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const visible = searchOpen ? entries.filter(item =>
+    (filter === 'all' || item.source.kind === filter) &&
+    (category === 'all' || (item.category ?? 'uncategorized') === category) &&
+    (item.title + ' ' + item.search).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+  ) : entries
 
   function open(selection: WorkroomSelection, button: HTMLButtonElement) {
     trigger.current = button
@@ -317,7 +356,7 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
       const focused = document.activeElement
       if (focused && focused !== document.body && focused !== document.documentElement) return
       if (trigger.current?.isConnected) trigger.current.focus()
-      else document.querySelector<HTMLButtonElement>('.new-task')?.focus()
+      else document.getElementById('work-message')?.focus()
     })
   }
 
@@ -331,25 +370,36 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
     noteResult.update(current => (current ?? []).filter(item => item.id !== id))
   }
 
-  function setOpinionPreference(enabled: boolean) {
-    setAskOnSave(enabled)
-    try { localStorage.setItem(opinionPreferenceKey, enabled ? 'on' : 'off') }
-    catch { /* Keep the current choice when browser storage is unavailable. */ }
-  }
-
-  async function quickSave(event: FormEvent) {
-    event.preventDefault()
-    const memo = quickMemo.trim()
-    if (!memo || saving || (askOnSave && !canAsk)) return
-    setSaving(true)
+  async function submit(text: string, choice: ComposerChoice) {
     try {
-      updateNote(await saveNote(token, null, memo, askOnSave ? noteKey.for(memo) : undefined))
+      if (choice.mode === 'start') {
+        const { id } = await sendTask(token, null, text)
+        updateTask({ id, state: 'running', created: null, messages: [{ task: id, role: 'user', content: text }] })
+        trigger.current = null
+        setFromScrum(false)
+        setSelected({ kind: 'tasks', id })
+        refresh()
+        return '작업을 시작했습니다.'
+      }
+      const shared = choice.mode !== 'record'
+      const options = {
+        memo: text, mode: choice.mode, classify: shared || choice.classifyRecord,
+        roles: shared && choice.roles.length ? choice.roles : undefined,
+      }
+      updateNote(await createNote(token, { ...options, requestId: noteKey.for(JSON.stringify(options)) }))
       noteKey.clear()
-      setQuickMemo('')
-      setStatus(askOnSave ? '메모를 저장하고 동료 의견을 요청했습니다.' : '개인 메모에 저장했습니다.')
-      setFilter('all'); setQuery(''); refresh()
-    } catch (error) { setStatus(onWorkshopError(error)) }
-    finally { setSaving(false) }
+      refresh()
+      return shared ? '메모를 저장하고 동료에게 요청했습니다.' : '개인 메모를 저장했습니다.'
+    } catch (error) {
+      const message = onWorkshopError(error)
+      if (choice.mode === 'start') {
+        refresh()
+        if (!(error instanceof ApiError) || error.status >= 500) {
+          throw new Error('전송 결과를 확인하지 못했습니다. 작업 목록에서 시작 여부를 확인해 주세요.')
+        }
+      }
+      throw new Error(message)
+    }
   }
 
   function goFromScrum(kind: Source['kind'], id: TaskId) {
@@ -360,61 +410,66 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   return (
     <>
       <div className="desk-intro work-intro">
-        <div><p className="desk-kicker"><LockKeyholeIcon aria-hidden="true" /> DEVHUB / PRIVATE</p><h1>영원의 작업대</h1><p>생각을 붙여 두고, 동료와 살펴보고, 하던 일을 이어 가세요.</p></div>
-        <button type="button" className="secondary" onClick={logout}>로그아웃</button>
+        <div><p className="desk-kicker"><LockKeyholeIcon aria-hidden="true" /> DEVHUB / PRIVATE</p><h1>영원의 작업대</h1></div>
+        <div className="work-actions">
+          <WorkshopMenu workshop={workshop} hasError={Boolean(workshopResult.error)}
+            openScrum={event => open({ kind: 'scrum', id: null }, event.currentTarget)} />
+          <button type="button" className="secondary logout-button" onClick={logout}>로그아웃</button>
+        </div>
       </div>
-      <div className="work-toolbar">
-        <div className="work-counts" aria-label="작업 현황">{summaryResult.data && <><span><span className="running-dot" /> 진행 중 {summaryResult.data.counts.running}</span><span>완료 {summaryResult.data.counts.completed}</span><span>실패 {summaryResult.data.counts.failed}</span><span>중단 {summaryResult.data.counts.interrupted}</span></>}{noteResult.data && <span>개인 메모 {notes.length}</span>}</div>
-        <button type="button" className="secondary refresh-button" onClick={refresh}><RefreshCwIcon aria-hidden="true" /> 새로고침</button>
-        <button type="button" className="new-task" onClick={event => open({ kind: 'new', id: null }, event.currentTarget)}><PlusIcon aria-hidden="true" /> 새 작업</button>
-      </div>
-      <ColleagueDesk workshop={workshop} hasError={Boolean(workshopResult.error)}
-        noteTitle={id => noteEntries.find(note => note.source.id === id)?.title}
-        openOpinion={(id, messageId, button) => open({ kind: 'notes', id, messageId }, button)}
-        openScrum={event => open({ kind: 'scrum', id: null }, event.currentTarget)} />
-      <div className="work-board">
-        <form className="quick-paper" onSubmit={quickSave}>
-          <label htmlFor="quick-memo"><FilePlusIcon aria-hidden="true" /> 떠오른 생각</label>
-          <textarea id="quick-memo" value={quickMemo} disabled={saving} onChange={e => setQuickMemo(e.target.value)} placeholder="지금 기억해 둘 메모나 아이디어…" rows={3} maxLength={10000} required />
-          <fieldset className="quick-choices" aria-label="새 메모에 동료 의견" aria-describedby="quick-consent" disabled={saving}>
-            <label><input type="radio" name="quick-opinions" checked={askOnSave} onChange={() => setOpinionPreference(true)} />
-              <SparklesIcon aria-hidden="true" /> 동료 의견 받기
-            </label>
-            <label><input type="radio" name="quick-opinions" checked={!askOnSave} onChange={() => setOpinionPreference(false)} />
-              <LockKeyholeIcon aria-hidden="true" /> 나만 기록
-            </label>
-          </fieldset>
-          <div className="quick-footer">
-            <p className="quick-consent" id="quick-consent">{!askOnSave ? '새 의견과 스크럼 없이 개인 메모에 붙여 둡니다.'
-              : canAsk ? '관련 AI 동료가 이 메모에 먼저 의견을 남길 수 있어요.'
-              : workshopLoading ? '동료 상태를 확인하는 중이에요.'
-              : '지금은 나만 기록으로 저장할 수 있어요.'}</p>
-            <button disabled={saving || !quickMemo.trim() || (askOnSave && !canAsk)}><PlusIcon aria-hidden="true" /> 붙여 두기</button>
-          </div>
-          <p role="status">{status}</p>
-        </form>
+      <Composer canAsk={canAsk} submit={submit} />
+      <section className="work-board" aria-labelledby="work-board-title">
         <div className="board-tools">
-          <div className="section-heading"><h2>작업과 메모</h2><span className="quiet-label">{entries.length}장</span></div>
-          <label className="search-field"><SearchIcon aria-hidden="true" /><input aria-label="작업과 메모 검색" value={query} onChange={e => setQuery(e.target.value)} placeholder="제목, 대화, 메모 검색" /></label>
-          <div className="filters" aria-label="작업 종류">{([['all','전체'],['tasks','작업'],['notes','개인 메모']] as const).map(([value,label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
+          <div className="section-heading">
+            <h2 id="work-board-title">작업과 메모</h2>
+            <div className="board-actions">
+              {Boolean(error || workshopResult.error) && <button type="button" className="secondary icon-button" aria-label="새로고침" onClick={refresh}><RefreshCwIcon aria-hidden="true" /></button>}
+              <button type="button" className="secondary icon-button" ref={searchButton} aria-label="작업과 메모 검색" aria-expanded={searchOpen}
+                aria-controls="board-search" onClick={() => setSearchOpen(open => !open)}><SearchIcon aria-hidden="true" /></button>
+            </div>
+          </div>
+          <div className="board-search" id="board-search" hidden={!searchOpen} onKeyDown={event => {
+            if (event.key === 'Escape') { setSearchOpen(false); searchButton.current?.focus() }
+          }}>
+            <label className="search-field"><SearchIcon aria-hidden="true" /><input type="search" ref={searchField} aria-label="제목, 대화, 메모 검색"
+              value={query} onChange={event => setQuery(event.target.value)} placeholder="제목, 대화, 메모 검색" /></label>
+            <fieldset className="category-filter">
+              <legend>AI 카테고리</legend>
+              <div className="category-options">
+                {(['all', ...categoryValues, 'uncategorized'] as const).map(value => (
+                  <label key={value}>
+                    <input type="radio" name="board-category" value={value}
+                      checked={category === value} onChange={() => setCategory(value)} />
+                    {value === 'all' ? '모든 분류' : value === 'uncategorized' ? '미분류' : categories[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className="filters" role="group" aria-label="항목 종류">
+              <span className="filter-label" aria-hidden="true">항목 종류</span>
+              {([['all', '전체'], ['tasks', '작업'], ['notes', '개인 메모']] as const).map(([value, label]) =>
+                <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
+            </div>
+          </div>
         </div>
         {Boolean(error) && <p className="board-status" role="status">작업과 메모를 불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.</p>}
         {!loaded && !error && <p className="board-status" role="status">작업대를 펼치는 중…</p>}
-        {loaded && !visible.length && <p className="board-status">{entries.length ? '일치하는 작업이나 메모가 없습니다.' : '아직 작업대가 비어 있습니다. 새 작업이나 첫 메모를 시작해 보세요.'}</p>}
+        {loaded && !visible.length && <p className="board-status">{entries.length ? '일치하는 작업이나 메모가 없습니다.' : '아직 작업이나 메모가 없습니다.'}</p>}
         <ul className="work-papers" aria-label="개인 작업대">
           {visible.map(item => (
             <li className={`work-paper-place work-paper--${item.source.kind}`} key={item.source.kind + item.source.id}>
               <button type="button" className="note work-paper" aria-haspopup="dialog" onClick={event => open(item.source, event.currentTarget)}>
-                <span className="note-top"><span>{item.source.kind === 'tasks' ? '작업' : '아이디어'}</span><span>{item.label}</span>{item.publication && <span className="published-mark"><CheckIcon aria-hidden="true" /> 게시됨</span>}</span>
+                <span className="note-top"><span>{item.label}</span>{item.publication && <span className="published-mark"><CheckIcon aria-hidden="true" /> 게시됨</span>}</span>
+                {item.source.kind === 'notes' && <NoteSignal entry={inbox.get(item.source.id)} />}
                 <span className="note-title">{item.title}</span>
                 {item.excerpt && <span className="note-memo published-excerpt">{item.excerpt}</span>}
-                {item.source.kind === 'notes' && <NoteOpinion entry={inbox.get(item.source.id)} linked={related.get(item.source.id)?.[0]} />}
-                <span className="note-bottom"><span className="note-mark">{dateLabel(item.date)} {item.source.kind === 'tasks' && '· #' + item.source.id}</span><ArrowUpRightIcon aria-hidden="true" /></span>
+                {item.source.kind === 'notes' && related.has(item.source.id) && <span className="note-related">연결된 작업 · {related.get(item.source.id)?.[0].title}</span>}
+                <span className="note-bottom"><span className="note-mark">{dateLabel(item.date)}{item.category && ' · ' + categories[item.category]}</span><ArrowUpRightIcon aria-hidden="true" /></span>
               </button>
             </li>
           ))}
         </ul>
-      </div>
+      </section>
       {selected?.kind === 'scrum' && <Scrum token={token} workshop={workshop} hasError={Boolean(workshopResult.error)} tasks={tasks} notes={notes}
         selectedId={scrumId} select={setScrumId}
         taskTitle={task => taskItem(task).title}

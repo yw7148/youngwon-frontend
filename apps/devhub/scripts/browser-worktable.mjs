@@ -11,7 +11,7 @@ import { chromium } from 'playwright'
 import { parse, stringify, parseNumberAndBigInt } from 'lossless-json'
 import { createServer as createVite } from 'vite'
 import { execFileSync } from 'node:child_process'
-import { colleagueNoteTitle, exerciseWorkshop } from './browser-workshop.mjs'
+import { colleagueNoteTitle, exerciseReadVisibility, exerciseWorkshop } from './browser-workshop.mjs'
 import { createWorkshopFixture, proposal, scrumProposal, syntheticWorkshopModel } from './workshop-fixture.mjs'
 
 const owner = 'fixture-owner-key-only'.repeat(3)
@@ -37,6 +37,10 @@ const captures = process.env.DEVHUB_CAPTURE_DIR && resolve(process.env.DEVHUB_CA
 const requests = []
 let api, backend, hermes, model, vite, browser
 let taskStarts = 0
+let failNextRead = false
+let failNextTask = false
+const noteRequests = new Map()
+const readWrites = []
 const date = () => new Date().toISOString()
 function respond(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(stringify(data))
@@ -78,17 +82,28 @@ function memoryFixture(req, res) {
     }
     if (path === '/api/notes' && method === 'GET') return respond(res, 200, notes)
     if (path === '/api/notes' && method === 'POST') {
-      const { memo, colleagues } = await body(req)
-      const entry = { id: BigInt(notes.length + 1), memo, createdAt: date(), updatedAt: date() }; notes.push(entry)
-      if (colleagues) workshop.noteCreated(entry)
+      const { memo, colleagues, mode = 'legacy', roles, classify, requestId } = await body(req)
+      const submitted = noteRequests.get(requestId)
+      if (submitted) return respond(res, 201, submitted)
+      const entry = { id: BigInt(notes.length + 1), memo, mode, createdAt: date(), updatedAt: date() }
+      if (requestId) noteRequests.set(requestId, entry)
+      notes.push(entry)
+      if (colleagues || mode === 'discuss' || mode === 'develop') workshop.noteCreated(entry, roles)
+      if (classify) setTimeout(() => { if (entry.categorySource !== 'manual') Object.assign(entry, { category: 'development', categorySource: 'ai' }) }, 250)
       return respond(res, 201, entry)
     }
-    const match = path.match(/^\/api\/(notes|tasks)\/(\d+)(\/publication)?$/)
+    const match = path.match(/^\/api\/(notes|tasks)\/(\d+)(?:\/(publication|category))?$/)
     if (match) {
       const list = match[1] === 'tasks' ? tasks : notes
       const entry = list.find(item => item.id === BigInt(match[2]))
       if (!entry) return respond(res, 404, {})
-      if (match[3]) {
+      if (match[3] === 'category') {
+        const { category } = await body(req)
+        const classification = { category, categorySource: 'manual' }
+        Object.assign(entry, classification)
+        return respond(res, 200, classification)
+      }
+      if (match[3] === 'publication') {
         if (method === 'DELETE') { delete entry.publication; return respond(res, 200, {}) }
         const { title, memo, link } = await body(req)
         entry.publication = { id: entry.publication?.id ?? randomUUID(), title, memo, link, publishedAt: entry.publication?.publishedAt ?? date() }
@@ -135,6 +150,16 @@ async function actualBackend(path) {
   const privateRoute = port => 'http://127.0.0.1:' + port + '/api/workshop'
   assert.equal((await fetch(privateRoute(backend.ownerPort))).status, 401)
   assert.equal((await fetch(privateRoute(backend.publicPort), { headers: { Authorization: 'Bearer ' + owner } })).status, 404)
+  const categoryPath = '/api/tasks/' + legacyId + '/category'
+  for (const [port, headers, status] of [
+    [backend.ownerPort, {}, 401],
+    [backend.publicPort, { Authorization: 'Bearer ' + owner }, 404],
+  ]) {
+    const denied = await fetch('http://127.0.0.1:' + port + categoryPath, {
+      method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{"category":"design"}',
+    })
+    assert.equal(denied.status, status)
+  }
   const result = await fetch('http://127.0.0.1:' + backend.ownerPort + '/api/notes', {
     method: 'POST', headers: { Authorization: 'Bearer ' + owner, 'Content-Type': 'application/json' }, body: JSON.stringify({ memo: initialMemo }),
   })
@@ -150,6 +175,21 @@ try {
     if (req.method === 'OPTIONS') return res.writeHead(204).end()
     requests.push({ method: req.method, path: req.url, auth: req.headers.authorization ?? null })
     try {
+      if (failNextTask && req.method === 'POST' && req.url === '/api/tasks') {
+        failNextTask = false
+        await body(req)
+        return respond(res, 503, {})
+      }
+      if (req.method === 'PUT' && /\/api\/workshop\/notes\/\d+\/read$/.test(req.url)) {
+        const input = await body(req)
+        readWrites.push({ path: req.url, messageIds: input.messageIds, failed: failNextRead })
+        if (failNextRead) { failNextRead = false; return respond(res, 503, {}) }
+        if (!backend) return respond(res, ...workshop.workshopRoute(req.url, req.method, memoryFixture.notes, input))
+        const response = await fetch('http://127.0.0.1:' + backend.ownerPort + req.url, {
+          method: 'PUT', headers: { Authorization: req.headers.authorization, 'Content-Type': 'application/json' }, body: stringify(input),
+        })
+        return respond(res, response.status, await response.json())
+      }
       if (!backend) return await memoryFixture(req, res)
       const port = req.url === '/api/public/notes' ? backend.publicPort : backend.ownerPort
       const chunks = []
@@ -208,7 +248,6 @@ try {
     await publicPage.close()
   }
   await signIn()
-  await page.getByText('매일 20:30 · 한국 시간', { exact: true }).waitFor()
   await capture('desktop-worktable')
   const work = page.getByRole('button', { name: /배포 테스트에서 이미지 경로 점검하기/ })
   await work.focus(); await page.keyboard.press('Enter')
@@ -218,6 +257,9 @@ try {
   await page.getByLabel('이어서 쓰기').fill('후속 테스트 확인')
   await button('보내기').click()
   await page.getByRole('dialog').getByText('합성 후속 결과 · 후속 테스트 확인', { exact: true }).waitFor()
+  await page.getByRole('dialog').getByLabel('분류', { exact: true }).selectOption('operations')
+  await button('분류 저장').click()
+  await page.getByRole('dialog').getByText('직접 지정', { exact: true }).waitFor()
   await button('공개 메모 작성').click()
   assert.equal(await page.getByLabel('공개 제목').inputValue(), '')
   assert.equal(await page.getByLabel('공개 메모', { exact: true }).inputValue(), '')
@@ -245,19 +287,30 @@ try {
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   assert.equal(await work.evaluate(el => el === document.activeElement), true)
-  await page.getByLabel('떠오른 생각').fill('합성 개인 아이디어\n다시 읽을 테스트 메모')
-  await page.getByRole('radio', { name: '나만 기록' }).check()
-  await button('붙여 두기').click()
+  const composer = page.getByLabel('작업대 입력')
+  await composer.fill('합성 개인 아이디어')
+  await composer.press('Shift+Enter')
+  await page.keyboard.insertText('다시 읽을 테스트 메모')
+  assert.equal(await composer.inputValue(), '합성 개인 아이디어\n다시 읽을 테스트 메모')
+  await composer.dispatchEvent('compositionstart')
+  await composer.press('Enter')
+  assert.equal(await page.getByRole('button', { name: /합성 개인 아이디어/ }).count(), 0)
+  await composer.dispatchEvent('compositionend')
+  await composer.press('Enter')
   await page.getByRole('button', { name: /합성 개인 아이디어/ }).waitFor()
   // Refresh loses volatile login, then re-authenticate; server-stored work survives.
   await page.reload()
   await page.getByLabel('관리자 키').waitFor()
   await signIn()
-  await page.getByLabel('작업과 메모 검색').fill('합성 개인 아이디어')
+  const search = page.getByRole('searchbox', { name: '제목, 대화, 메모 검색' })
+  assert.equal(await search.isVisible(), false)
+  await button('작업과 메모 검색').click()
+  assert.ok(await search.evaluate(el => el === document.activeElement))
+  await search.fill('합성 개인 아이디어')
   await page.getByRole('button', { name: /합성 개인 아이디어/ }).click()
   await page.getByRole('dialog').waitFor()
   await page.getByLabel('메모', { exact: true }).fill('합성 개인 아이디어 수정')
-  await button('메모 저장').click()
+  await page.getByRole('dialog').getByRole('button', { name: '메모 저장', exact: true }).click()
   await page.getByText('메모를 저장했습니다.', { exact: true }).waitFor()
   await button('공개 메모 작성').click()
   await page.getByLabel('공개 제목').fill('합성 공개 아이디어')
@@ -271,13 +324,29 @@ try {
   await button('삭제').click(); await button('삭제 확인').click()
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   await page.getByText('일치하는 작업이나 메모가 없습니다.').waitFor()
-  await button('새 작업').click()
-  await page.getByLabel('하고 싶은 작업').fill('합성 신규 작업')
-  await button('보내기').click()
+  await search.press('Escape')
+  assert.ok(await button('작업과 메모 검색').evaluate(el => el === document.activeElement))
+  await button('그냥 기록').click()
+  await page.getByRole('radio', { name: '작업 시작' }).check()
+  await button('입력으로 돌아가기').click()
+  await composer.fill('합성 신규 작업')
+  const beforeStart = taskStarts
+  await composer.press('Enter')
+  await page.waitForTimeout(200)
+  assert.equal(taskStarts, beforeStart)
+  await composer.fill('합성 신규 작업')
+  const startButton = button('Hermes 작업 시작')
+  failNextTask = true
+  await startButton.click()
+  await page.getByText('전송 결과를 확인하지 못했습니다.', { exact: false }).waitFor()
+  assert.equal(await composer.inputValue(), '합성 신규 작업', 'an uncertain task response must preserve the draft')
+  assert.equal(taskStarts, beforeStart)
+  await startButton.evaluate(el => { el.click(); el.click() })
   await page.getByRole('dialog').getByText('합성 후속 결과 · 합성 신규 작업', { exact: true }).waitFor()
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
-  assert.ok(await button('새 작업').evaluate(element => new Promise(done => requestAnimationFrame(() => done(element === document.activeElement)))))
+  assert.equal(taskStarts, beforeStart + 1, 'explicit double activation starts exactly one task')
+  assert.ok(await composer.evaluate(element => new Promise(done => requestAnimationFrame(() => done(element === document.activeElement)))))
   const workshopPage = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'ko-KR' })
   workshopPage.on('pageerror', error => pageErrors.push(error.message))
   await signIn(workshopPage)
@@ -300,7 +369,7 @@ try {
   await mobile.waitForTimeout(250)
   await capture('mobile-conversation', mobile)
   await button('작업 닫기', mobile).tap()
-  await mobile.getByRole('list', { name: '메모에 남긴 최근 의견' }).getByRole('button', { name: /발명가.*합성 실패 후 다시 준비/ }).tap()
+  await mobile.getByRole('list', { name: '개인 작업대' }).getByRole('button', { name: /합성 실패 후 다시 준비/ }).tap()
   await mobile.getByRole('dialog').getByText(proposal.inventor, { exact: true }).waitFor()
   await button('작업 닫기', mobile).tap()
   await mobile.getByRole('list', { name: '개인 작업대' }).getByRole('button', { name: new RegExp(colleagueNoteTitle) }).tap()
@@ -311,16 +380,38 @@ try {
   if (captures) await mobile.waitForTimeout(300)
   await capture('mobile-colleague-opinion', mobile)
   await button('작업 닫기', mobile).tap()
+  await mobile.getByText('스크럼과 참여자', { exact: true }).tap()
   await button('스크럼 열기', mobile).tap()
   await mobileDialog.getByText(scrumProposal.critic, { exact: true }).first().waitFor()
   if (captures) await mobile.waitForTimeout(300)
   await capture('mobile-scrum', mobile)
   await button('스크럼 닫기', mobile).tap()
+  await mobile.getByText('스크럼과 참여자', { exact: true }).tap()
+  await button('테마 전환', mobile).tap()
+  await mobile.getByLabel('작업대 입력').waitFor()
+  await capture('mobile-worktable-dark', mobile)
+  await button('작업과 메모 검색', mobile).tap()
+  const mobileCategory = mobile.getByRole('group', { name: 'AI 카테고리' }).getByRole('radio', { name: '디자인', exact: true })
+  await mobileCategory.tap()
+  assert.equal(await mobileCategory.isChecked(), true)
+  await mobile.getByRole('button', { name: new RegExp(colleagueNoteTitle) }).waitFor()
+  assert.equal(await mobile.getByRole('button', { name: /합성 실패 후 다시 준비/ }).count(), 0)
+  await capture('mobile-search-dark', mobile)
   await button('로그아웃', mobile).tap()
+  const narrow = await browser.newPage({ viewport: { width: 320, height: 650 }, isMobile: true, hasTouch: true, locale: 'ko-KR' })
+  await signIn(narrow)
+  await exerciseReadVisibility({ page: narrow, secondDevice: mobile, signIn, capture, readWrites,
+    failRead: () => { failNextRead = true },
+    get: async path => {
+      const response = await fetch(process.env.VITE_DEVHUB_API_ORIGIN + path, { headers: { Authorization: 'Bearer ' + owner } })
+      assert.equal(response.status, 200)
+      return parse(await response.text(), null, parseNumberAndBigInt)
+    },
+  })
   assert.deepEqual(pageErrors, [])
   assert.ok(requests.some(req => req.path === '/api/tasks/' + legacyId + '/publication' && req.method === 'PUT'))
   assert.ok(requests.filter(req => req.path.startsWith('/api/workshop')).every(req => req.auth === 'Bearer ' + owner))
-  console.log('PASS: protected worktable, legacy-ID continuation and publication, private notes, colleagues and retry, scrum settings and decisions, existing-task linking, anonymous isolation, keyboard and mobile touch (' + (backend ? 'actual backend + synthetic models' : 'synthetic Gateway fixture') + ')')
+  console.log('PASS: protected worktable, legacy-ID continuation and publication, input intent, IME, categories, visibility-based read and device sync, scrum, anonymous isolation, keyboard and mobile touch (' + (backend ? 'actual backend + synthetic models' : 'synthetic Gateway fixture') + ')')
 } catch (error) {
   if (browser && captures) {
     for (const context of browser.contexts()) for (const page of context.pages()) {

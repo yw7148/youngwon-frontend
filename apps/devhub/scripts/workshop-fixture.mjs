@@ -15,6 +15,8 @@ export const proposal = {
   inventor: '전체 화면을 바꾸기 전에 예시 카드 한 장만 보여주는 작은 실험을 제안해요.',
   critic: critiqueText(noteCritique),
 }
+export const longNote = '합성 읽음 판정용 메모'
+export const longOpinion = Array(30).fill('화면에서 실제로 확인할 수 있는 합성 문장입니다.').join('\n')
 export const discussion = '두 그룹에 같은 입력 과제를 주고, 제출까지의 시간을 각각 기록해 보세요.'
 export const scrumProposal = {
   secretary: '이번 안건은 예시 카드 한 장의 효과를 먼저 확인하는 것입니다. 비교를 시작할 표본 규모를 정해 주세요.',
@@ -36,24 +38,39 @@ export function createWorkshopFixture(runTask) {
     return Object.fromEntries(roles.map(role => [role, { queued: roles.filter(entry => entry === role).length, running: 0 }]))
   }
 
-  function enqueue(noteId, role, fail, delay = 1_000, jobId = randomUUID()) {
-    const thread = threads.get(noteId) ?? { noteId, unread: 0, status: 'idle', jobId: null, messages: [] }
+  const summary = thread => {
+    const unread = thread.messages.filter(item => item.author !== 'owner' && !thread.seen.has(item.id))
+    return {
+      unread: unread.length, unreadAuthors: [...new Set(unread.map(item => item.author))],
+      firstUnreadMessageId: unread[0]?.id ?? null, unreadMessageIds: unread.map(item => item.id),
+    }
+  }
+  const empty = noteId => ({ noteId, status: 'idle', jobId: null, messages: [], seen: new Set() })
+  const response = thread => ({ ...thread, seen: undefined, ...summary(thread) })
+  function enqueue(noteId, roles, fail, long = false, jobId = randomUUID()) {
+    const thread = threads.get(noteId) ?? empty(noteId)
     threads.set(noteId, thread)
     Object.assign(thread, { status: 'queued', jobId })
-    jobs.set(jobId, { role, noteId })
+    jobs.set(jobId, { role: roles[0], roles, noteId, long })
     setTimeout(() => {
       thread.status = fail ? 'failed' : 'ready'
       if (!fail) {
-        const text = thread.messages.at(-1)?.text.includes('함께 살펴볼') ? discussion : proposal[role]
-        thread.messages.push(message(role, text)); thread.unread++
+        for (const role of roles) {
+          const text = thread.messages.at(-1)?.text.includes('함께 살펴볼') ? discussion
+            : long && role === 'inventor' ? longOpinion : proposal[role]
+          thread.messages.push(message(role, text))
+        }
       }
-    }, delay)
+    }, 1_000)
   }
 
   function workshopRoute(path, method, notes, input) {
     if (path === '/api/workshop') {
       const inbox = [...threads.values()].filter(thread => notes.some(note => note.id === thread.noteId))
-        .map(({ messages, ...thread }) => ({ ...thread, message: messages.findLast(item => item.author !== 'owner') }))
+        .map(thread => {
+          const { messages, ...entry } = response(thread)
+          return { ...entry, message: messages.findLast(item => item.author !== 'owner') }
+        })
       return [200, { available: true, settings, scrums, inbox, activity: activity() }]
     }
     if (path === '/api/workshop/settings') { Object.assign(settings, input); return [200, settings] }
@@ -76,17 +93,16 @@ export function createWorkshopFixture(runTask) {
       if (!notes.some(note => note.id === noteId)) return [404, {}]
       const thread = threads.get(noteId)
       if (noteRoute[2] === 'messages') {
-        enqueue(noteId, input.role ?? 'inventor', false)
+        enqueue(noteId, [input.role ?? 'inventor'], false)
         const updated = threads.get(noteId)
         updated.messages.push(message('owner', input.text))
-        return [202, updated]
+        return [202, response(updated)]
       }
       if (noteRoute[2] === 'read') {
-        thread.unread = thread.messages.slice(thread.messages.findIndex(item => item.id === input.messageId) + 1)
-          .filter(item => item.author !== 'owner').length
-        return [200, { unread: thread.unread }]
+        for (const id of input.messageIds ?? [input.messageId]) thread.seen.add(id)
+        return [200, summary(thread)]
       }
-      return [200, thread ?? { noteId, unread: 0, status: 'idle', jobId: null, messages: [] }]
+      return [200, response(thread ?? empty(noteId))]
     }
     const decision = path.match(/^\/api\/workshop\/scrums\/([^/]+)\/items\/(\d+)\/decision$/)
     if (decision) {
@@ -100,19 +116,21 @@ export function createWorkshopFixture(runTask) {
     if (method === 'POST' && retry) {
       const job = jobs.get(retry[1])
       if (!job) return [404, {}]
-      enqueue(job.noteId, job.role, false, 1_000, retry[1])
+      enqueue(job.noteId, job.roles, false, job.long, retry[1])
       return [202, { jobId: retry[1], status: 'queued' }]
     }
     return [404, {}]
   }
 
-  return { workshopRoute, noteCreated: note => enqueue(note.id, 'inventor', note.memo.includes('합성 실패')) }
+  return { workshopRoute, noteCreated: (note, roles = ['inventor']) => enqueue(note.id, roles, note.memo.includes('합성 실패'), note.memo === longNote) }
 }
 
 export function syntheticWorkshopModel() {
   let failed = false
   return input => {
     const context = JSON.parse(input.messages[1].content)
+    const completion = content => [200, { choices: [{ finish_reason: 'stop', message: { content } }] }]
+    if (input.response_format?.json_schema?.name === 'worktable_category') return completion(JSON.stringify({ category: 'development' }))
     if (!failed && context.memo.includes('합성 실패')) { failed = true; return [400, {}] }
     const prompt = input.messages[0].content
     const role = prompt.includes('비평가다.') ? 'critic' : prompt.includes('비서다.') ? 'secretary' : 'inventor'
@@ -120,7 +138,8 @@ export function syntheticWorkshopModel() {
     const content = prompt.includes('JSON 배열') ? '["inventor"]'
       : role === 'critic' && prompt.includes('counterpoint') ? JSON.stringify(meeting ? scrumCritique : noteCritique)
       : meeting ? scrumProposal[role]
-      : context.recent.some(item => item.text.includes('함께 살펴볼')) ? discussion : proposal[role]
-    return [200, { choices: [{ finish_reason: 'stop', message: { content } }] }]
+      : context.memo === longNote && role === 'inventor' ? longOpinion
+      : context.recent?.some(item => item.text.includes('함께 살펴볼')) || context.ownerQuestion?.includes('함께 살펴볼') ? discussion : proposal[role]
+    return completion(content)
   }
 }
