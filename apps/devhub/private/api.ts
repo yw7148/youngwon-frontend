@@ -47,7 +47,7 @@ export function sendTask(token: string, task: TaskId | null, message: string) {
 
 export type Source = { kind: 'tasks' | 'notes'; id: TaskId }
 
-function authorized<T>(token: string, path: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
+export function authorized<T>(token: string, path: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
   return request<T>(path, {
     method, signal,
     headers: { Authorization: 'Bearer ' + token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },

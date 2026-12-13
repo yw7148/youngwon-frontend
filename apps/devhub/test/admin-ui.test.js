@@ -33,6 +33,14 @@ before(async () => {
 })
 after(() => new Promise(resolve => gateway.close(resolve)))
 
+test('public build excludes product designer and retired interview routes', async () => {
+  const dist = new URL('../dist/assets/', import.meta.url)
+  for (const filename of await readdir(dist)) {
+    const source = await readFile(new URL(filename, dist), 'utf8')
+    assert.doesNotMatch(source, /\/api\/interviews|\/user-promise|제품 설계자/)
+  }
+})
+
 test('anonymous and unsupported methods never contact Gateway', async () => {
   const previous = requestCount
   for (const [method, auth, status] of [

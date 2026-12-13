@@ -37,6 +37,23 @@ The browser calls the Gateway, which verifies and authorizes the owner's Bearer
 access token for the protected endpoints. The Gateway forwards approved requests
 to the private Devhub API according to its existing authorization policy.
 
+## Product designer interview
+
+Open a saved private memo in the administrator worktable and choose
+**제품 설계자와 다듬기**. The first question is requested explicitly. Responses
+appear one question at a time with a product promise draft. Save direct edits
+before continuing the interview or confirming the promise. Confirmed values
+remain attached to that memo and can be read or reopened for editing.
+
+The private module uses the coordinated ADMIN contract under
+`/api/interviews/notes/{noteId}`. GET reads the interview and polls asynchronous
+work. POST starts an interview or submits an answer or retry. PUT saves
+fields or confirms/reopens the draft. Mutations include a request UUID and
+session mutations also use the current revision. The DevHub backend owns
+persistence, verified evidence, edit locks and tool-isolated Hermes execution.
+The Gateway must route and authorize these paths before live interviews can
+run. The public note projection stays independent of interview data.
+
 ## Local development
 
 Use Node.js 24 and run commands from the repository root.
@@ -158,7 +175,10 @@ fixture-only owner key. It tests login, opening an actual task response,
 follow-up and new task submission, polling, private note creation/search/edit/
 delete, preview before any publication request, explicit publish/edit/unpublish
 for tasks and notes, anonymous isolation, reload/re-login persistence, keyboard
-focus, mobile touch and logout. CI uses the contract fixture; to test the real
+focus, mobile touch and logout. The synthetic interview fixture covers explicit
+start, quoted answer evidence, draft updates, retained edits, request replay,
+confirm/reopen, per-note isolation, an in-flight response during a note switch,
+configuration failure, model-stage retry and a mobile interview. CI uses the contract fixture; to test the real
 backend implementation locally, build the coordinated DevHub backend and set
 `DEVHUB_BACKEND_DIR` to its `backend` directory. The script will start it with
 a fresh temporary SQLite database and synthetic Hermes server, never an existing
@@ -168,3 +188,34 @@ Optional `DEVHUB_CAPTURE_DIR` writes **synthetic-only** desktop/mobile captures
 and public projection previews; `DEVHUB_CHROME` can specify an installed Chrome.
 Do not capture or publish operational conversations. The test uses the
 development-only key gate; actual OIDC rollout remains a separate smoke check.
+
+### Browser verification with an isolated Hermes candidate
+
+Start the candidate Gateway and DevHub API on loopback with a disposable database,
+a separate tool- and memory-isolated Hermes, and a local inference model. Follow
+the backend's product designer setup in [DevHub PR #13](https://github.com/yw7148/devhub/pull/13)
+and the authorization rules in [Gateway PR #10](https://github.com/yw7148/gateway-server/pull/10).
+Allow the local Vite origin in the candidate Gateway's CORS configuration.
+
+With Node 24 and a Playwright Chromium installation, run this from `apps/devhub`.
+Provide the Gateway origin, synthetic ADMIN and USER tokens, and capture directory
+through an untracked, private environment file. Use `DEVHUB_LIVE_GATEWAY`,
+`DEVHUB_LIVE_ADMIN_TOKEN`, `DEVHUB_LIVE_USER_TOKEN`, and `DEVHUB_CAPTURE_DIR`.
+The frontend defaults to `http://127.0.0.1:5173`; `DEVHUB_LIVE_FRONTEND_PORT`
+can select another permitted loopback port. `DEVHUB_CHROME` can point to an
+installed Chrome for the test.
+
+```sh
+node --env-file=/path/to/isolated-browser.env scripts/browser-interview-live.mjs
+```
+
+The script uses the development administrator key form with the synthetic JWT.
+It creates two synthetic notes, uses the workroom controls to send model requests,
+checks the source of the returned success criterion, confirms and reopens the
+draft, and verifies the Gateway's anonymous and ordinary-account denial.
+The capture directory receives desktop and mobile PNGs and the synthetic
+questions, draft fields, and HTTP status checks in `interview-live-result.json`.
+For a byte-for-byte rerun of the original synthetic memo, set
+`DEVHUB_LIVE_REPLAY_FILE` to its JSON evidence containing `memo` and `answers`.
+Use a fresh database and capture directory for each run. The separate
+`test:browser` CI command continues to use a contract fixture.

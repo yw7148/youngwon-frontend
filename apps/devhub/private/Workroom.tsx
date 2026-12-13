@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { PrivateNote, PublicNote, PublicationInput, Task, TaskId } from '../src/api-contract'
 import { PublishedPaper } from '../src/PublishedPaper'
+import { ProductDesigner } from './ProductDesigner'
 import { publicLink } from '../src/public-api'
 import { ApiError, deleteNote, getNotes, getSummary, getTasks, getWorkshop, labels, publish, saveNote, sendTask, unpublish } from './api'
 import type { Source } from './api'
@@ -230,6 +231,7 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
           </>
         )}
         <p role="status">{status}</p>
+        {isNote && note && <ProductDesigner key={String(note.id)} token={token} noteId={note.id} onError={onError} />}
         {selection.kind !== 'new' && (task || note) && <Publication key={selection.kind + selection.id} token={token} source={selection} current={(task || note)?.publication} refresh={refresh} onError={onError} busy={busy} setBusy={setBusy} onChange={publication => { if (task) updateTask({ ...task, publication }); if (note) updateNote({ ...note, publication }) }} />}
       </article>
     </dialog>
