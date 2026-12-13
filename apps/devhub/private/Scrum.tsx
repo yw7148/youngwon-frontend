@@ -1,3 +1,4 @@
+import type { ScrumPosition, WorkroomAccess } from '../src/workroom-session'
 import { ArrowUpRightIcon, CalendarDaysIcon, LockKeyholeIcon, RefreshCwIcon, XIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -13,8 +14,8 @@ export function pendingAgendaCount(scrum: WorkshopScrum) {
   return preparing(scrum.status) ? 0 : scrum.items.filter(item => !item.decision).length
 }
 
-function Schedule({ token, settings, saved, onError, busy, setBusy }: {
-  token: string; settings: WorkshopSettings; saved: (settings: WorkshopSettings) => void
+function Schedule({ access, settings, saved, onError, busy, setBusy }: {
+  access: WorkroomAccess; settings: WorkshopSettings; saved: (settings: WorkshopSettings) => void
   onError: (error: unknown) => string; busy: boolean; setBusy: (value: boolean) => void
 }) {
   const [enabled, setEnabled] = useState(settings.enabled)
@@ -25,7 +26,7 @@ function Schedule({ token, settings, saved, onError, busy, setBusy }: {
     event.preventDefault()
     setBusy(true); setStatus('')
     try {
-      const next = await saveWorkshopSettings(token, { enabled, time })
+      const next = await saveWorkshopSettings(access, { enabled, time })
       setEnabled(next.enabled); setTime(next.time); saved(next); setStatus('스크럼 일정을 저장했습니다.')
     } catch (error) { setStatus(onError(error)) }
     finally { setBusy(false) }
@@ -120,8 +121,23 @@ function DecisionForm({ item, tasks, taskTitle, busy, save, openTask }: {
   )
 }
 
-export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, select, taskTitle, saveSettings, updateScrum, openNote, openTask, startTask, close, refresh, onError }: {
-  token: string; workshop?: Workshop; hasError: boolean; tasks: Task<TaskId>[]; notes: PrivateNote<TaskId>[]
+export function readScrumPosition(root: HTMLElement): ScrumPosition | undefined {
+  const dialog = root.querySelector<HTMLDialogElement>('.scrum-detail[open]')
+  if (!dialog?.dataset.scrumId) return
+  const top = dialog.getBoundingClientRect().top
+  const agenda = [...dialog.querySelectorAll<HTMLElement>('[data-agenda-id]')]
+    .find(item => item.getBoundingClientRect().bottom > top)
+  return {
+    scrumId: dialog.dataset.scrumId,
+    scrollTop: dialog.scrollTop,
+    agendaId: agenda?.dataset.agendaId,
+    agendaOffset: agenda && agenda.getBoundingClientRect().top - top,
+  }
+}
+
+export function Scrum({ access, position, workshop, hasError, tasks, notes, selectedId, select, taskTitle, saveSettings, updateScrum, openNote, openTask, startTask, close, refresh, onError }: {
+  access: WorkroomAccess; workshop?: Workshop; hasError: boolean; tasks: Task<TaskId>[]; notes: PrivateNote<TaskId>[]
+  position?: ScrumPosition
   selectedId: string; select: (id: string) => void
   taskTitle: (task: Task<TaskId>) => string
   saveSettings: (settings: WorkshopSettings) => void; updateScrum: (scrum: WorkshopScrum) => void
@@ -130,6 +146,7 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const restored = useRef(false)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const openKey = useRequestKey()
@@ -143,12 +160,23 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
     heading.current?.focus()
   }, [])
 
+  useLayoutEffect(() => {
+    const element = dialog.current
+    if (!position || !element || position.scrumId !== scrum?.id || restored.current) return
+    restored.current = true
+    const agenda = [...element.querySelectorAll<HTMLElement>('[data-agenda-id]')]
+      .find(item => item.dataset.agendaId === position.agendaId)
+    element.scrollTop = agenda && position.agendaOffset !== undefined
+      ? agenda.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop - position.agendaOffset
+      : position.scrollTop
+  }, [position, scrum?.id])
+
   function dismiss() { dialog.current?.close(); close() }
 
   async function openNow() {
     setBusy(true); setStatus('')
     try {
-      const result = await openScrum(token, openKey.for('open')); openKey.clear()
+      const result = await openScrum(access, openKey.for('open')); openKey.clear()
       if (result) { updateScrum(result); select(result.id) }
       setStatus(result ? '스크럼을 열었습니다.' : '지금 준비할 안건이 없습니다.')
       refresh()
@@ -159,7 +187,7 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
   async function retry(current: WorkshopScrum) {
     setBusy(true); setStatus('')
     try {
-      await retryWorkshopJob(token, current.jobId, retryKey.for(current.jobId)); retryKey.clear()
+      await retryWorkshopJob(access, current.jobId, retryKey.for(current.jobId)); retryKey.clear()
       updateScrum({ ...current, status: 'queued' }); refresh()
       setStatus('스크럼 준비를 다시 요청했습니다.')
     } catch (error) { setStatus(onError(error)) }
@@ -169,7 +197,7 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
   async function decide(current: WorkshopScrum, note: TaskId, action: WorkshopDecision['action'], text: string, requestId: string, task?: TaskId | null) {
     setBusy(true); setStatus('')
     try {
-      const decision = await saveScrumDecision(token, current.id, note, { action, text, task, requestId })
+      const decision = await saveScrumDecision(access, current.id, note, { action, text, task, requestId })
       updateScrum({ ...current, items: current.items.map(entry => entry.noteId === note ? { ...entry, decision } : entry) })
       refresh()
       if (decision.taskId !== null) startTask(decision.taskId, decision.text)
@@ -179,7 +207,7 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
   }
 
   return (
-    <dialog ref={dialog} className="work-detail scrum-detail" aria-labelledby="scrum-heading" onCancel={event => { event.preventDefault(); if (!busy) dismiss() }} onClick={event => { if (event.target === event.currentTarget && !busy) dismiss() }}>
+    <dialog ref={dialog} className="work-detail scrum-detail" data-scrum-id={scrum?.id} aria-labelledby="scrum-heading" onCancel={event => { event.preventDefault(); if (!busy) dismiss() }} onClick={event => { if (event.target === event.currentTarget && !busy) dismiss() }}>
       <article className="work-detail-body">
         <div className="detail-top"><p><LockKeyholeIcon aria-hidden="true" /> 나만 보는 작업실</p><button className="detail-close" aria-label="스크럼 닫기" type="button" disabled={busy} onClick={dismiss}><XIcon aria-hidden="true" /></button></div>
         <h2 ref={heading} tabIndex={-1} id="scrum-heading">비공개 스크럼</h2>
@@ -203,7 +231,7 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
             <ol className="scrum-agenda">
               {[...scrum.items].sort((a, b) => Number(Boolean(a.decision)) - Number(Boolean(b.decision))).map(item => {
                 const memo = notes.find(note => note.id === item.noteId)?.memo
-                return <li key={scrum.id + item.noteId} className="agenda-item">
+                return <li key={scrum.id + item.noteId} className="agenda-item" data-agenda-id={String(item.noteId)}>
                   <div className="section-heading">
                     <h3>{memo?.trim().split('\n')[0].slice(0, 120) || '메모 #' + item.noteId}</h3>
                     <button type="button" className="secondary" disabled={busy} onClick={() => openNote(item.noteId)}>원본 메모 <ArrowUpRightIcon aria-hidden="true" /></button>
@@ -219,7 +247,7 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
           </>
         )}
         <div className="scrum-tools">
-          {workshop && <Schedule token={token} settings={workshop.settings} saved={saveSettings} onError={onError} busy={busy} setBusy={setBusy} />}
+          {workshop && <Schedule access={access} settings={workshop.settings} saved={saveSettings} onError={onError} busy={busy} setBusy={setBusy} />}
           <button type="button" className="secondary" disabled={busy || !canPrepare} onClick={() => void openNow()}><CalendarDaysIcon aria-hidden="true" /> 지금 열기</button>
         </div>
         <p role="status">{status}</p>

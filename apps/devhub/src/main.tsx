@@ -11,7 +11,9 @@ const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root')
 const isAdmin = root.hasAttribute('data-admin')
 
-createRoot(root).render(
+if (window.self !== window.top && isAdmin) {
+  void import('./oidc').then(({ finishFramedLogin }) => finishFramedLogin())
+} else createRoot(root).render(
   <StrictMode>
     <ThemeProvider attribute="class" defaultTheme="light" enableColorScheme={false}>
       <div className={`public-shell${isAdmin ? ' admin-shell' : ''}`}>

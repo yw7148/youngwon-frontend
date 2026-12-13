@@ -11,6 +11,14 @@ import { createServer as createVite } from 'vite'
 import { createWorkshopFixture, scrumProposal } from './workshop-fixture.mjs'
 
 const accessTokens = { owner: 'synthetic-pwa-owner', member: 'synthetic-pwa-member' }
+const issuedTokens = new Map()
+let tokenNumber = 0
+let silentSessionEnded = false
+let differentSilentSubject = false
+let rejectNextDecision = false
+let decisionRequests = 0
+let forbiddenTokenNumber = Infinity
+const silentRequests = []
 const notes = ['합성 모바일 진행 안건', '합성 모바일 보류 안건'].map((memo, index) => ({
   id: BigInt(index + 1), memo, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
 }))
@@ -31,6 +39,7 @@ const fixture = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method === 'OPTIONS') return res.writeHead(204).end()
   const { pathname, searchParams } = new URL(req.url, fixtureOrigin)
+  const ssoAccount = req.headers.cookie?.match(/(?:^|; )fixture-account=(owner|member)(?:;|$)/)?.[1]
   const payload = async () => {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
@@ -43,9 +52,20 @@ const fixture = createServer(async (req, res) => {
     if (searchParams.get('redirect_uri') !== appOrigin + '/auth/callback' || searchParams.get('code_challenge_method') !== 'S256' ||
       !searchParams.get('state') || !searchParams.get('code_challenge')) return json(res, 400, {})
     authorization = searchParams
+    if (searchParams.get('prompt') === 'none') {
+      const hint = searchParams.get('id_token_hint')
+      const subject = hint && JSON.parse(Buffer.from(hint.split('.')[1], 'base64url')).sub
+      silentRequests.push({ hasMatchingHint: subject === 'synthetic-' + ssoAccount })
+      if (silentSessionEnded || !ssoAccount || (hint && subject !== 'synthetic-' + ssoAccount)) {
+        const callback = new URL(authorization.get('redirect_uri'))
+        callback.searchParams.set('state', authorization.get('state'))
+        callback.searchParams.set('error', 'login_required')
+        return res.writeHead(302, { Location: callback.href }).end()
+      }
+      return res.writeHead(302, { Location: '/select?account=' + ssoAccount }).end()
+    }
     if (searchParams.get('prompt') !== 'select_account') {
-      const account = req.headers.cookie?.match(/(?:^|; )fixture-account=(owner|member)(?:;|$)/)?.[1] ?? 'member'
-      return res.writeHead(302, { Location: '/select?account=' + account }).end()
+      return res.writeHead(302, { Location: '/select?account=' + (ssoAccount ?? 'member') }).end()
     }
     return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       '<!doctype html><meta name="viewport" content="width=device-width">' +
@@ -65,16 +85,27 @@ const fixture = createServer(async (req, res) => {
     const challenge = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')
     const account = form.get('code')?.match(/^fixture-(owner|member)$/)?.[1]
     if (!account || challenge !== authorization?.get('code_challenge')) return json(res, 400, {})
-    const claims = { sub: 'synthetic-' + account, nonce: authorization.get('nonce') ?? undefined }
-    return json(res, 200, { access_token: accessTokens[account], token_type: 'Bearer', expires_in: 3600,
+    const subject = differentSilentSubject && authorization.get('prompt') === 'none' ? 'different-owner' : account
+    const claims = { sub: 'synthetic-' + subject, nonce: authorization.get('nonce') ?? undefined }
+    const token = accessTokens[account] + '-' + ++tokenNumber
+    issuedTokens.set('Bearer ' + token, { account, number: tokenNumber })
+    return json(res, 200, { access_token: token, token_type: 'Bearer', expires_in: 300,
       id_token: [jwtPart({ alg: 'none' }), jwtPart(claims), ''].join('.') })
   }
   if (pathname === '/api/public/notes') return json(res, 200, [])
-  if (req.headers.authorization === 'Bearer ' + accessTokens.member) return json(res, 403, {})
-  if (req.headers.authorization !== 'Bearer ' + accessTokens.owner) return json(res, 401, {})
+  const token = issuedTokens.get(req.headers.authorization)
+  if (!token) return json(res, 401, {})
+  if (token.account !== 'owner' || token.number >= forbiddenTokenNumber) return json(res, 403, {})
   if (pathname === '/api/tasks') return json(res, 200, tasks)
   if (pathname === '/api/notes') return json(res, 200, notes)
   if (pathname.startsWith('/api/workshop')) {
+    if (pathname.endsWith('/decision')) {
+      decisionRequests++
+      if (rejectNextDecision) {
+        rejectNextDecision = false
+        return json(res, 401, {})
+      }
+    }
     const input = req.method === 'GET' ? undefined : JSON.parse(await payload())
     return json(res, ...workshop.workshopRoute(pathname, req.method, notes, input))
   }
@@ -157,7 +188,10 @@ try {
   await page.getByText('DevHub에서 로그아웃했습니다.', { exact: true }).waitFor()
   assert.equal(await deniedMessage().count(), 0)
   assert.equal((await context.cookies(fixtureOrigin)).find(cookie => cookie.name === 'fixture-account')?.value, 'member')
+  const requestsAfterLogout = silentRequests.length
   await page.reload()
+  await button('관리자 로그인').waitFor()
+  assert.equal(silentRequests.length, requestsAfterLogout)
   await button('관리자 로그인').tap()
   await deniedMessage().waitFor()
   await page.getByRole('link', { name: '공개 작업실로 돌아가기' }).tap()
@@ -166,6 +200,7 @@ try {
 
   await page.close()
   page = await openPage()
+  await page.clock.install()
   await page.goto(appOrigin + manifest.start_url)
   await button('관리자 로그인').waitFor()
   assert.equal(await deniedMessage().count(), 0)
@@ -205,13 +240,80 @@ try {
   await button('Hermes 작업 시작', proceed).tap()
   await dialog.getByRole('region', { name: '선택한 대화' }).getByText(instruction, { exact: true }).waitFor()
   assert.equal(tasks.length, 1)
+  await button('스크럼으로 돌아가기').tap()
+  await agenda(notes[1].memo).getByText(reason, { exact: true }).waitFor()
 
+  const silentBeforeReload = silentRequests.length
   await page.reload()
-  await launch()
-  await page.getByText('스크럼과 참여자', { exact: true }).tap()
-  await button('스크럼 열기').tap()
+  await page.getByRole('heading', { name: '영원의 작업대' }).waitFor()
   await agenda(notes[0].memo).getByText(instruction, { exact: true }).waitFor()
   await agenda(notes[1].memo).getByText(reason, { exact: true }).waitFor()
+  assert.equal(silentRequests.length, silentBeforeReload + 1)
+  assert.equal(silentRequests.at(-1).hasMatchingHint, false)
+
+  const newTab = await context.newPage()
+  await newTab.goto(appOrigin + '/admin')
+  await newTab.getByRole('heading', { name: '영원의 작업대' }).waitFor()
+  assert.equal(silentRequests.length, silentBeforeReload + 2)
+  await newTab.close()
+
+  const relaunched = await browser.newContext({ storageState: await context.storageState(), viewport: { width: 320, height: 650 }, isMobile: true, hasTouch: true })
+  const relaunchedPage = await relaunched.newPage()
+  await relaunchedPage.goto(appOrigin + manifest.start_url)
+  await relaunchedPage.getByRole('heading', { name: '영원의 작업대' }).waitFor()
+  assert.equal(silentRequests.length, silentBeforeReload + 3)
+  await relaunched.close()
+
+  const initialPosition = await dialog.evaluate(element => {
+    element.scrollTop = Math.round(element.scrollHeight / 3)
+    return element.scrollTop
+  })
+  assert.ok(initialPosition > 0)
+  const beforeRenewals = silentRequests.length
+  const waitForRenewedAccess = previousToken => page.waitForResponse(response => {
+    const request = response.request()
+    const token = issuedTokens.get(request.headers().authorization)
+    return response.url() === fixtureOrigin + '/api/tasks' && response.status() === 200 && token?.number > previousToken
+  })
+  const silentRenewed = waitForRenewedAccess(tokenNumber)
+  // Simulate WebKit foregrounding a page after clock time elapsed while its timers were paused.
+  await page.clock.setSystemTime(await page.evaluate(() => Date.now() + 275_000))
+  await page.evaluate(() => {
+    window.sessionDocument = true
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await silentRenewed
+  assert.equal(silentRequests.length, beforeRenewals + 1)
+  assert.equal(silentRequests.at(-1).hasMatchingHint, true)
+  assert.equal(await page.evaluate(() => window.sessionDocument), true)
+  assert.equal(await dialog.evaluate(element => element.scrollTop), initialPosition)
+
+  const isAuthorization = url => url.origin === fixtureOrigin && url.pathname === '/authorize'
+  const expireWithBlockedFrame = async () => {
+    await context.route(isAuthorization, async route => {
+      if (route.request().frame().parentFrame()) {
+        assert.equal(new URL(route.request().url()).searchParams.get('prompt'), 'none')
+        await route.fulfill({ status: 200, headers: { 'X-Frame-Options': 'DENY' }, body: 'Frame unavailable' })
+      } else await route.continue()
+    })
+    try {
+      const missedFrame = page.waitForResponse(response => isAuthorization(new URL(response.url())) && response.headers()['x-frame-options'] === 'DENY')
+      await page.clock.fastForward(305_000)
+      await missedFrame
+      await page.clock.fastForward(7_000)
+    } finally {
+      await context.unroute(isAuthorization)
+    }
+  }
+  const renewedThroughRedirect = page.waitForResponse(response => response.url() === appOrigin + '/api/admin-ui' && response.status() === 200)
+  await expireWithBlockedFrame()
+  await renewedThroughRedirect
+  await agenda(notes[1].memo).getByText(reason, { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => window.sessionDocument), undefined)
+  assert.ok(Math.abs(await dialog.evaluate(element => element.scrollTop) - initialPosition) <= 2)
+  assert.equal(silentRequests.length, beforeRenewals + 2)
+  assert.equal(silentRequests.at(-1).hasMatchingHint, true)
+
   assert.deepEqual(await page.evaluate(async () => ({
     controllers: (await navigator.serviceWorker.getRegistrations()).length, caches: await caches.keys(),
     persistedToken: [localStorage, sessionStorage].some(storage => Object.values(storage).some(value => value.includes('synthetic-pwa-'))),
@@ -221,7 +323,55 @@ try {
   await page.getByText('DevHub에서 로그아웃했습니다.', { exact: true }).waitFor()
   assert.equal(await page.getByRole('heading', { name: '영원의 작업대' }).count(), 0)
   assert.equal((await context.cookies(fixtureOrigin)).find(cookie => cookie.name === 'fixture-account')?.value, 'owner')
-  console.log('PASS: iPhone-sized WebKit, PWA metadata, ordinary account denial, local logout, public return, relaunch, account selection, OIDC+PKCE admin return and Scrum persistence')
+
+  const afterLogout = await context.newPage()
+  await afterLogout.goto(appOrigin + '/admin')
+  await button('관리자 로그인', afterLogout).waitFor()
+  assert.equal(await afterLogout.getByRole('heading', { name: '영원의 작업대' }).count(), 0)
+  assert.equal(silentRequests.length, beforeRenewals + 2)
+  await afterLogout.close()
+  await launch()
+  await page.getByText('스크럼과 참여자', { exact: true }).tap()
+  await button('스크럼 열기').tap()
+  await agenda(notes[1].memo).getByText(reason, { exact: true }).waitFor()
+  const changeRequests = decisionRequests
+  rejectNextDecision = true
+  await button('보류', agenda(notes[1].memo)).tap()
+  await agenda(notes[1].memo).getByLabel('보류할 이유').fill('합성 실패 요청')
+  const renewedAfter401 = waitForRenewedAccess(tokenNumber)
+  await button('보류 저장', agenda(notes[1].memo)).tap()
+  await agenda(notes[1].memo).getByText('로그인 세션을 확인 중입니다. 잠시 후 다시 시도해 주세요.', { exact: true }).waitFor()
+  await renewedAfter401
+  assert.equal(decisionRequests, changeRequests + 1)
+  assert.equal(silentRequests.length, beforeRenewals + 3)
+
+  silentSessionEnded = true
+  await page.clock.fastForward(305_000)
+  await page.getByText('DevHub 세션을 이어갈 수 없습니다. 관리자 계정으로 다시 로그인해 주세요.', { exact: true }).waitFor()
+  assert.equal(silentRequests.length, beforeRenewals + 4)
+  assert.equal(await dialog.count(), 0)
+  assert.equal(page.url(), appOrigin + '/admin')
+
+  silentSessionEnded = false
+  await launch()
+  await agenda(notes[1].memo).getByText(reason, { exact: true }).waitFor()
+  forbiddenTokenNumber = tokenNumber + 1
+  await page.clock.fastForward(305_000)
+  await deniedMessage().waitFor()
+  assert.equal(silentRequests.length, beforeRenewals + 5)
+  assert.equal(await page.getByRole('heading', { name: '영원의 작업대' }).count(), 0)
+
+  await button('로그아웃').tap()
+  forbiddenTokenNumber = Infinity
+  await launch()
+  differentSilentSubject = true
+  const beforeMismatch = protectedResponses.length
+  await expireWithBlockedFrame()
+  await page.getByText('DevHub 세션을 이어갈 수 없습니다. 관리자 계정으로 다시 로그인해 주세요.', { exact: true }).waitFor()
+  assert.equal(silentRequests.length, beforeRenewals + 6)
+  assert.equal(protectedResponses.length, beforeMismatch)
+  assert.equal(await dialog.count(), 0)
+  console.log('PASS: mobile WebKit OIDC+PKCE, logout and account choice, silent renewal and redirect resume, Scrum scroll position, no write replay, expired SSO, administrator denial and subject mismatch')
 } finally {
   await browser?.close()
   await vite?.close()

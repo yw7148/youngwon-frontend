@@ -1,3 +1,4 @@
+import type { ScrumPosition, WorkroomAccess } from '../src/workroom-session'
 import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, ClipboardCheckIcon, LockKeyholeIcon, RefreshCwIcon, SearchIcon, SendIcon, XIcon } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -10,7 +11,7 @@ import { NoteSignal, useRequestKey, WorkshopMenu } from './Colleagues'
 import { Composer } from './Composer'
 import type { ComposerChoice } from './Composer'
 import { NoteThread } from './NoteThread'
-import type { RelatedTask, WorkshopErrors } from './NoteThread'
+import type { RelatedTask } from './NoteThread'
 import { pendingAgendaCount, Scrum } from './Scrum'
 import { usePolling } from './usePolling'
 
@@ -52,8 +53,8 @@ function dateLabel(value: string | null) {
   return value ? new Date(value).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : ''
 }
 
-function Publication({ token, source, current, refresh, onError, busy, setBusy, onChange }: {
-  token: string; source: Source; current?: PublicNote; refresh: () => void
+function Publication({ access, source, current, refresh, onError, busy, setBusy, onChange }: {
+  access: WorkroomAccess; source: Source; current?: PublicNote; refresh: () => void
   onChange: (publication?: PublicNote) => void; onError: (error: unknown) => string; busy: boolean; setBusy: (busy: boolean) => void
 }) {
   const [published, setPublished] = useState(current)
@@ -90,7 +91,7 @@ function Publication({ token, source, current, refresh, onError, busy, setBusy, 
   async function commit() {
     setBusy(true)
     try {
-      const saved = await publish(token, source, fields)
+      const saved = await publish(access, source, fields)
       setPublished(saved); onChange(saved)
       setPreview(false); setEditing(false); setStatus('공개 홈에 게시했습니다.'); refresh()
     } catch (error) { setStatus(onError(error)) }
@@ -100,7 +101,7 @@ function Publication({ token, source, current, refresh, onError, busy, setBusy, 
   async function cancelPublication() {
     setBusy(true)
     try {
-      await unpublish(token, source)
+      await unpublish(access, source)
       setPublished(undefined); onChange(undefined); setConfirmCancel(false); setEditing(false); setPreview(false)
       setStatus('게시를 취소했습니다. 비공개 원본은 그대로 남습니다.'); refresh()
     } catch (error) { setStatus(onError(error)) }
@@ -164,11 +165,11 @@ function CategoryField({ item, busy, save }: {
   </form>
 }
 
-function Detail({ selection, task, note, token, close, select, refresh, updateTask, updateNote, removeNote, onError, threadError, available, revision, related, returnToScrum, notesUnavailable }: {
-  selection: Selection; task?: Task<TaskId>; note?: PrivateNote<TaskId>; token: string; close: () => void
+function Detail({ selection, task, note, access, close, select, refresh, updateTask, updateNote, removeNote, onError, onThreadError, available, revision, related, returnToScrum, notesUnavailable }: {
+  selection: Selection; task?: Task<TaskId>; note?: PrivateNote<TaskId>; access: WorkroomAccess; close: () => void
   select: (selection: Selection) => void; refresh: () => void
   updateTask: (task: Task<TaskId>) => void; updateNote: (note: PrivateNote<TaskId>) => void; removeNote: (id: TaskId) => void
-  onError: (error: unknown) => string; threadError: WorkshopErrors
+  onError: (error: unknown) => string; onThreadError: (error: unknown) => string
   available: boolean; revision: number; related: RelatedTask[]; returnToScrum?: () => void; notesUnavailable: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -192,7 +193,7 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
     sending.current = true
     setBusy(true)
     try {
-      const { id } = await sendTask(token, selection.id, draft.trim())
+      const { id } = await sendTask(access, selection.id, draft.trim())
       updateTask({ ...task, id, state: 'running', created: task?.created ?? null,
         messages: [...task?.messages ?? [], { task: id, role: 'user', content: draft.trim() }] })
       setDraft(''); setStatus('메시지를 전송했습니다.')
@@ -205,7 +206,7 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
     if (busy) return false
     setBusy(true)
     try {
-      const saved = await saveCategory(token, selection, category)
+      const saved = await saveCategory(access, selection, category)
       if (note) updateNote({ ...note, ...saved })
       if (task) updateTask({ ...task, ...saved })
       setStatus('분류를 저장했습니다.')
@@ -219,7 +220,7 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
     event.preventDefault()
     if (!note || !memo.trim() || busy) return
     setBusy(true)
-    try { const saved = await saveNote(token, note.id, memo.trim()); updateNote(saved); setMemo(saved.memo); setStatus('메모를 저장했습니다.'); refresh() }
+    try { const saved = await saveNote(access, note.id, memo.trim()); updateNote(saved); setMemo(saved.memo); setStatus('메모를 저장했습니다.'); refresh() }
     catch (error) { setStatus(onError(error)) }
     finally { setBusy(false) }
   }
@@ -227,7 +228,7 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
   async function remove() {
     if (!note) return
     setBusy(true)
-    try { await deleteNote(token, note.id); removeNote(note.id); refresh(); dismiss() }
+    try { await deleteNote(access, note.id); removeNote(note.id); refresh(); dismiss() }
     catch (error) { setStatus(onError(error)) }
     finally { setBusy(false) }
   }
@@ -251,9 +252,9 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
               <div className="button-row"><button disabled={busy || !memo.trim() || memo.trim() === note.memo}>메모 저장</button><button className="secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>삭제</button></div>
               {confirmDelete && <div className="confirmation"><p>이 개인 메모를 삭제할까요? 게시 중이라면 먼저 게시를 취소해 주세요.</p><div className="button-row"><button type="button" disabled={busy} onClick={() => void remove()}>삭제 확인</button><button className="secondary" type="button" onClick={() => setConfirmDelete(false)}>돌아가기</button></div></div>}
             </form>
-            <NoteThread token={token} note={note.id} available={available} revision={revision} refresh={refresh} busy={busy} setBusy={setBusy}
+            <NoteThread access={access} note={note.id} available={available} revision={revision} refresh={refresh} busy={busy} setBusy={setBusy}
               tasks={related} openMemo={() => memoField.current?.focus()}
-              openTask={id => select({ kind: 'tasks', id })} {...threadError} />
+              openTask={id => select({ kind: 'tasks', id })} onError={onThreadError} />
           </>
         ) : <p role="status">{notesUnavailable ? '이 메모를 찾을 수 없습니다.' : '메모를 불러오는 중…'}</p> : (
           <>
@@ -271,16 +272,17 @@ function Detail({ selection, task, note, token, close, select, refresh, updateTa
           </>
         )}
         <p role="status">{status}</p>
-        {(task || note) && <Publication key={selection.kind + selection.id} token={token} source={selection} current={(task || note)?.publication} refresh={refresh} onError={onError} busy={busy} setBusy={setBusy} onChange={publication => { if (task) updateTask({ ...task, publication }); if (note) updateNote({ ...note, publication }) }} />}
+        {(task || note) && <Publication key={selection.kind + selection.id} access={access} source={selection} current={(task || note)?.publication} refresh={refresh} onError={onError} busy={busy} setBusy={setBusy} onChange={publication => { if (task) updateTask({ ...task, publication }); if (note) updateNote({ ...note, publication }) }} />}
       </article>
     </dialog>
   )
 }
 
-export function Conversation({ token, logout }: { token: string; logout: () => void }) {
-  const [selected, setSelected] = useState<WorkroomSelection | null>(null)
+export function Conversation({ access, logout, position }: { access: WorkroomAccess; logout: () => void; position?: ScrumPosition }) {
+  const [selected, setSelected] = useState<WorkroomSelection | null>(position ? { kind: 'scrum', id: null } : null)
   const [fromScrum, setFromScrum] = useState(false)
-  const [scrumId, setScrumId] = useState('')
+  const [scrumId, setScrumId] = useState(position?.scrumId ?? '')
+  const [resumePosition, setResumePosition] = useState(position)
   const trigger = useRef<HTMLButtonElement>(null)
   const searchField = useRef<HTMLInputElement>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
@@ -304,15 +306,12 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
     }
   }, [refresh])
   const onError = useCallback((error: unknown) => {
-    if (error instanceof ApiError && [401, 403].includes(error.status)) { logout(); return '세션이 종료되었습니다.' }
+    if (error instanceof ApiError && error.status === 401) return '로그인 세션을 확인 중입니다. 잠시 후 다시 시도해 주세요.'
+    if (error instanceof ApiError && error.status === 403) return '관리자 접근 권한을 확인할 수 없습니다.'
     if (error instanceof ApiError && error.status === 409) return '진행 중인 결과를 기다리거나 게시 취소 후 다시 시도해 주세요.'
     if (error instanceof ApiError && error.status === 400) return '입력 내용을 확인해 주세요.'
     return '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.'
-  }, [logout])
-  const authFailure = useCallback((signal: AbortSignal, error: unknown) => {
-    if (!signal.aborted && error instanceof ApiError && [401, 403].includes(error.status)) logout()
-    throw error
-  }, [logout])
+  }, [])
   const onWorkshopError = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 409) return '지금은 저장할 수 없습니다. 진행 상태를 새로고침한 뒤 다시 시도해 주세요.'
     if (error instanceof ApiError && error.status === 429) return '동료 요청이 많습니다. 진행 중인 의견을 기다린 뒤 다시 시도해 주세요.'
@@ -320,9 +319,9 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
     if (error instanceof ApiError && error.status === 404) return '이 항목을 찾을 수 없습니다. 새로고침해 주세요.'
     return onError(error)
   }, [onError])
-  const loadTasks = useCallback((signal: AbortSignal) => getTasks(token, signal).catch(error => authFailure(signal, error)), [token, authFailure])
-  const loadNotes = useCallback((signal: AbortSignal) => getNotes(token, signal).catch(error => authFailure(signal, error)), [token, authFailure])
-  const loadWorkshop = useCallback((signal: AbortSignal) => getWorkshop(token, signal).catch(error => authFailure(signal, error)), [token, authFailure])
+  const loadTasks = useCallback((signal: AbortSignal) => getTasks(access, signal), [access])
+  const loadNotes = useCallback((signal: AbortSignal) => getNotes(access, signal), [access])
+  const loadWorkshop = useCallback((signal: AbortSignal) => getWorkshop(access, signal), [access])
   const taskResult = usePolling(loadTasks, revision)
   const noteResult = usePolling(loadNotes, revision)
   const workshopResult = usePolling(loadWorkshop, revision)
@@ -359,11 +358,13 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   function open(selection: WorkroomSelection, button: HTMLButtonElement, scrum = workshop?.scrums[0]?.id ?? '') {
     trigger.current = button
     setFromScrum(false)
+    setResumePosition(undefined)
     if (selection.kind === 'scrum') setScrumId(scrum)
     setSelected(selection)
   }
   function close() {
     setSelected(null)
+    setResumePosition(undefined)
     requestAnimationFrame(() => {
       const focused = document.activeElement
       if (focused && focused !== document.body && focused !== document.documentElement) return
@@ -385,7 +386,7 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   async function submit(text: string, choice: ComposerChoice) {
     try {
       if (choice.mode === 'start') {
-        const { id } = await sendTask(token, null, text)
+        const { id } = await sendTask(access, null, text)
         updateTask({ id, state: 'running', created: null, messages: [{ task: id, role: 'user', content: text }] })
         trigger.current = null
         setFromScrum(false)
@@ -398,7 +399,7 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
         memo: text, mode: choice.mode, classify: shared || choice.classifyRecord,
         roles: shared && choice.roles.length ? choice.roles : undefined,
       }
-      updateNote(await createNote(token, { ...options, requestId: noteKey.for(JSON.stringify(options)) }))
+      updateNote(await createNote(access, { ...options, requestId: noteKey.for(JSON.stringify(options)) }))
       noteKey.clear()
       refresh()
       return shared ? '메모를 저장하고 동료에게 요청했습니다.' : '개인 메모를 저장했습니다.'
@@ -416,6 +417,7 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
 
   function goFromScrum(kind: Source['kind'], id: TaskId) {
     setFromScrum(true)
+    setResumePosition(undefined)
     setSelected({ kind, id })
   }
 
@@ -488,7 +490,7 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
           ))}
         </ul>
       </section>
-      {selected?.kind === 'scrum' && <Scrum token={token} workshop={workshop} hasError={Boolean(workshopResult.error)} tasks={tasks} notes={notes}
+      {selected?.kind === 'scrum' && <Scrum access={access} position={resumePosition} workshop={workshop} hasError={Boolean(workshopResult.error)} tasks={tasks} notes={notes}
         selectedId={scrumId} select={setScrumId}
         taskTitle={task => taskItem(task).title}
         saveSettings={settings => { workshopResult.update(current => current && { ...current, settings }); refresh() }}
@@ -502,9 +504,9 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
           goFromScrum('tasks', id)
         }}
         close={close} refresh={refresh} onError={onWorkshopError} />}
-      {selected && selected.kind !== 'scrum' && <Detail key={selected.kind + selected.id} selection={selected} task={activeTask} note={activeNote} token={token}
+      {selected && selected.kind !== 'scrum' && <Detail key={selected.kind + selected.id} selection={selected} task={activeTask} note={activeNote} access={access}
         close={close} select={setSelected} refresh={refresh} updateTask={updateTask} updateNote={updateNote} removeNote={removeNote} onError={onError}
-        threadError={{ onError: onWorkshopError, authFailure }} available={canAsk} revision={revision}
+        onThreadError={onWorkshopError} available={canAsk} revision={revision}
         notesUnavailable={noteResult.data !== undefined}
         related={activeNote ? related.get(activeNote.id) ?? [] : []}
         returnToScrum={fromScrum ? () => setSelected({ kind: 'scrum', id: null }) : undefined} />}
