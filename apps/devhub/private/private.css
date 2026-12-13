@@ -215,7 +215,9 @@
   .agenda-item > .section-heading { display: grid; justify-content: stretch; }
   .agenda-item > .section-heading button { justify-self: start; }
   .agenda-actions .button-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
-  .agenda-actions .button-row button { padding-inline: 6px; }
+  .agenda-actions .stack-form .button-row { grid-template-columns: minmax(0, 1fr) minmax(72px, auto); }
+  .agenda-actions .button-row button { padding-inline: 6px; word-break: keep-all; }
+  .agenda-actions select { height: 44px; }
   .agenda-item .colleague-opinion > p { margin-left: 0; }
   .opinion-purpose { display: block; margin-left: 0; }
 }
