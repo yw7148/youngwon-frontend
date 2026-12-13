@@ -7,9 +7,9 @@ import './style.css'
 import './public.css'
 
 const AdminGate = lazy(() => import('./AdminGate').then(module => ({ default: module.AdminGate })))
-const isAdmin = ['/workspace', '/auth/callback', '/admin'].includes(window.location.pathname.replace(/\/$/, ''))
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root')
+const isAdmin = root.hasAttribute('data-admin')
 
 createRoot(root).render(
   <StrictMode>

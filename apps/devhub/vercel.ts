@@ -1,5 +1,6 @@
 import legacy from './legacy-static.json' with { type: 'json' }
 import latest from './legacy-static-latest.json' with { type: 'json' }
+import { adminHeaders, adminPathPattern } from './admin-routes.ts'
 
 const legacyPaths = new Map<string, {sha256: string; deployment: string}>()
 for (const inventory of [legacy, latest]) {
@@ -8,11 +9,6 @@ for (const inventory of [legacy, latest]) {
     legacyPaths.set(path, { sha256, deployment: inventory.deployment })
   }
 }
-const privatePaths = ['/admin', '/workspace', '/auth/callback']
-const privateHeaders = [
-  { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
-  { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
-]
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const config = {
   framework: 'vite',
@@ -23,11 +19,7 @@ export const config = {
     'api/admin-ui.js': { includeFiles: '.private/admin.js' },
   },
   routes: [
-    ...privatePaths.map(path => ({
-      src: '^' + escape(path) + '/?$',
-      dest: '/index.html',
-      headers: Object.fromEntries(privateHeaders.map(({key, value}) => [key, value])),
-    })),
+    { src: adminPathPattern, dest: '/admin.html', headers: adminHeaders, methods: ['GET', 'HEAD'] },
     { src: '^/$', dest: '/index.html', methods: ['GET', 'HEAD'] },
     { handle: 'filesystem' },
     // Only URLs published before the first OCI cutover use these fallbacks.
