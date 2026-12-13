@@ -433,13 +433,23 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
           }}>
             <label className="search-field"><SearchIcon aria-hidden="true" /><input type="search" ref={searchField} aria-label="제목, 대화, 메모 검색"
               value={query} onChange={event => setQuery(event.target.value)} placeholder="제목, 대화, 메모 검색" /></label>
-            <label className="category-filter">AI 카테고리<select aria-label="AI 카테고리" value={category} onChange={event => setCategory(event.target.value as typeof category)}>
-              <option value="all">모든 분류</option>
-              {categoryValues.map(value => <option key={value} value={value}>{categories[value]}</option>)}
-              <option value="uncategorized">미분류</option>
-            </select></label>
-            <div className="filters" aria-label="작업 종류">{([['all', '전체'], ['tasks', '작업'], ['notes', '개인 메모']] as const).map(([value, label]) =>
-              <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
+            <fieldset className="category-filter">
+              <legend>AI 카테고리</legend>
+              <div className="category-options">
+                {(['all', ...categoryValues, 'uncategorized'] as const).map(value => (
+                  <label key={value}>
+                    <input type="radio" name="board-category" value={value}
+                      checked={category === value} onChange={() => setCategory(value)} />
+                    {value === 'all' ? '모든 분류' : value === 'uncategorized' ? '미분류' : categories[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className="filters" role="group" aria-label="항목 종류">
+              <span className="filter-label" aria-hidden="true">항목 종류</span>
+              {([['all', '전체'], ['tasks', '작업'], ['notes', '개인 메모']] as const).map(([value, label]) =>
+                <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
+            </div>
           </div>
         </div>
         {Boolean(error) && <p className="board-status" role="status">작업과 메모를 불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.</p>}
