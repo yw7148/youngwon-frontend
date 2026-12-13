@@ -5,7 +5,7 @@ import type { ScrumPosition } from './workroom-session'
 export const renewWithinSeconds = 30
 const callbackPath = '/auth/callback'
 const callbackUri = window.location.origin + callbackPath
-const isCallback = () => window.location.pathname.replace(/\/$/, '') === callbackPath
+export const isAuthCallback = () => window.location.pathname.replace(/\/$/, '') === callbackPath
 
 const authority = import.meta.env.VITE_DEVHUB_OIDC_ISSUER
 const settings: UserManagerSettings | undefined = authority ? {
@@ -30,11 +30,10 @@ const settings: UserManagerSettings | undefined = authority ? {
 export const oidc = settings ? new UserManager(settings) : null
 const resumeClient = oidc ? new OidcClient(oidc.settings, oidc.metadataService) : null
 
-type ResumeState = { kind: 'workroom-resume'; subject: string; position?: ScrumPosition }
+type ResumeState = { kind: 'workroom-resume'; subject?: string; position?: ScrumPosition }
 
 export function resumeState(state: unknown): ResumeState | undefined {
-  if (state && typeof state === 'object' && 'kind' in state && state.kind === 'workroom-resume' &&
-      'subject' in state && typeof state.subject === 'string') return state as ResumeState
+  if (state && typeof state === 'object' && 'kind' in state && state.kind === 'workroom-resume') return state as ResumeState
 }
 
 export function needsLogin(error: unknown) {
@@ -50,11 +49,11 @@ export function frameTimedOut(error: unknown) {
   return error instanceof ErrorTimeout && error.message === 'IFrame timed out without a response'
 }
 
-export async function redirectToResume(user: User, position: ScrumPosition | undefined, signal: AbortSignal) {
+export async function redirectToResume(resume: Omit<ResumeState, 'kind'>, idTokenHint: string | undefined, signal: AbortSignal) {
   if (!resumeClient) throw new Error('OIDC is unavailable')
-  const state: ResumeState = { kind: 'workroom-resume', subject: user.profile.sub, position }
+  const state: ResumeState = { kind: 'workroom-resume', ...resume }
   const request = await resumeClient.createSigninRequest({
-    prompt: 'none', id_token_hint: user.id_token, request_type: 'si:r', state,
+    prompt: 'none', id_token_hint: idTokenHint, request_type: 'si:r', state,
   })
   if (signal.aborted || document.hidden) {
     await resumeClient.settings.stateStore.remove(request.state.id)
@@ -65,13 +64,19 @@ export async function redirectToResume(user: User, position: ScrumPosition | und
 }
 
 export function finishFramedLogin() {
-  if (isCallback()) void oidc?.signinSilentCallback()
+  if (isAuthCallback()) void oidc?.signinSilentCallback()
 }
 
 let callback: ReturnType<UserManager['signinRedirectCallback']> | undefined
+let restore: ReturnType<UserManager['signinSilent']> | undefined
+
+export function restoreLogin(manager: UserManager) {
+  restore ??= manager.signinSilent().finally(() => { restore = undefined })
+  return restore
+}
 
 export function finishLogin(manager: UserManager) {
-  if (!isCallback()) return manager.getUser()
+  if (!isAuthCallback()) return manager.getUser()
   callback ??= manager.signinRedirectCallback().finally(() => {
     callback = undefined
     window.history.replaceState(null, '', '/admin')

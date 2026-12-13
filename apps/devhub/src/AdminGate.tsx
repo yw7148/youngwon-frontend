@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import type { User } from 'oidc-client-ts'
 import { apiOrigin } from './public-api'
-import { finishLogin, frameTimedOut, needsLogin, oidc, redirectToResume, renewWithinSeconds, resumeState } from './oidc'
+import { finishLogin, frameTimedOut, isAuthCallback, needsLogin, oidc, redirectToResume, renewWithinSeconds, restoreLogin, resumeState } from './oidc'
+import { loginState, loginStateKey, readScrumSession, saveLoginState, saveScrumSession } from './workroom-session'
 import type { ScrumPosition, WorkroomAccess, WorkroomContinuation } from './workroom-session'
 
 type AdminModule = {
@@ -112,12 +113,23 @@ export function AdminGate() {
     pending.current?.abort()
     active.current?.controller.abort()
     active.current = null
+    if (reason === 'accessDenied' || reason === 'loggedOut') saveScrumSession()
     setSession(null)
     setChecking(false)
     setStatus(reason)
     void oidc?.removeUser()
   }, [])
-  const logout = useCallback(() => endSession('loggedOut'), [endSession])
+  const logout = useCallback(() => {
+    if (oidc) saveLoginState('logged-out')
+    endSession('loggedOut')
+  }, [endSession])
+
+  const rememberScrum = useCallback(() => {
+    const subject = active.current?.user?.profile.sub
+    if (!subject) return
+    const position = reading.current?.()
+    saveScrumSession(position ? { subject, position } : undefined)
+  }, [])
 
   const renew = useCallback(async () => {
     const current = active.current
@@ -132,7 +144,11 @@ export function AdminGate() {
       } catch (error) {
         if (signal.aborted) return
         if (!frameTimedOut(error)) throw error
-        redirecting = await redirectToResume(current.user, reading.current?.(), signal)
+        rememberScrum()
+        redirecting = await redirectToResume({
+          subject: current.user.profile.sub,
+          position: reading.current?.(),
+        }, current.user.id_token, signal)
         return
       }
       if (signal.aborted) {
@@ -140,6 +156,7 @@ export function AdminGate() {
         return
       }
       if (!user || user.expired || user.profile.sub !== current.user.profile.sub) {
+        rememberScrum()
         endSession('reauthenticate')
         return
       }
@@ -150,12 +167,13 @@ export function AdminGate() {
       current.rejected = false
     } catch (error) {
       if (!signal.aborted) {
+        rememberScrum()
         endSession(error instanceof AccessError && error.status === 403 ? 'accessDenied' : 'reauthenticate')
       }
     } finally {
       if (!redirecting) current.renewing = false
     }
-  }, [endSession])
+  }, [endSession, rememberScrum])
 
   const open = useCallback((module: AdminModule, token: string, user?: User, position?: ScrumPosition) => {
     const current: ActiveSession = { token, user, controller: new AbortController(), renewing: false, rejected: false }
@@ -184,8 +202,13 @@ export function AdminGate() {
   useEffect(() => {
     const pageHide = () => {
       // A history navigation must not restore a previous authenticated view.
+      rememberScrum()
       document.getElementById('main')?.setAttribute('hidden', '')
-      logout()
+      pending.current?.abort()
+      active.current?.controller.abort()
+      active.current = null
+      setSession(null)
+      void oidc?.removeUser()
     }
     const pageShow = (event: PageTransitionEvent) => {
       if (event.persisted) window.location.reload()
@@ -195,10 +218,18 @@ export function AdminGate() {
       const remaining = current?.user?.expires_in
       if (current?.rejected || (remaining !== undefined && remaining <= renewWithinSeconds)) void renew()
     }
+    const visibility = () => {
+      if (document.hidden) rememberScrum()
+      else checkOnResume()
+    }
+    const changedLogin = (event: StorageEvent) => {
+      if (event.key === loginStateKey && event.newValue === 'logged-out') endSession('loggedOut')
+    }
     window.addEventListener('pagehide', pageHide)
     window.addEventListener('pageshow', pageShow)
     window.addEventListener('online', checkOnResume)
-    document.addEventListener('visibilitychange', checkOnResume)
+    window.addEventListener('storage', changedLogin)
+    document.addEventListener('visibilitychange', visibility)
     const removeExpiring = oidc?.events.addAccessTokenExpiring(renew)
     const removeExpired = oidc?.events.addAccessTokenExpired(renew)
     const controller = new AbortController()
@@ -208,7 +239,20 @@ export function AdminGate() {
       let phase: 'login' | 'workroom' = 'login'
       try {
         if (!oidc) return
-        const user = await finishLogin(oidc)
+        const callback = isAuthCallback()
+        const preference = loginState()
+        const saved = readScrumSession()
+        if (!callback && preference === 'logged-out') return
+        let user: User | null
+        try {
+          user = callback ? await finishLogin(oidc) : await restoreLogin(oidc)
+        } catch (error) {
+          if (controller.signal.aborted) return
+          if (!callback && frameTimedOut(error)) {
+            if (await redirectToResume(saved ?? {}, undefined, controller.signal)) return
+          } else if (!callback && needsLogin(error) && !preference && !saved) return
+          throw error
+        }
         if (controller.signal.aborted || !user) return
         if (user.expired) {
           setStatus('expired')
@@ -216,21 +260,32 @@ export function AdminGate() {
           return
         }
         const resume = resumeState(user.state)
-        if (resume && resume.subject !== user.profile.sub) {
+        if ((!callback || resume) && loginState() === 'logged-out') {
+          endSession('loggedOut')
+          return
+        }
+        if (resume?.subject && resume.subject !== user.profile.sub) {
           setStatus('reauthenticate')
           await oidc.removeUser()
           return
         }
+        const position = resume?.position ?? (saved?.subject === user.profile.sub ? saved.position : undefined)
         phase = 'workroom'
         const module = await authorize(user.access_token, controller.signal)
         if (!controller.signal.aborted) {
           if (user.expired) endSession('expired')
-          else open(module, user.access_token, user, resume?.position)
+          else {
+            saveLoginState('active')
+            saveScrumSession()
+            open(module, user.access_token, user, position)
+          }
         }
       } catch (error) {
         if (!controller.signal.aborted) {
           await oidc?.removeUser()
-          setStatus(phase === 'workroom' ? accessStatus(error) : needsLogin(error) ? 'reauthenticate' : 'loginFailed')
+          const nextStatus = phase === 'workroom' ? accessStatus(error) : needsLogin(error) ? 'reauthenticate' : 'loginFailed'
+          if (nextStatus === 'accessDenied') saveScrumSession()
+          setStatus(nextStatus)
         }
       } finally {
         if (!controller.signal.aborted) setChecking(false)
@@ -246,15 +301,19 @@ export function AdminGate() {
       window.removeEventListener('pagehide', pageHide)
       window.removeEventListener('pageshow', pageShow)
       window.removeEventListener('online', checkOnResume)
-      document.removeEventListener('visibilitychange', checkOnResume)
+      window.removeEventListener('storage', changedLogin)
+      document.removeEventListener('visibilitychange', visibility)
     }
-  }, [endSession, logout, open, renew])
+  }, [endSession, open, rememberScrum, renew])
 
   async function signIn(switchAccount = false) {
     if (!oidc) return
     setChecking(true)
     try {
-      if (switchAccount) await oidc.removeUser()
+      if (switchAccount) {
+        saveScrumSession()
+        await oidc.removeUser()
+      }
       await oidc.signinRedirect(switchAccount ? { prompt: 'select_account' } : undefined)
     } catch {
       setStatus('loginUnavailable')
