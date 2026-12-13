@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 import CaseStudiesSection from "@/components/section/case-studies-section";
 import ContactSection from "@/components/section/contact-section";
 import ExperienceSection from "@/components/section/experience-section";
@@ -10,23 +9,29 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   const data = getPortfolio(locale);
 
   return (
-    <main className="relative flex min-h-dvh flex-col gap-12 sm:gap-16">
-      <section id="hero" aria-labelledby="hero-title" className="grid grid-cols-[1fr_auto] items-start gap-x-5 gap-y-4 sm:gap-x-12 sm:gap-y-5">
-        <div className="min-w-0 self-center space-y-2 sm:self-start sm:space-y-3">
-          <p className="text-sm font-semibold text-[var(--dock-accent-strong)]">Backend Engineer</p>
-          <h1 id="hero-title" className="text-4xl font-semibold tracking-tight sm:text-5xl">{data.name}</h1>
+    <main className="relative flex min-h-dvh flex-col gap-12 sm:gap-16 lg:pt-14">
+      <section id="hero" aria-labelledby="hero-title" className="grid items-start gap-y-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-x-14">
+        <div>
+          <p className="text-sm font-semibold text-[var(--dock-accent-strong)] sm:text-base">Backend Engineer</p>
+          <h1 id="hero-title" className="mt-2 text-4xl font-semibold tracking-tight sm:mt-3 sm:text-5xl lg:text-6xl">{data.name}</h1>
+          <div className="mt-5 space-y-1 text-base leading-relaxed text-balance text-muted-foreground sm:mt-6 sm:text-lg">
+            {data.summary.map((line) => <p key={line}>{line}</p>)}
+          </div>
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none mt-8 mr-5 ml-auto hidden h-14 w-40 text-orange-700/25 lg:block dark:text-orange-300/30"
+            viewBox="0 0 160 56"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M4 51C39 49 84 37 116 23" opacity=".4" />
+            <path d="m114 20 41-15-16 26-8-7-6 9 1-11-12-2Zm12 2 29-17-24 19m-6 9 8-7" />
+          </svg>
         </div>
-        <img
-          src={data.avatarUrl}
-          alt={data.name}
-          width={240}
-          height={240}
-          className="col-start-2 row-start-1 size-24 self-start rounded-2xl border object-cover sm:row-span-3 sm:self-center sm:size-52 lg:size-60"
-        />
-        <p className="col-span-2 max-w-xl text-sm leading-relaxed text-muted-foreground sm:col-span-1 sm:col-start-1 sm:row-start-2 sm:text-base">{data.summary}</p>
-        <div className="col-span-2 sm:col-span-1 sm:col-start-1 sm:row-start-3">
-          <ExperienceSection experience={data.experience} title={data.labels.experience} />
-        </div>
+        <ExperienceSection experience={data.experience} title={data.labels.experience} />
       </section>
 
       <ServicesSection services={data.services} labels={data.labels} />

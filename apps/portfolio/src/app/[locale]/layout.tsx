@@ -75,7 +75,7 @@ export default async function LocaleLayout({
               {locale === "ko" ? "본문으로 이동" : "Skip to content"}
             </a>
             <Navbar showAccount={getUserAuthConfig() !== null} devhubUrl={devhubUrl} />
-            <div className="absolute inset-0 top-0 left-0 right-0 h-[120px] overflow-hidden z-0">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[120px] overflow-hidden opacity-40">
               <FlickeringGrid
                 className="h-full w-full"
                 squareSize={2}
