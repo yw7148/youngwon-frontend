@@ -20,7 +20,7 @@ export const portfolioEn = {
   description:
     "Kotlin/Spring backend engineer who defines problems and establishes design criteria to solve them.",
   summary: [
-    "I make sure everyday things work as they should",
+    "I make sure everyday things work as they should.",
     "I solve complex problems to create simpler experiences.",
   ],
   labels: {
