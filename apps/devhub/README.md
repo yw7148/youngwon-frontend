@@ -93,7 +93,11 @@ The public client uses Authorization Code with S256 PKCE and the `openid` scope.
 Its registered production callback is
 `https://devhub.youngwon.me/auth/callback`. The access token audience is
 `devhub-api`. User tokens are held in memory and redirect state is kept in
-sessionStorage. Logout clears this app session. The shared monorepo
+sessionStorage. Logout clears this app session and keeps the existing Google
+session. **다른 Google 계정으로 로그인** sends `prompt=select_account` to the
+Auth Server. The Auth Server must forward it to Google for the DevHub client,
+including when the user already has an Auth Server session. Ordinary login can
+reuse that session. The shared monorepo
 `@youngwon/auth-client/server` is for Next.js confidential clients and encrypted
 server-side cookies; this SPA uses `oidc-client-ts` with a public client.
 Backend and identity-provider secrets must stay out of Vite variables.
@@ -191,9 +195,11 @@ a fresh temporary SQLite database and synthetic Hermes server, never an existing
 DB or real account.
 
 The PWA test uses a 320px WebKit viewport and a loopback OIDC issuer. It verifies
-the install metadata, S256 PKCE callback, three opinions, defer/start saves and
-reload persistence. Native Home Screen installation and the production Google
-login still need an iPhone smoke test.
+the install metadata, S256 PKCE callback, ordinary-account denial, DevHub logout,
+public navigation, reopening the app and explicit account selection. It also checks
+the worktable login, three opinions, defer/start saves and reload persistence.
+Native Home Screen installation and the production Google login still need an
+iPhone smoke test.
 
 Optional `DEVHUB_CAPTURE_DIR` writes **synthetic-only** desktop/mobile captures
 and public projection previews; `DEVHUB_CHROME` can specify an installed Chrome.
