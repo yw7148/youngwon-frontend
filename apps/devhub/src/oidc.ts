@@ -38,9 +38,16 @@ export function resumeState(state: unknown): ResumeState | undefined {
 
 export function needsLogin(error: unknown) {
   return error instanceof ErrorResponse && (
-    Boolean(resumeState(error.state)) ||
     ['login_required', 'interaction_required', 'consent_required', 'account_selection_required'].includes(error.error ?? '')
   )
+}
+
+export function deniedLogin(error: unknown) {
+  return error instanceof ErrorResponse && error.error === 'access_denied'
+}
+
+export function canceledSwitch(error: unknown) {
+  return error instanceof ErrorResponse && error.error === 'access_denied' && error.state === 'account-switch'
 }
 
 export function frameTimedOut(error: unknown) {
@@ -53,7 +60,7 @@ export async function redirectToResume(resume: Omit<ResumeState, 'kind'>, idToke
   if (!resumeClient) throw new Error('OIDC is unavailable')
   const state: ResumeState = { kind: 'workroom-resume', ...resume }
   const request = await resumeClient.createSigninRequest({
-    prompt: 'none', id_token_hint: idTokenHint, request_type: 'si:r', state,
+    prompt: 'none', nonce: crypto.randomUUID(), id_token_hint: idTokenHint, request_type: 'si:r', state,
   })
   if (signal.aborted || document.hidden) {
     await resumeClient.settings.stateStore.remove(request.state.id)
@@ -68,12 +75,6 @@ export function finishFramedLogin() {
 }
 
 let callback: ReturnType<UserManager['signinRedirectCallback']> | undefined
-let restore: ReturnType<UserManager['signinSilent']> | undefined
-
-export function restoreLogin(manager: UserManager) {
-  restore ??= manager.signinSilent().finally(() => { restore = undefined })
-  return restore
-}
 
 export function finishLogin(manager: UserManager) {
   if (!isAuthCallback()) return manager.getUser()

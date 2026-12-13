@@ -278,7 +278,9 @@ function Detail({ selection, task, note, access, close, select, refresh, updateT
   )
 }
 
-export function Conversation({ access, logout, position }: { access: WorkroomAccess; logout: () => void; position?: ScrumPosition }) {
+export function Conversation({ access, logout, position, switchAccount }: {
+  access: WorkroomAccess; logout: () => void; position?: ScrumPosition; switchAccount?: () => void
+}) {
   const [selected, setSelected] = useState<WorkroomSelection | null>(position ? { kind: 'scrum', id: null } : null)
   const [fromScrum, setFromScrum] = useState(false)
   const [scrumId, setScrumId] = useState(position?.scrumId ?? '')
@@ -428,7 +430,8 @@ export function Conversation({ access, logout, position }: { access: WorkroomAcc
         <div className="work-actions">
           <WorkshopMenu workshop={workshop} hasError={Boolean(workshopResult.error)}
             openScrum={event => open({ kind: 'scrum', id: null }, event.currentTarget)} />
-          <button type="button" className="secondary logout-button" onClick={logout}>로그아웃</button>
+          {switchAccount && <button type="button" className="secondary logout-button" onClick={switchAccount}>다른 Google 계정으로 로그인</button>}
+          <button type="button" className="secondary logout-button" onClick={logout}>{switchAccount ? '공통 로그아웃' : '로그아웃'}</button>
         </div>
       </div>
       {pendingScrum && <button type="button" className="pending-scrum secondary" aria-haspopup="dialog"

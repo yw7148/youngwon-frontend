@@ -11,7 +11,6 @@ import {
   UserRoundIcon,
 } from "lucide-react";
 import { useLocale } from "next-intl";
-import NextLink from "next/link";
 
 const BLOG_URL = "https://blog.youngwon.me";
 const GITHUB_URL = "https://github.com/yw7148";
@@ -100,9 +99,11 @@ export default function Navbar({ showAccount, devhubUrl }: { showAccount: boolea
           data-tooltip="Theme"
         />
         {showAccount ? (
-          <NextLink className="dock-item" href="/account" aria-label={labels.account} data-tooltip={labels.account}>
+          // OIDC recovery must run as a document navigation, including its redirects.
+          // eslint-disable-next-line @next/next/no-html-link-for-pages
+          <a className="dock-item" href="/account" aria-label={labels.account} data-tooltip={labels.account}>
             <UserRoundIcon aria-hidden="true" />
-          </NextLink>
+          </a>
         ) : null}
       </nav>
     </header>

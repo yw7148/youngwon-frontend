@@ -15,7 +15,9 @@ const requestTimeoutMs = 5000;
 
 type LoginConfig = NonNullable<ReturnType<typeof configureLogin>>;
 type TimedValue = { expiresAt: number };
-export type LoginFlow = TimedValue & { state: string; nonce: string; verifier: string };
+type LoginMode = "restore" | "switch" | "sign-in";
+export type LogoutResult = "complete" | "unconfirmed";
+export type LoginFlow = TimedValue & { state: string; nonce: string; verifier: string; mode: LoginMode };
 export type OidcSession = TimedValue & { subject: string };
 type Jwk = { kid: string; kty: string; alg?: string; use?: string; n: string; e: string };
 type Claims = Record<string, unknown> & { exp: number; sub: string };
@@ -70,6 +72,7 @@ export function configureLogin(options: {
     flowCookie: `${cookiePrefix}portfolio-${cookieId}-flow`,
     sessionCookie: `${cookiePrefix}portfolio-${cookieId}-session`,
     cookieOptions: { httpOnly: true, secure, sameSite: "lax" as const, path: secure ? "/" : path },
+    logoutCookie: `${cookiePrefix}portfolio-logout-result`,
   };
 }
 
@@ -112,8 +115,15 @@ export function authRedirect(url: URL) {
 }
 
 export function startLogin(request: NextRequest, config: LoginConfig, authorize: URL, scope: string) {
+  const requestedMode = request.nextUrl.searchParams.get("mode");
+  const mode = requestedMode === "restore" || requestedMode === "switch" ? requestedMode : "sign-in";
   if (request.headers.get("host")?.toLowerCase() !== config.host) {
-    return authRedirect(new URL(`${config.path}/auth/login`, config.origin));
+    const canonical = new URL(`${config.path}/auth/login`, config.origin);
+    canonical.searchParams.set("mode", mode);
+    return authRedirect(canonical);
+  }
+  if (mode === "restore" && request.cookies.get(config.logoutCookie)?.value === "unconfirmed") {
+    return authRedirect(new URL(config.path, config.origin));
   }
 
   const flow: LoginFlow = {
@@ -121,6 +131,7 @@ export function startLogin(request: NextRequest, config: LoginConfig, authorize:
     nonce: randomBytes(32).toString("base64url"),
     verifier: randomBytes(32).toString("base64url"),
     expiresAt: now() + flowLifetimeSeconds,
+    mode,
   };
   authorize.search = new URLSearchParams({
     response_type: "code",
@@ -132,9 +143,12 @@ export function startLogin(request: NextRequest, config: LoginConfig, authorize:
     code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"),
     code_challenge_method: "S256",
   }).toString();
+  if (mode === "restore") authorize.searchParams.set("prompt", "none");
+  if (mode === "switch") authorize.searchParams.set("prompt", "select_account");
 
   const response = authRedirect(authorize);
-  response.cookies.set(config.flowCookie, seal(config, config.flowCookie, flow), {
+  const flowCookie = `${config.flowCookie}-${flow.state}`;
+  response.cookies.set(flowCookie, seal(config, flowCookie, flow), {
     ...config.cookieOptions,
     maxAge: flowLifetimeSeconds,
   });
@@ -149,31 +163,68 @@ export function clearSession(response: NextResponse, config: LoginConfig) {
   response.cookies.set(config.sessionCookie, "", { ...config.cookieOptions, maxAge: 0 });
 }
 
+export function setLogoutResult(response: NextResponse, config: LoginConfig, result?: LogoutResult) {
+  const maxAge = result === "unconfirmed" ? 7 * 24 * 60 * 60 : result === "complete" ? 60 : 0;
+  response.cookies.set(config.logoutCookie, result ?? "", {
+    ...config.cookieOptions, path: "/", maxAge,
+  });
+}
+
+export function clearLoginFlows(request: NextRequest, response: NextResponse, config: LoginConfig) {
+  for (const { name } of request.cookies.getAll()) {
+    if (name === config.flowCookie || name.startsWith(`${config.flowCookie}-`)) {
+      response.cookies.set(name, "", { ...config.cookieOptions, maxAge: 0 });
+    }
+  }
+}
+
 export async function completeLogin(
   request: NextRequest,
   config: LoginConfig,
   exchangeCode: (code: string, flow: LoginFlow) => Promise<OidcSession>,
+  siblingConfig: LoginConfig | null,
 ) {
-  const failed = authRedirect(new URL(`${config.path}?error=login`, config.origin));
+  const failure = (error: string) => authRedirect(new URL(`${config.path}?error=${error}`, config.origin));
   const params = request.nextUrl.searchParams;
-  const flow = unseal<LoginFlow>(config, config.flowCookie, request.cookies.get(config.flowCookie)?.value);
-  if (request.headers.get("host")?.toLowerCase() !== config.host || !flow || params.get("state") !== flow.state) {
-    return failed;
+  const state = params.get("state");
+  if (request.headers.get("host")?.toLowerCase() !== config.host || !state || !/^[\w-]{43}$/.test(state)) {
+    return failure("login");
   }
+  const namedCookie = `${config.flowCookie}-${state}`;
+  // A callback may still be in flight when a build with per-state cookies goes live.
+  const flowCookie = request.cookies.has(namedCookie) ? namedCookie : config.flowCookie;
+  const flow = unseal<LoginFlow>(config, flowCookie, request.cookies.get(flowCookie)?.value);
+  if (!flow || state !== flow.state) return failure("login");
 
   const code = params.get("code");
-  let response = failed;
-  if (code && !params.has("error")) {
+  const error = params.get("error");
+  const switchDenied = flow.mode === "switch" && error === "access_denied";
+  let response = failure(error === "login_required" && flow.mode === "restore" ? "required" :
+    error === "access_denied" ? (switchDenied ? "switch" : "denied") : "login");
+  if (flow.mode === "restore" && request.cookies.get(config.logoutCookie)?.value === "unconfirmed") {
+    response = authRedirect(new URL(config.path, config.origin));
+  } else if (switchDenied) {
+    // The issuer uses access_denied for both cancellation and a newly selected account without access.
+    clearSession(response, config);
+    if (siblingConfig?.origin === config.origin) clearSession(response, siblingConfig);
+  } else if (code && !params.has("error")) {
     try {
       const session = await exchangeCode(code, flow);
       response = authRedirect(new URL(config.path, config.origin));
       setSession(response, config, session);
+      if (request.cookies.has(config.logoutCookie)) setLogoutResult(response, config);
+      if (siblingConfig?.origin === config.origin) {
+        const sibling = readSession(siblingConfig, request.cookies.get(siblingConfig.sessionCookie)?.value);
+        if (flow.mode === "switch" || (sibling && sibling.subject !== session.subject)) {
+          clearSession(response, siblingConfig);
+        }
+      }
     } catch {
       // Keep provider errors and credentials out of the browser response.
-      response = failed;
+      response = failure("login");
     }
   }
-  response.cookies.set(config.flowCookie, "", { ...config.cookieOptions, maxAge: 0 });
+  response.cookies.set(flowCookie, "", { ...config.cookieOptions, maxAge: 0 });
   return response;
 }
 

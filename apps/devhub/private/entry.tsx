@@ -10,7 +10,7 @@ export function mount(element: HTMLElement, token: string, logout: () => void, c
   root.render(
     <div className="private-workroom">
       <style>{css}</style>
-      <Conversation access={access} logout={logout} position={continuation?.position} />
+      <Conversation access={access} logout={logout} position={continuation?.position} switchAccount={continuation?.switchAccount} />
     </div>,
   )
   return Object.assign(() => queueMicrotask(() => root.unmount()), {
