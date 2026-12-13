@@ -1,3 +1,4 @@
+import type { WorkroomAccess } from '../src/workroom-session'
 import { parse, stringify } from 'lossless-json'
 import { apiOrigin } from '../src/public-api'
 import type { TaskId, AcceptedTask, Task, TaskState, TaskSubmission, PrivateNote, PublicNote, PublicationInput, WorktableCategory } from '../src/api-contract'
@@ -16,9 +17,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(apiOrigin + path, { ...options, cache: 'no-store', redirect: 'error' })
-  if (!response.ok) throw new ApiError(response.status)
+async function authorized<T>(access: WorkroomAccess, path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+  const token = access.getToken()
+  if (!token) throw new ApiError(401)
+  const response = await fetch(apiOrigin + path, {
+    method, signal, cache: 'no-store', redirect: 'error',
+    headers: { Authorization: 'Bearer ' + token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: stringify(body) }),
+  })
+  if (!response.ok) {
+    if (!signal?.aborted && (response.status === 401 || response.status === 403)) access.rejected(token, response.status)
+    throw new ApiError(response.status)
+  }
   return parse(await response.text(), null, {
     parseNumber: value => {
       const number = Number(value)
@@ -27,91 +37,79 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   }) as T
 }
 
-export function getTasks(token: string, signal?: AbortSignal) {
-  return request<Task<TaskId>[]>('/api/tasks', { headers: { Authorization: 'Bearer ' + token }, signal })
+export function getTasks(access: WorkroomAccess, signal?: AbortSignal) {
+  return authorized<Task<TaskId>[]>(access, '/api/tasks', 'GET', undefined, signal)
 }
 
-export function sendTask(token: string, task: TaskId | null, message: string) {
-  return request<AcceptedTask<TaskId>>('/api/tasks', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: stringify({ task, message } satisfies TaskSubmission),
-  })
+export function sendTask(access: WorkroomAccess, task: TaskId | null, message: string) {
+  return authorized<AcceptedTask<TaskId>>(access, '/api/tasks', 'POST', { task, message } satisfies TaskSubmission)
 }
 
 export type Source = { kind: 'tasks' | 'notes'; id: TaskId }
 
-function authorized<T>(token: string, path: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
-  return request<T>(path, {
-    method, signal,
-    headers: { Authorization: 'Bearer ' + token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-    ...(body === undefined ? {} : { body: stringify(body) }),
-  })
+export function getNotes(access: WorkroomAccess, signal?: AbortSignal) {
+  return authorized<PrivateNote<TaskId>[]>(access, '/api/notes', 'GET', undefined, signal)
 }
 
-export function getNotes(token: string, signal?: AbortSignal) {
-  return authorized<PrivateNote<TaskId>[]>(token, '/api/notes', 'GET', undefined, signal)
+export function createNote(access: WorkroomAccess, submission: NoteSubmission) {
+  return authorized<PrivateNote<TaskId>>(access, '/api/notes', 'POST', submission)
 }
 
-export function createNote(token: string, submission: NoteSubmission) {
-  return authorized<PrivateNote<TaskId>>(token, '/api/notes', 'POST', submission)
+export function saveNote(access: WorkroomAccess, id: TaskId, memo: string) {
+  return authorized<PrivateNote<TaskId>>(access, '/api/notes/' + id, 'PUT', { memo })
 }
 
-export function saveNote(token: string, id: TaskId, memo: string) {
-  return authorized<PrivateNote<TaskId>>(token, '/api/notes/' + id, 'PUT', { memo })
-}
-
-export function saveCategory(token: string, source: Source, category: WorktableCategory | null) {
+export function saveCategory(access: WorkroomAccess, source: Source, category: WorktableCategory | null) {
   return authorized<{ category: WorktableCategory | null; categorySource: 'manual' }>(
-    token, '/api/' + source.kind + '/' + source.id + '/category', 'PUT', { category },
+    access, '/api/' + source.kind + '/' + source.id + '/category', 'PUT', { category },
   )
 }
 
-export function deleteNote(token: string, id: TaskId) {
-  return authorized<object>(token, '/api/notes/' + id, 'DELETE')
+export function deleteNote(access: WorkroomAccess, id: TaskId) {
+  return authorized<object>(access, '/api/notes/' + id, 'DELETE')
 }
 
-export function publish(token: string, source: Source, fields: PublicationInput) {
-  return authorized<PublicNote>(token, '/api/' + source.kind + '/' + source.id + '/publication', 'PUT', fields)
+export function publish(access: WorkroomAccess, source: Source, fields: PublicationInput) {
+  return authorized<PublicNote>(access, '/api/' + source.kind + '/' + source.id + '/publication', 'PUT', fields)
 }
 
-export function unpublish(token: string, source: Source) {
-  return authorized<object>(token, '/api/' + source.kind + '/' + source.id + '/publication', 'DELETE')
+export function unpublish(access: WorkroomAccess, source: Source) {
+  return authorized<object>(access, '/api/' + source.kind + '/' + source.id + '/publication', 'DELETE')
 }
 
 const workshopPath = '/api/workshop'
 const threadPath = (note: TaskId) => workshopPath + '/notes/' + note
 
-export function getWorkshop(token: string, signal: AbortSignal) {
-  return authorized<Workshop>(token, workshopPath, 'GET', undefined, signal)
+export function getWorkshop(access: WorkroomAccess, signal: AbortSignal) {
+  return authorized<Workshop>(access, workshopPath, 'GET', undefined, signal)
 }
 
-export function getThread(token: string, note: TaskId, signal: AbortSignal) {
-  return authorized<WorkshopThread>(token, threadPath(note), 'GET', undefined, signal)
+export function getThread(access: WorkroomAccess, note: TaskId, signal: AbortSignal) {
+  return authorized<WorkshopThread>(access, threadPath(note), 'GET', undefined, signal)
 }
 
-export function askColleagues(token: string, note: TaskId, text: string, requestId: string, role?: ColleagueRole) {
-  return authorized<WorkshopThread>(token, threadPath(note) + '/messages', 'POST', { text, requestId, role })
+export function askColleagues(access: WorkroomAccess, note: TaskId, text: string, requestId: string, role?: ColleagueRole) {
+  return authorized<WorkshopThread>(access, threadPath(note) + '/messages', 'POST', { text, requestId, role })
 }
 
-export function markThreadRead(token: string, note: TaskId, messageIds: string[]) {
-  return authorized<WorkshopUnread>(token, threadPath(note) + '/read', 'PUT', { messageIds })
+export function markThreadRead(access: WorkroomAccess, note: TaskId, messageIds: string[]) {
+  return authorized<WorkshopUnread>(access, threadPath(note) + '/read', 'PUT', { messageIds })
 }
 
-export function saveWorkshopSettings(token: string, settings: Pick<WorkshopSettings, 'enabled' | 'time'>) {
-  return authorized<WorkshopSettings>(token, workshopPath + '/settings', 'PUT', settings)
+export function saveWorkshopSettings(access: WorkroomAccess, settings: Pick<WorkshopSettings, 'enabled' | 'time'>) {
+  return authorized<WorkshopSettings>(access, workshopPath + '/settings', 'PUT', settings)
 }
 
-export function openScrum(token: string, requestId: string) {
-  return authorized<WorkshopScrum | null>(token, workshopPath + '/scrums', 'POST', { requestId })
+export function openScrum(access: WorkroomAccess, requestId: string) {
+  return authorized<WorkshopScrum | null>(access, workshopPath + '/scrums', 'POST', { requestId })
 }
 
-export function saveScrumDecision(token: string, scrum: string, note: TaskId, body: {
+export function saveScrumDecision(access: WorkroomAccess, scrum: string, note: TaskId, body: {
   action: WorkshopDecision['action']; text: string; requestId: string; task?: TaskId | null
 }) {
-  return authorized<WorkshopDecision>(token, workshopPath + '/scrums/' + scrum + '/items/' + note + '/decision', 'PUT', body)
+  return authorized<WorkshopDecision>(access, workshopPath + '/scrums/' + scrum + '/items/' + note + '/decision', 'PUT', body)
 }
 
-export function retryWorkshopJob(token: string, job: string, requestId: string) {
-  return authorized<{ jobId: string; status: 'queued' }>(token, workshopPath + '/jobs/' + job + '/retry', 'POST', { requestId })
+export function retryWorkshopJob(access: WorkroomAccess, job: string, requestId: string) {
+  return authorized<{ jobId: string; status: 'queued' }>(access, workshopPath + '/jobs/' + job + '/retry', 'POST', { requestId })
 }

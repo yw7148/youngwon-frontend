@@ -1,3 +1,4 @@
+import type { WorkroomAccess } from '../src/workroom-session'
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { markThreadRead } from './api'
@@ -32,8 +33,8 @@ function visibleLines(text: HTMLElement, dialog: HTMLDialogElement) {
   return { visible, count: lines.length, layout: text.clientWidth + ':' + lines.length }
 }
 
-export function useOpinionRead({ root, thread, token, note, didRead, onError }: {
-  root: RefObject<HTMLElement | null>; thread?: WorkshopThread; token: string; note: TaskId
+export function useOpinionRead({ root, thread, access, note, didRead, onError }: {
+  root: RefObject<HTMLElement | null>; thread?: WorkshopThread; access: WorkroomAccess; note: TaskId
   didRead: (state: WorkshopUnread) => void; onError: (error: unknown) => string
 }) {
   const entered = useRef(false)
@@ -93,7 +94,7 @@ export function useOpinionRead({ root, thread, token, note, didRead, onError }: 
       if (!visibleUnread.length || !active(dialog)) return
       sending.current = true
       try {
-        const unread = await markThreadRead(token, note, visibleUnread)
+        const unread = await markThreadRead(access, note, visibleUnread)
         visibleUnread.forEach(id => {
           acknowledged.current.add(id)
           exposure.current.delete(id)
@@ -120,6 +121,6 @@ export function useOpinionRead({ root, thread, token, note, didRead, onError }: 
       clearTimeout(timer)
       events.forEach(([target, event]) => target.removeEventListener(event, changed))
     }
-  }, [root, thread, token, note, didRead, onError])
+  }, [root, thread, access, note, didRead, onError])
   return readError
 }

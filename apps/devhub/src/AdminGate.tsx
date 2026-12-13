@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { finishLogin, oidc } from './oidc'
+import type { FormEvent, RefObject } from 'react'
+import type { User } from 'oidc-client-ts'
+import { apiOrigin } from './public-api'
+import { finishLogin, frameTimedOut, needsLogin, oidc, redirectToResume, renewWithinSeconds, resumeState } from './oidc'
+import type { ScrumPosition, WorkroomAccess, WorkroomContinuation } from './workroom-session'
 
 type AdminModule = {
-  mount: (element: HTMLElement, token: string, logout: () => void) => () => void
+  mount: (element: HTMLElement, token: string, logout: () => void, continuation: WorkroomContinuation) =>
+    (() => void) & { readPosition?: () => ScrumPosition | undefined }
 }
-type Session = { token: string; module: AdminModule }
+type Session = { access: WorkroomAccess; module: AdminModule; position?: ScrumPosition }
+type ActiveSession = { token: string; user?: User; controller: AbortController; renewing: boolean; rejected: boolean }
 
 class AccessError extends Error {
   constructor(readonly status: number) {
@@ -13,7 +18,7 @@ class AccessError extends Error {
   }
 }
 
-async function authorize(token: string, signal: AbortSignal): Promise<Session> {
+async function authorize(token: string, signal: AbortSignal): Promise<AdminModule> {
   // The private module does not exist among the publicly served assets.
   const response = await fetch('/api/admin-ui', {
     headers: { Authorization: 'Bearer ' + token },
@@ -31,21 +36,36 @@ async function authorize(token: string, signal: AbortSignal): Promise<Session> {
     const module = await import(/* @vite-ignore */ url) as AdminModule
     signal.throwIfAborted()
     if (typeof module.mount !== 'function') throw new Error('Invalid workroom module')
-    return { token, module }
+    return module
   } finally {
     URL.revokeObjectURL(url)
+  }
+}
+
+async function verifyRenewedAccess(token: string, signal: AbortSignal) {
+  const response = await fetch(apiOrigin + '/api/tasks', {
+    headers: { Authorization: 'Bearer ' + token },
+    cache: 'no-store',
+    redirect: 'error',
+    signal,
+  })
+  await response.body?.cancel()
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+    throw new AccessError(response.status)
   }
 }
 
 const messages = {
   loggedOut: 'DevHub에서 로그아웃했습니다.',
   expired: '로그인 세션이 만료됐습니다. 다시 로그인해 주세요.',
+  reauthenticate: 'DevHub 세션을 이어갈 수 없습니다. 관리자 계정으로 다시 로그인해 주세요.',
   invalidSession: '로그인 세션을 확인할 수 없습니다. 다시 로그인해 주세요.',
   accessDenied: '이 Google 계정에는 관리자 권한이 없습니다.',
   workroomUnavailable: '관리자 권한 확인 또는 작업실 연결에 실패했습니다. 다시 로그인해 주세요.',
   loginFailed: '인증을 완료하지 못했습니다. Google 계정으로 다시 로그인해 주세요.',
   loginUnavailable: '로그인 서버에 연결할 수 없습니다.',
 }
+type GateStatus = keyof typeof messages
 
 function accessStatus(error: unknown) {
   if (error instanceof AccessError) {
@@ -55,40 +75,111 @@ function accessStatus(error: unknown) {
   return 'workroomUnavailable'
 }
 
-function AdminMount({ session, logout }: { session: Session; logout: () => void }) {
+function AdminMount({ session, logout, reading }: {
+  session: Session; logout: () => void; reading: RefObject<(() => ScrumPosition | undefined) | null>
+}) {
   const element = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let cancelled = false
-    let unmount: (() => void) | undefined
+    let mounted: ReturnType<AdminModule['mount']> | undefined
     // Mount a separate, protected React root after the shell's commit. This
     // also avoids mounting twice during StrictMode's development effect probe.
     queueMicrotask(() => {
       if (!cancelled && element.current) {
-        unmount = session.module.mount(element.current, session.token, logout)
+        mounted = session.module.mount(element.current, session.access.getToken() ?? '', logout, session)
+        reading.current = mounted.readPosition ?? null
       }
     })
     return () => {
       cancelled = true
-      unmount?.()
+      reading.current = null
+      mounted?.()
     }
-  }, [session, logout])
+  }, [session, logout, reading])
   return <div ref={element} />
 }
 
 export function AdminGate() {
   const [session, setSession] = useState<Session | null>(null)
   const [checking, setChecking] = useState(Boolean(oidc))
-  const [status, setStatus] = useState<keyof typeof messages | null>(null)
+  const [status, setStatus] = useState<GateStatus | null>(null)
   const accessDenied = status === 'accessDenied'
   const pending = useRef<AbortController | null>(null)
+  const active = useRef<ActiveSession | null>(null)
+  const reading = useRef<(() => ScrumPosition | undefined) | null>(null)
 
-  const logout = useCallback(() => {
+  const endSession = useCallback((reason: GateStatus) => {
     pending.current?.abort()
+    active.current?.controller.abort()
+    active.current = null
     setSession(null)
     setChecking(false)
-    setStatus('loggedOut')
+    setStatus(reason)
     void oidc?.removeUser()
   }, [])
+  const logout = useCallback(() => endSession('loggedOut'), [endSession])
+
+  const renew = useCallback(async () => {
+    const current = active.current
+    if (!oidc || !current?.user || current.renewing || document.hidden) return
+    current.renewing = true
+    const { signal } = current.controller
+    let redirecting = false
+    try {
+      let user: User | null
+      try {
+        user = await oidc.signinSilent()
+      } catch (error) {
+        if (signal.aborted) return
+        if (!frameTimedOut(error)) throw error
+        redirecting = await redirectToResume(current.user, reading.current?.(), signal)
+        return
+      }
+      if (signal.aborted) {
+        await oidc.removeUser()
+        return
+      }
+      if (!user || user.expired || user.profile.sub !== current.user.profile.sub) {
+        endSession('reauthenticate')
+        return
+      }
+      await verifyRenewedAccess(user.access_token, signal)
+      if (signal.aborted) return
+      current.user = user
+      current.token = user.access_token
+      current.rejected = false
+    } catch (error) {
+      if (!signal.aborted) {
+        endSession(error instanceof AccessError && error.status === 403 ? 'accessDenied' : 'reauthenticate')
+      }
+    } finally {
+      if (!redirecting) current.renewing = false
+    }
+  }, [endSession])
+
+  const open = useCallback((module: AdminModule, token: string, user?: User, position?: ScrumPosition) => {
+    const current: ActiveSession = { token, user, controller: new AbortController(), renewing: false, rejected: false }
+    active.current = current
+    const access: WorkroomAccess = {
+      getToken() {
+        if (active.current !== current) return
+        if (current.rejected || current.user?.expired) {
+          void renew()
+          return
+        }
+        return current.token
+      },
+      rejected(token, status) {
+        if (active.current !== current || current.token !== token) return
+        if (status === 403) endSession('accessDenied')
+        else if (current.user) {
+          current.rejected = true
+          void renew()
+        } else endSession('invalidSession')
+      },
+    }
+    setSession({ module, access, position })
+  }, [endSession, renew])
 
   useEffect(() => {
     const pageHide = () => {
@@ -99,9 +190,17 @@ export function AdminGate() {
     const pageShow = (event: PageTransitionEvent) => {
       if (event.persisted) window.location.reload()
     }
+    const checkOnResume = () => {
+      const current = active.current
+      const remaining = current?.user?.expires_in
+      if (current?.rejected || (remaining !== undefined && remaining <= renewWithinSeconds)) void renew()
+    }
     window.addEventListener('pagehide', pageHide)
     window.addEventListener('pageshow', pageShow)
-    const removeExpired = oidc?.events.addAccessTokenExpired(logout)
+    window.addEventListener('online', checkOnResume)
+    document.addEventListener('visibilitychange', checkOnResume)
+    const removeExpiring = oidc?.events.addAccessTokenExpiring(renew)
+    const removeExpired = oidc?.events.addAccessTokenExpired(renew)
     const controller = new AbortController()
     pending.current = controller
 
@@ -116,13 +215,22 @@ export function AdminGate() {
           await oidc.removeUser()
           return
         }
+        const resume = resumeState(user.state)
+        if (resume && resume.subject !== user.profile.sub) {
+          setStatus('reauthenticate')
+          await oidc.removeUser()
+          return
+        }
         phase = 'workroom'
-        const next = await authorize(user.access_token, controller.signal)
-        if (!controller.signal.aborted) setSession(next)
+        const module = await authorize(user.access_token, controller.signal)
+        if (!controller.signal.aborted) {
+          if (user.expired) endSession('expired')
+          else open(module, user.access_token, user, resume?.position)
+        }
       } catch (error) {
         if (!controller.signal.aborted) {
           await oidc?.removeUser()
-          setStatus(phase === 'login' ? 'loginFailed' : accessStatus(error))
+          setStatus(phase === 'workroom' ? accessStatus(error) : needsLogin(error) ? 'reauthenticate' : 'loginFailed')
         }
       } finally {
         if (!controller.signal.aborted) setChecking(false)
@@ -132,11 +240,15 @@ export function AdminGate() {
     return () => {
       controller.abort()
       pending.current?.abort()
+      active.current?.controller.abort()
+      removeExpiring?.()
       removeExpired?.()
       window.removeEventListener('pagehide', pageHide)
       window.removeEventListener('pageshow', pageShow)
+      window.removeEventListener('online', checkOnResume)
+      document.removeEventListener('visibilitychange', checkOnResume)
     }
-  }, [logout])
+  }, [endSession, logout, open, renew])
 
   async function signIn(switchAccount = false) {
     if (!oidc) return
@@ -160,8 +272,8 @@ export function AdminGate() {
     pending.current = controller
     setChecking(true)
     try {
-      const next = await authorize(key, controller.signal)
-      if (!controller.signal.aborted) setSession(next)
+      const module = await authorize(key, controller.signal)
+      if (!controller.signal.aborted) open(module, key)
     } catch (error) {
       if (!controller.signal.aborted) setStatus(accessStatus(error))
     } finally {
@@ -172,7 +284,7 @@ export function AdminGate() {
   return (
     <main className="home admin-gate" id="main" tabIndex={-1}>
       {!session && <h1>관리자 공간</h1>}
-      {session ? <AdminMount session={session} logout={logout} /> : (
+      {session ? <AdminMount session={session} logout={logout} reading={reading} /> : (
         <section className="login-card">
           {!accessDenied && <p>관리자 인증이 필요한 공간입니다.</p>}
           <p role="status">{checking ? '인증 확인 중…' : status && messages[status]}</p>

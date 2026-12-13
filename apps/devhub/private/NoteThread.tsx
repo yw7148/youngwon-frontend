@@ -1,3 +1,4 @@
+import type { WorkroomAccess } from '../src/workroom-session'
 import { ArrowUpRightIcon, MessagesSquareIcon, RefreshCwIcon, SendIcon } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -8,18 +9,14 @@ import { usePolling } from './usePolling'
 import type { ColleagueRole, WorkshopUnread } from './workshop-contract'
 import { useOpinionRead } from './useOpinionRead'
 
-export type WorkshopErrors = {
-  onError: (error: unknown) => string
-  authFailure: (signal: AbortSignal, error: unknown) => never
-}
-
 export type RelatedTask = { id: TaskId; title: string; state?: string }
 
-export function NoteThread({ token, note, available, revision, refresh, busy, setBusy, tasks, openMemo, openTask, onError, authFailure }: WorkshopErrors & {
-  token: string; note: TaskId; available: boolean; revision: number; refresh: () => void
+export function NoteThread({ access, note, available, revision, refresh, busy, setBusy, tasks, openMemo, openTask, onError }: {
+  access: WorkroomAccess; note: TaskId; available: boolean; revision: number; refresh: () => void
+  onError: (error: unknown) => string
   busy: boolean; setBusy: (busy: boolean) => void; tasks: RelatedTask[]; openMemo: () => void; openTask: (id: TaskId) => void
 }) {
-  const load = useCallback((signal: AbortSignal) => getThread(token, note, signal).catch(error => authFailure(signal, error)), [token, note, authFailure])
+  const load = useCallback((signal: AbortSignal) => getThread(access, note, signal), [access, note])
   const { data, error, update } = usePolling(load, revision)
   const [text, setText] = useState('')
   const [role, setRole] = useState<ColleagueRole | ''>('')
@@ -36,7 +33,7 @@ export function NoteThread({ token, note, available, revision, refresh, busy, se
     update(current => current && { ...current, ...unread })
     refresh()
   }, [update, refresh])
-  const readError = useOpinionRead({ root: thread, thread: data, token, note, didRead, onError })
+  const readError = useOpinionRead({ root: thread, thread: data, access, note, didRead, onError })
 
   function reply(author: ColleagueRole) {
     setRole(author)
@@ -49,7 +46,7 @@ export function NoteThread({ token, note, available, revision, refresh, busy, se
     if (!question || !available || busy || pending) return
     setBusy(true); setStatus('')
     try {
-      const next = await askColleagues(token, note, question, askKey.for(role + '\n' + question), role || undefined)
+      const next = await askColleagues(access, note, question, askKey.for(role + '\n' + question), role || undefined)
       update(() => next); setText(''); askKey.clear(); refresh()
       setStatus('동료에게 질문을 보냈습니다.')
     } catch (requestError) { setStatus(onError(requestError)) }
@@ -59,7 +56,7 @@ export function NoteThread({ token, note, available, revision, refresh, busy, se
   async function retry(job: string) {
     setBusy(true); setStatus('')
     try {
-      await retryWorkshopJob(token, job, retryKey.for(job))
+      await retryWorkshopJob(access, job, retryKey.for(job))
       retryKey.clear(); update(current => current ? { ...current, status: 'queued' } : current); refresh()
       setStatus('의견 준비를 다시 요청했습니다.')
     } catch (requestError) { setStatus(onError(requestError)) }
