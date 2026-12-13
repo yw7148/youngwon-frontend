@@ -156,7 +156,7 @@ try {
   const instruction = '모바일에서 버튼 간격을 확인해 줘.'
   await proceed.getByLabel('Hermes에게 보낼 작업 지시').fill(instruction)
   await button('Hermes 작업 시작', proceed).tap()
-  await dialog.getByText(instruction, { exact: true }).waitFor()
+  await dialog.getByRole('region', { name: '선택한 대화' }).getByText(instruction, { exact: true }).waitFor()
   assert.equal(tasks.length, 1)
 
   await page.reload()
