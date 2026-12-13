@@ -107,13 +107,18 @@ The default Auth Server local user client is `portfolio-user` with
 `http://127.0.0.1:3000/account/auth/callback`. For deployment, register the
 exact HTTPS callback `<PORTFOLIO_USER_ORIGIN>/account/auth/callback`.
 
-Open `/account` to sign in through the Auth Server, verify the user's email,
-and sign out of the portfolio session. Both `/admin` and `/account` use JWTs
-issued by the Auth Server, with distinct client IDs, roles, and browser
-session cookies. The session lifetime is bounded by the Auth Server's access
-token expiration. Signing out of a portfolio session permits SSO on the next
-login. To switch between the administrator and regular user accounts, sign
-out of the central Auth Server session before starting the other login.
+Both `/admin` and `/account` validate their own app cookie before rendering
+the signed-in page. If the cookie is missing or expired, a top-level
+`prompt=none` request tries to restore the session once. Rejection returns to
+the relevant Portfolio page with an explicit Google sign-in or account switch.
+Account switching sends `prompt=select_account`. The public Portfolio, Blog and
+SDK reads remain accessible without an account.
+
+**공통 로그아웃** calls Auth Server 0.0.8 from the browser and clears both
+Portfolio app cookies. A central response of `204` confirms shared sign-out.
+On a failed central request, Portfolio clears its local sessions and offers a
+retry. DevHub access tokens already issued can remain valid for up to five
+minutes. Google account sign-in and sessions on other devices are separate.
 
 ## Deployment Notes
 

@@ -93,8 +93,11 @@ The public client uses Authorization Code with S256 PKCE and the `openid` scope.
 Its registered production callback is
 `https://devhub.youngwon.me/auth/callback`. The access token audience is
 `devhub-api`. User tokens are held in memory and redirect state is kept in
-sessionStorage. Logout clears this app session and keeps the existing Google
-session. **다른 Google 계정으로 로그인** sends `prompt=select_account` to the
+sessionStorage. **공통 로그아웃** clears DevHub tokens and sends a credentialed
+`POST /session/logout` to Auth Server 0.0.8. DevHub confirms central logout after
+`204` and offers a retry if the result is unconfirmed. Previously issued
+credentials in other apps remain usable until they expire (up to five minutes).
+The Google account session is separate. **다른 Google 계정으로 로그인** sends `prompt=select_account` to the
 Auth Server. The Auth Server must forward it to Google for the DevHub client,
 including when the user already has an Auth Server session. Ordinary login can
 reuse that session. The shared monorepo
@@ -117,11 +120,10 @@ The Portfolio Vercel project continues to use `apps/portfolio`.
 4. 작업대 상단의 **결정 대기 안건**에서 동료 의견을 읽습니다. **보류**로 이유를 남기거나
    **작업 시작**으로 Hermes에게 지시를 보냅니다. 저장한 기록은 해당 스크럼에서 다시 열 수 있습니다.
 
-관리자 웹 앱은 온라인에서 동작합니다. 앱을 열어 둔 동안 DevHub는 기존 인증 서버 세션으로 재인가해
-읽던 스크럼을 유지합니다. 브라우저가 숨은 프레임의 응답을 막으면 현재 탭에서 한 번 재인가합니다.
-새로고침이나 다시 열기에서도 기존 인증 서버 세션으로 복구를 시도합니다. 같은 탭에 저장된 스크럼
-위치는 같은 계정의 관리자 권한을 확인한 뒤 복원합니다. 인증 서버 세션이 끝났거나 DevHub에서 직접
-로그아웃했다면 다시 로그인합니다. 서비스 워커와 오프라인 캐시는 사용하지 않습니다.
+관리자 웹 앱은 온라인에서 동작합니다. 토큰이 만료되기 전에는 숨은 프레임에서 재인가해 읽던 스크럼을
+유지합니다. 토큰이 없거나 만료 또는 거부되면 보호 API를 호출하기 전에 현재 탭에서 `prompt=none`으로
+한 번 복구를 시도합니다. 같은 탭에 저장된 스크럼 위치는 같은 계정의 관리자 권한을 확인한 뒤 복원합니다.
+인증 서버 세션이 끝났다면 다시 로그인합니다. 서비스 워커와 오프라인 캐시는 사용하지 않습니다.
 
 ## Public and administrator boundary
 
@@ -187,6 +189,7 @@ Run the CI browser flow locally with Node 24:
 
 ```sh
 npx playwright install chromium webkit
+npm run build
 npm run test:browser --workspace=devhub-frontend
 npm run test:pwa --workspace=devhub-frontend
 ```
@@ -204,13 +207,13 @@ backend implementation locally, build the coordinated DevHub backend and set
 a fresh temporary SQLite database and synthetic Hermes server, never an existing
 DB or real account.
 
-The PWA test uses a 320px WebKit viewport and a loopback OIDC issuer. It verifies
-the install metadata, S256 PKCE callback, ordinary-account denial, DevHub logout,
-public navigation, reopening the app and explicit account selection. It also checks
-the worktable login, opinion and decision persistence, reload and new-tab session
-recovery, foreground renewal, top-level fallback and scroll restoration when the
-frame is blocked, expired SSO, role denial and protection against replaying a failed
-change request.
+The PWA test uses a 320px WebKit viewport, a built Portfolio app and a loopback
+OIDC issuer. It covers PKCE with all three clients, role denial, cancellation and
+account switching, recovery after reload, new tab and a fresh browser with the
+fixture's durable cookie, local cookie expiry, and common sign-out with retry
+after a failed response. It also exercises DevHub install metadata, private
+content gating, background and top-level renewal, Scrum scroll restoration and
+protection against replaying a failed change request.
 Native Home Screen installation and the production Google login still need an
 iPhone smoke test.
 

@@ -10,7 +10,7 @@ export type ScrumPosition = {
   agendaOffset?: number
 }
 
-export type WorkroomContinuation = { access: WorkroomAccess; position?: ScrumPosition }
+export type WorkroomContinuation = { access: WorkroomAccess; position?: ScrumPosition; switchAccount?: () => void }
 
 export type ReadingSession = { subject: string; position: ScrumPosition }
 
@@ -25,7 +25,7 @@ export function loginState() {
   }
 }
 
-export function saveLoginState(value: 'active' | 'logged-out') {
+export function saveLoginState(value: 'active' | 'logout-unconfirmed' | 'signed-out') {
   try {
     localStorage.setItem(loginStateKey, value)
   } catch { /* Memory-only logout still works if storage is disabled. */ }
