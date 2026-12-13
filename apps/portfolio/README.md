@@ -55,6 +55,12 @@ npm ci
 npm run dev
 ```
 
+## Portfolio API project list
+
+The [project-list example](../../examples/portfolio-sdk/README.md) installs the
+pinned private SDK separately and runs synthetic tests and a public GET smoke
+check. The public home reads its localized content from `src/content`.
+
 ## Environment
 
 Public portfolio routes need no environment variables. To enable `/admin`,

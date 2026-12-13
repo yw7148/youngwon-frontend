@@ -15,8 +15,8 @@
     "dev:devhub": "npm run dev --workspace=devhub-frontend --",
     "build": "npm run build --workspaces --if-present",
     "start": "npm run start --workspace=portfolio-frontend --",
-    "lint": "eslint apps packages",
-    "lint:fix": "eslint apps packages --fix"
+    "lint": "eslint apps packages examples",
+    "lint:fix": "eslint apps packages examples --fix"
   },
   "devDependencies": {
     "eslint": "^9.39.2",
