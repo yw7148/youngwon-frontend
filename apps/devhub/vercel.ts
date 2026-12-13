@@ -1,6 +1,5 @@
 import legacy from './legacy-static.json' with { type: 'json' }
 import latest from './legacy-static-latest.json' with { type: 'json' }
-import { adminHeaders, adminPathPattern } from './admin-routes.ts'
 
 const legacyPaths = new Map<string, {sha256: string; deployment: string}>()
 for (const inventory of [legacy, latest]) {
@@ -19,7 +18,12 @@ export const config = {
     'api/admin-ui.js': { includeFiles: '.private/admin.js' },
   },
   routes: [
-    { src: adminPathPattern, dest: '/admin.html', headers: adminHeaders, methods: ['GET', 'HEAD'] },
+    {
+      src: '^(/admin|/workspace|/auth/callback|/admin\\.html)/?$',
+      dest: '/admin.html',
+      headers: { 'Cache-Control': 'private, no-store, max-age=0', 'X-Robots-Tag': 'noindex, nofollow' },
+      methods: ['GET', 'HEAD'],
+    },
     { src: '^/$', dest: '/index.html', methods: ['GET', 'HEAD'] },
     { handle: 'filesystem' },
     // Only URLs published before the first OCI cutover use these fallbacks.

@@ -1,18 +1,25 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { adminUI } from './server/admin-ui.js'
-import { adminHeaders, adminPathPattern } from './admin-routes.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-const adminPath = new RegExp(adminPathPattern)
+const adminPath = /^\/(admin|workspace|auth\/callback|admin\.html)\/?$/
 
-function serveAdminPage(req: IncomingMessage, res: ServerResponse, next: () => void) {
-  if (req.url && adminPath.test(req.url.split('?')[0])) {
-    for (const [name, value] of Object.entries(adminHeaders)) res.setHeader(name, value)
-    req.url = '/admin.html'
+function serveAdminPage(file: string, transform?: (html: string) => Promise<string>) {
+  return async (req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) => {
+    if (!req.url || !adminPath.test(req.url.split('?')[0]) || (req.method !== 'GET' && req.method !== 'HEAD')) return next()
+    try {
+      const source = await readFile(file, 'utf8')
+      const html = transform ? await transform(source) : source
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'private, no-store, max-age=0',
+        'X-Robots-Tag': 'noindex, nofollow',
+      }).end(req.method === 'HEAD' ? undefined : html)
+    } catch (error) { next(error) }
   }
-  next()
 }
 
 export default defineConfig(({ mode }) => {
@@ -22,8 +29,12 @@ export default defineConfig(({ mode }) => {
       react(),
       {
         name: 'admin-page',
-        configureServer: server => { server.middlewares.use(serveAdminPage) },
-        configurePreviewServer: server => { server.middlewares.use(serveAdminPage) },
+        configureServer(server) {
+          server.middlewares.use(serveAdminPage(resolve(server.config.root, 'admin.html'), html => server.transformIndexHtml('/admin.html', html)))
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use(serveAdminPage(resolve(server.config.root, server.config.build.outDir, 'admin.html')))
+        },
       },
       {
         name: 'admin-ui-gate',
