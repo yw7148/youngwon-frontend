@@ -19,7 +19,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           </div>
           <svg
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 right-0 h-7 w-20 text-orange-700/25 sm:h-10 sm:w-28 lg:static lg:mt-8 lg:mr-5 lg:ml-auto lg:h-14 lg:w-40 dark:text-orange-300/30"
+            className="pointer-events-none absolute -top-1 right-0 h-7 w-20 text-orange-700/25 sm:h-10 sm:w-28 lg:static lg:mt-8 lg:mr-5 lg:ml-auto lg:h-14 lg:w-40 dark:text-orange-300/30"
             viewBox="0 0 160 56"
             fill="none"
             stroke="currentColor"
