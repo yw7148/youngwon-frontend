@@ -386,6 +386,7 @@ try {
   if (captures) await mobile.waitForTimeout(300)
   await capture('mobile-scrum', mobile)
   await button('스크럼 닫기', mobile).tap()
+  await mobile.getByText('스크럼과 참여자', { exact: true }).tap()
   await button('테마 전환', mobile).tap()
   await mobile.getByLabel('작업대 입력').waitFor()
   await capture('mobile-worktable-dark', mobile)
