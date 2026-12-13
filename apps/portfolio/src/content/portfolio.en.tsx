@@ -1,4 +1,3 @@
-import contentImages from "../../content-images.json";
 import { Icons } from "@/components/icons";
 import type { PortfolioData } from "./schema";
 import {
@@ -20,9 +19,10 @@ export const portfolioEn = {
   locationLink: "https://www.google.com/maps/place/Seoul",
   description:
     "Kotlin/Spring backend engineer who defines problems and establishes design criteria to solve them.",
-  summary:
-    "I build backends with Kotlin and Spring. I design how data flows between systems, define what each system owns, and verify that existing users can keep using the service after changes roll out.",
-  avatarUrl: contentImages["youngwon.png"],
+  summary: [
+    "I make sure everyday things work as they should",
+    "I solve complex problems to create simpler experiences.",
+  ],
   labels: {
     about: "About",
     experience: "Experience",

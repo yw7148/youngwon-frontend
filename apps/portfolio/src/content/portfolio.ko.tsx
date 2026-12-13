@@ -1,4 +1,3 @@
-import contentImages from "../../content-images.json";
 import { Icons } from "@/components/icons";
 import type { PortfolioData } from "./schema";
 import {
@@ -20,9 +19,10 @@ export const portfolioKo = {
   locationLink: "https://www.google.com/maps/place/Seoul",
   description:
     "해결할 문제를 정의하고, 그에 맞는 설계 기준을 세우는 Kotlin/Spring 백엔드 엔지니어입니다.",
-  summary:
-    "Kotlin과 Spring으로 백엔드를 개발합니다. 시스템 간 데이터 흐름과 책임을 설계하고, 변경 이후에도 기존 사용자가 서비스를 이어갈 수 있는지 확인합니다.",
-  avatarUrl: contentImages["youngwon.png"],
+  summary: [
+    "당연한 일이 당연하게 이루어지도록",
+    "복잡한 문제를 풀어, 더 단순한 경험을 만듭니다.",
+  ],
   labels: {
     about: "소개",
     experience: "경력",
