@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "build:private": "vite build --config vite.private.config.ts",
     "test": "node --test",
-    "test:browser": "node scripts/browser-worktable.mjs"
+    "test:browser": "node scripts/browser-worktable.mjs",
+    "test:pwa": "node scripts/browser-pwa.mjs"
   },
   "dependencies": {
     "lossless-json": "^4.3.4",

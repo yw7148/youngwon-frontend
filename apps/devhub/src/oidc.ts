@@ -17,9 +17,9 @@ export const oidc = authority ? new UserManager({
 let callback: ReturnType<UserManager['signinRedirectCallback']> | undefined
 
 export function finishLogin(manager: UserManager) {
-  if (window.location.pathname !== '/auth/callback') return manager.getUser()
+  if (window.location.pathname.replace(/\/$/, '') !== '/auth/callback') return manager.getUser()
   callback ??= manager.signinRedirectCallback().finally(() => {
-    window.history.replaceState(null, '', '/workspace')
+    window.history.replaceState(null, '', '/admin')
   })
   return callback
 }

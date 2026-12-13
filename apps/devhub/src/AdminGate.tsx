@@ -175,6 +175,10 @@ export function AdminGate() {
             </form>
           ) : <p>관리자 로그인 설정을 기다리고 있습니다.</p>}
           <p role="status">{checking ? '인증 확인 중…' : status}</p>
+          <details className="admin-install">
+            <summary>iPhone 홈 화면에 추가</summary>
+            <p>Safari에서 공유 메뉴를 열고 ‘홈 화면에 추가’를 탭하세요. ‘웹 앱으로 열기’가 표시되면 켠 상태로 추가하세요. 홈 화면에서 DevHub를 열어 로그인하면 작업대가 열립니다.</p>
+          </details>
         </section>
       )}
     </main>

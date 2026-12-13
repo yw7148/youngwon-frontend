@@ -77,7 +77,9 @@ Set the Devhub project's Root Directory to `apps/devhub` in
 and enable **Include source files outside of the Root Directory**. Use the
 root `package-lock.json` with npm Workspaces. The build command is
 `npm run build`, run from the app root, and the output directory is `dist`.
-The app's `vercel.json` rewrites `/admin`, `/workspace` and `/auth/callback` to the SPA and sets private/no-store headers on those paths.
+`vercel.ts` serves the administrator entry point at `/admin`, `/workspace`
+and `/auth/callback` with `private, no-store` and `noindex` headers. The public
+home uses a separate HTML entry point.
 
 Configure these public, build-time environment variables per deployment:
 
@@ -102,6 +104,17 @@ audience and owner authorization, and restricted private API connectivity. Use a
 separately registered callback and origin for a preview that exercises real OIDC.
 DNS and the existing production deployment are managed as separate rollout steps.
 The Portfolio Vercel project continues to use `apps/portfolio`.
+
+## iPhone 홈 화면에 추가
+
+1. iPhone Safari에서 `https://devhub.youngwon.me/admin`을 엽니다.
+2. 공유 메뉴에서 **홈 화면에 추가**를 탭합니다. **웹 앱으로 열기**가 표시되면 켠 상태로 추가합니다.
+3. 홈 화면의 **DevHub** 아이콘으로 열고 관리자 Google 계정으로 로그인합니다.
+4. 작업대 상단의 **결정 대기 안건**에서 동료 의견을 읽습니다. **보류**로 이유를 남기거나
+   **작업 시작**으로 Hermes에게 지시를 보냅니다. 저장한 기록은 해당 스크럼에서 다시 열 수 있습니다.
+
+관리자 웹 앱은 온라인에서 동작합니다. 서비스 워커와 오프라인 캐시는 사용하지 않으며, 로그인 상태는
+열려 있는 앱에 유지됩니다. 앱을 완전히 닫았거나 세션이 만료되면 다시 로그인합니다.
 
 ## Public and administrator boundary
 
@@ -159,8 +172,9 @@ requires an explicitly registered preview callback and Gateway CORS origin.
 Run the CI browser flow locally with Node 24:
 
 ```sh
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run test:browser --workspace=devhub-frontend
+npm run test:pwa --workspace=devhub-frontend
 ```
 
 The script launches an isolated, synthetic loopback API and Vite server with a
@@ -175,6 +189,11 @@ backend implementation locally, build the coordinated DevHub backend and set
 `DEVHUB_BACKEND_DIR` to its `backend` directory. The script will start it with
 a fresh temporary SQLite database and synthetic Hermes server, never an existing
 DB or real account.
+
+The PWA test uses a 320px WebKit viewport and a loopback OIDC issuer. It verifies
+the install metadata, S256 PKCE callback, three opinions, defer/start saves and
+reload persistence. Native Home Screen installation and the production Google
+login still need an iPhone smoke test.
 
 Optional `DEVHUB_CAPTURE_DIR` writes **synthetic-only** desktop/mobile captures
 and public projection previews; `DEVHUB_CHROME` can specify an installed Chrome.

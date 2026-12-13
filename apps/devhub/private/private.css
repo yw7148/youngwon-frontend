@@ -7,6 +7,19 @@
 .private-workroom .desk-kicker svg { width: 13px; height: 13px; }
 .private-workroom .work-intro { margin-bottom: 23px; align-items: end; }
 .work-actions, .board-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: end; }
+.private-workroom button.pending-scrum.secondary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  width: min(100%, 760px);
+  margin: 0 auto 16px;
+  padding: 10px 13px;
+  border-color: var(--dock-border);
+  text-align: start;
+}
+.pending-scrum strong, .pending-scrum small { display: block; }
+.pending-scrum strong { color: var(--dock-accent-strong); }
+.pending-scrum small { color: var(--desk-muted); font-size: .78rem; }
 .private-workroom .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .private-workroom textarea, .private-workroom input { font: inherit; min-width: 0; width: 100%; padding: 9px 11px; border: 1px solid var(--desk-line); background: var(--paper-white); color: var(--desk-ink); border-radius: 5px; }
 .private-workroom textarea { display: block; resize: vertical; }
@@ -169,7 +182,7 @@
 .colleague-question { padding: 12px; background: var(--dock-surface-muted); border-radius: 6px; }
 .private-workroom select { min-width: 0; width: 100%; min-height: 44px; padding: 7px; border: 1px solid var(--desk-line); border-radius: 5px; background: var(--paper-white); color: var(--desk-ink); font: inherit; font-size: 1rem; }
 .scrum-detail { width: min(760px, calc(100% - 24px)); }
-.scrum-tools { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.scrum-tools { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px; margin-top: 18px; border-top: 1px solid var(--desk-line); padding-top: 12px; }
 .scrum-settings { flex: 1 1 190px; }
 .scrum-settings summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 680; font-size: .9rem; }
 .scrum-settings summary:focus-visible { outline: 3px solid #387ed0; outline-offset: 2px; }
@@ -181,15 +194,30 @@
 .scrum-record-header label { display: flex; align-items: center; gap: 7px; font-size: .85rem; }
 .scrum-record-header select { width: auto; }
 .scrum-empty, .agenda-decision { padding: 12px; background: var(--dock-surface-muted); border-radius: 6px; }
+.agenda-pending { color: var(--dock-accent-strong); font-size: .9rem; font-weight: 700; }
 .scrum-agenda { display: grid; gap: 14px; padding: 0; margin: 9px 0 0; list-style: none; }
 .agenda-item { min-width: 0; border-top: 1px solid var(--desk-line); padding: 12px 0 4px; }
 .agenda-item > .section-heading { align-items: start; margin-bottom: 8px; }
 .agenda-item > .section-heading button { flex: none; font-size: .8rem; }
 .agenda-actions { display: grid; gap: 8px; margin-top: 12px; }
+.agenda-actions :is(textarea, select, .agenda-decision) { scroll-margin-top: 68px; }
 .agenda-decision p { white-space: pre-wrap; margin: 4px 0; }
+.agenda-decision button { max-width: 100%; text-align: start; }
 
 @media (max-width: 600px) {
+  .work-detail {
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  }
+  .scrum-detail { width: calc(100% - 16px); }
+  .scrum-detail .work-detail-body { padding-inline: 13px; }
   .agenda-item > .section-heading { display: grid; justify-content: stretch; }
   .agenda-item > .section-heading button { justify-self: start; }
+  .agenda-actions .button-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .agenda-actions .stack-form .button-row { grid-template-columns: minmax(0, 1fr) minmax(72px, auto); }
+  .agenda-actions .button-row button { padding-inline: 6px; word-break: keep-all; }
+  .agenda-actions select { height: 44px; }
+  .agenda-item .colleague-opinion > p { margin-left: 0; }
   .opinion-purpose { display: block; margin-left: 0; }
 }

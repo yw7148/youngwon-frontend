@@ -1,5 +1,5 @@
-import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, LockKeyholeIcon, RefreshCwIcon, SearchIcon, SendIcon, XIcon } from 'lucide-react'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, ClipboardCheckIcon, LockKeyholeIcon, RefreshCwIcon, SearchIcon, SendIcon, XIcon } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { PrivateNote, PublicNote, PublicationInput, Task, TaskId, WorktableCategory, WorktableClassification } from '../src/api-contract'
 import { PublishedPaper } from '../src/PublishedPaper'
@@ -11,7 +11,7 @@ import { Composer } from './Composer'
 import type { ComposerChoice } from './Composer'
 import { NoteThread } from './NoteThread'
 import type { RelatedTask, WorkshopErrors } from './NoteThread'
-import { Scrum } from './Scrum'
+import { pendingAgendaCount, Scrum } from './Scrum'
 import { usePolling } from './usePolling'
 
 const speakers = { user: '나', assistant: 'Hermes', system: '시스템' }
@@ -292,6 +292,17 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   useLayoutEffect(() => { if (searchOpen) searchField.current?.focus() }, [searchOpen])
   const [revision, setRevision] = useState(0)
   const refresh = useCallback(() => setRevision(current => current + 1), [])
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('online', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('online', refresh)
+    }
+  }, [refresh])
   const onError = useCallback((error: unknown) => {
     if (error instanceof ApiError && [401, 403].includes(error.status)) { logout(); return '세션이 종료되었습니다.' }
     if (error instanceof ApiError && error.status === 409) return '진행 중인 결과를 기다리거나 게시 취소 후 다시 시도해 주세요.'
@@ -316,6 +327,7 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
   const noteResult = usePolling(loadNotes, revision)
   const workshopResult = usePolling(loadWorkshop, revision)
   const workshop = workshopResult.data
+  const pendingScrum = workshop?.scrums.find(scrum => pendingAgendaCount(scrum) > 0)
   const canAsk = Boolean(workshop?.available && !workshopResult.error)
   const tasks = taskResult.data ?? []
   const notes = noteResult.data ?? []
@@ -344,10 +356,10 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
     (item.title + ' ' + item.search).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   ) : entries
 
-  function open(selection: WorkroomSelection, button: HTMLButtonElement) {
+  function open(selection: WorkroomSelection, button: HTMLButtonElement, scrum = workshop?.scrums[0]?.id ?? '') {
     trigger.current = button
     setFromScrum(false)
-    if (selection.kind === 'scrum') setScrumId(workshop?.scrums[0]?.id ?? '')
+    if (selection.kind === 'scrum') setScrumId(scrum)
     setSelected(selection)
   }
   function close() {
@@ -417,6 +429,12 @@ export function Conversation({ token, logout }: { token: string; logout: () => v
           <button type="button" className="secondary logout-button" onClick={logout}>로그아웃</button>
         </div>
       </div>
+      {pendingScrum && <button type="button" className="pending-scrum secondary" aria-haspopup="dialog"
+        onClick={event => open({ kind: 'scrum', id: null }, event.currentTarget, pendingScrum.id)}>
+        <ClipboardCheckIcon aria-hidden="true" />
+        <span><strong>결정 대기 안건 {pendingAgendaCount(pendingScrum)}건</strong><small>{pendingScrum.date} 스크럼</small></span>
+        <ArrowUpRightIcon aria-hidden="true" />
+      </button>}
       <Composer canAsk={canAsk} submit={submit} />
       <section className="work-board" aria-labelledby="work-board-title">
         <div className="board-tools">

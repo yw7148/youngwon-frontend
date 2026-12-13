@@ -9,6 +9,10 @@ import type { Workshop, WorkshopDecision, WorkshopScrum, WorkshopSettings } from
 const actions = { decide: '결정', defer: '보류', start: '작업 시작' }
 type Agenda = WorkshopScrum['items'][number]
 
+export function pendingAgendaCount(scrum: WorkshopScrum) {
+  return preparing(scrum.status) ? 0 : scrum.items.filter(item => !item.decision).length
+}
+
 function Schedule({ token, settings, saved, onError, busy, setBusy }: {
   token: string; settings: WorkshopSettings; saved: (settings: WorkshopSettings) => void
   onError: (error: unknown) => string; busy: boolean; setBusy: (value: boolean) => void
@@ -87,7 +91,9 @@ function DecisionForm({ item, tasks, taskTitle, busy, save, openTask }: {
       {(!decision || decision.action === 'defer') && (action ? (
         <form className="stack-form" onSubmit={submit}>
           <label>{action === 'start' ? 'Hermes에게 보낼 작업 지시' : action === 'defer' ? '보류할 이유' : '결정 내용'}
-            <textarea ref={input} rows={3} required maxLength={4000} value={text} disabled={busy} onChange={event => setText(event.target.value)} />
+            <textarea ref={input} rows={3} required maxLength={4000} value={text} disabled={busy}
+              placeholder={action === 'start' ? '먼저 확인하거나 진행할 일을 적어 주세요.' : undefined}
+              onChange={event => setText(event.target.value)} />
           </label>
           {action === 'start' && <label>연결할 작업<select value={target} disabled={busy} onChange={event => setTarget(event.target.value)}>
             <option value="">새 작업으로 시작</option>
@@ -130,6 +136,7 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
   const retryKey = useRequestKey()
   const scrum = workshop?.scrums.find(entry => entry.id === selectedId) ?? workshop?.scrums[0]
   const canPrepare = Boolean(workshop?.available && !hasError)
+  const pendingCount = scrum ? pendingAgendaCount(scrum) : 0
 
   useLayoutEffect(() => {
     dialog.current?.showModal()
@@ -176,10 +183,6 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
       <article className="work-detail-body">
         <div className="detail-top"><p><LockKeyholeIcon aria-hidden="true" /> 나만 보는 작업실</p><button className="detail-close" aria-label="스크럼 닫기" type="button" disabled={busy} onClick={dismiss}><XIcon aria-hidden="true" /></button></div>
         <h2 ref={heading} tabIndex={-1} id="scrum-heading">비공개 스크럼</h2>
-        <div className="scrum-tools">
-          {workshop && <Schedule token={token} settings={workshop.settings} saved={saveSettings} onError={onError} busy={busy} setBusy={setBusy} />}
-          <button type="button" className="secondary" disabled={busy || !canPrepare} onClick={() => void openNow()}><CalendarDaysIcon aria-hidden="true" /> 지금 열기</button>
-        </div>
         {hasError && <div className="thread-notice">스크럼을 불러오지 못했습니다. <button className="secondary" type="button" onClick={refresh}>다시 불러오기</button></div>}
         {!workshop && !hasError && <p className="helper" role="status">스크럼을 불러오는 중…</p>}
         {workshop && !workshop.available && <p className="helper">현재 새 스크럼을 준비할 수 없습니다.</p>}
@@ -196,15 +199,16 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
             {preparing(scrum.status) && <p className="helper" role="status">동료들이 안건을 검토하고 있습니다.</p>}
             {scrum.status === 'failed' && <p className="helper">모든 발언을 준비하지 못했습니다. 도착한 발언과 원본 메모를 볼 수 있어요.</p>}
             {!scrum.items.length && <p className="scrum-empty">이 스크럼에 남아 있는 안건이 없습니다.</p>}
+            {pendingCount > 0 && <p className="agenda-pending">결정 대기 {pendingCount}건</p>}
             <ol className="scrum-agenda">
-              {scrum.items.map(item => {
+              {[...scrum.items].sort((a, b) => Number(Boolean(a.decision)) - Number(Boolean(b.decision))).map(item => {
                 const memo = notes.find(note => note.id === item.noteId)?.memo
                 return <li key={scrum.id + item.noteId} className="agenda-item">
                   <div className="section-heading">
                     <h3>{memo?.trim().split('\n')[0].slice(0, 120) || '메모 #' + item.noteId}</h3>
                     <button type="button" className="secondary" disabled={busy} onClick={() => openNote(item.noteId)}>원본 메모 <ArrowUpRightIcon aria-hidden="true" /></button>
                   </div>
-                  {item.messages.length > 0 ? <ol className="colleague-opinions">{item.messages.map(message => <Opinion key={message.id} message={message} />)}</ol>
+                  {item.messages.length > 0 ? <ol className="colleague-opinions" aria-label="동료 의견">{item.messages.map(message => <Opinion key={message.id} message={message} />)}</ol>
                     : <p className="helper">도착한 스크럼 발언이 없습니다.</p>}
                   {!preparing(scrum.status) && <DecisionForm item={item} tasks={tasks} taskTitle={taskTitle} busy={busy}
                     save={(action, text, requestId, task) => decide(scrum, item.noteId, action, text, requestId, task)}
@@ -214,6 +218,10 @@ export function Scrum({ token, workshop, hasError, tasks, notes, selectedId, sel
             </ol>
           </>
         )}
+        <div className="scrum-tools">
+          {workshop && <Schedule token={token} settings={workshop.settings} saved={saveSettings} onError={onError} busy={busy} setBusy={setBusy} />}
+          <button type="button" className="secondary" disabled={busy || !canPrepare} onClick={() => void openNow()}><CalendarDaysIcon aria-hidden="true" /> 지금 열기</button>
+        </div>
         <p role="status">{status}</p>
       </article>
     </dialog>
