@@ -172,8 +172,9 @@ requires an explicitly registered preview callback and Gateway CORS origin.
 Run the CI browser flow locally with Node 24:
 
 ```sh
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run test:browser --workspace=devhub-frontend
+npm run test:pwa --workspace=devhub-frontend
 ```
 
 The script launches an isolated, synthetic loopback API and Vite server with a
@@ -188,6 +189,11 @@ backend implementation locally, build the coordinated DevHub backend and set
 `DEVHUB_BACKEND_DIR` to its `backend` directory. The script will start it with
 a fresh temporary SQLite database and synthetic Hermes server, never an existing
 DB or real account.
+
+The PWA test uses a 320px WebKit viewport and a loopback OIDC issuer. It verifies
+the install metadata, S256 PKCE callback, three opinions, defer/start saves and
+reload persistence. Native Home Screen installation and the production Google
+login still need an iPhone smoke test.
 
 Optional `DEVHUB_CAPTURE_DIR` writes **synthetic-only** desktop/mobile captures
 and public projection previews; `DEVHUB_CHROME` can specify an installed Chrome.
