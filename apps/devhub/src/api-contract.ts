@@ -20,7 +20,7 @@ export type Task<Id extends TaskId = number> = RecentTask<Id> & {
   created: string | null
   messages?: TaskMessage<Id>[]
   publication?: PublicNote
-}
+} & WorktableClassification
 
 export type TaskSubmission = { task: TaskId | null; message: string }
 export type AcceptedTask<Id extends TaskId = number> = { id: Id }
@@ -28,10 +28,16 @@ export type AcceptedTask<Id extends TaskId = number> = { id: Id }
 // Worktable contract coordinated with the DevHub backend owner.
 export type PublicationInput = { title: string; memo: string; link: string | null }
 export type PublicNote = PublicationInput & { id: string; publishedAt: string }
+export type WorktableCategory = 'development' | 'design' | 'research' | 'operations' | 'planning' | 'other'
+export type WorktableClassification = {
+  title?: string | null
+  category?: WorktableCategory | null
+  categorySource?: 'ai' | 'manual' | null
+}
 export type PrivateNote<Id extends TaskId = number> = {
   id: Id
   memo: string
   createdAt: string
   updatedAt: string
   publication?: PublicNote
-}
+} & WorktableClassification

@@ -18,6 +18,15 @@ when the backend contract changes.
 - `GET /api/notes` lists private notes; `POST /api/notes` creates one with `{memo}`.
   `PUT /api/notes/{id}` edits it and `DELETE /api/notes/{id}` deletes it (409
   while published).
+- The administrator composer sends `{memo, mode, requestId, roles?, classify?}` when creating a note.
+  Record mode starts without model calls. Discussion and development request colleague opinions
+  and AI categorization. A record can opt in to categorization without requesting colleagues.
+- Private notes and tasks carry `category` and `categorySource`. A manual override uses
+  `PUT /api/{notes|tasks}/{id}/category`. Public publication fields stay independent.
+- The board polls the workshop inbox for unread author avatars. When a note opens,
+  the thread focuses its first unread opinion. It submits fully displayed opinion IDs
+  to `PUT /api/workshop/notes/{id}/read` using `{messageIds}`. Drafts, hidden tabs,
+  the note board, and Scrum excerpts do not send read acknowledgments.
 - Owner-only `PUT /api/tasks/{id}/publication` and
   `PUT /api/notes/{id}/publication` accept separately authored
   `{title, memo, link}` and return a public note. DELETE on that route
@@ -128,7 +137,8 @@ Unexpected upstream failures and missing module errors log only fixed stage name
 The browser loads this module only after a successful owner authorization,
 revokes the temporary module URL, and unmounts the workroom on logout, expiry,
 or authorization failure. Tokens, unsaved drafts and task responses are not persisted in browser
-storage. A refresh requires reauthentication by design; saved tasks, notes and
+storage. Only the composer's mode, participants and classification preference are
+stored locally. A refresh requires reauthentication by design; saved tasks, notes and
 publications persist on the server. The public bundle includes only the anonymous home and the login gate.
 
 The Gateway must enforce owner authorization on **all** private endpoints,
@@ -156,9 +166,11 @@ npm run test:browser --workspace=devhub-frontend
 The script launches an isolated, synthetic loopback API and Vite server with a
 fixture-only owner key. It tests login, opening an actual task response,
 follow-up and new task submission, polling, private note creation/search/edit/
-delete, preview before any publication request, explicit publish/edit/unpublish
-for tasks and notes, anonymous isolation, reload/re-login persistence, keyboard
-focus, mobile touch and logout. CI uses the contract fixture; to test the real
+delete, categorization and manual overrides, explicit execution, IME, preview
+before publication, explicit publish/edit/unpublish for tasks and notes,
+anonymous isolation, and reload/re-login persistence. It also covers visibility-based
+read acknowledgment, retry, synchronization across browser contexts, keyboard,
+mobile touch and dark mode. CI uses the contract fixture; to test the real
 backend implementation locally, build the coordinated DevHub backend and set
 `DEVHUB_BACKEND_DIR` to its `backend` directory. The script will start it with
 a fresh temporary SQLite database and synthetic Hermes server, never an existing

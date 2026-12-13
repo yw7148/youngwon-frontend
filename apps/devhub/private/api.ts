@@ -1,9 +1,7 @@
 import { parse, stringify } from 'lossless-json'
 import { apiOrigin } from '../src/public-api'
-import type { TaskId, AcceptedTask, Summary, Task, TaskState, TaskSubmission, PrivateNote, PublicNote, PublicationInput } from '../src/api-contract'
-import type { ColleagueRole, Workshop, WorkshopDecision, WorkshopScrum, WorkshopSettings, WorkshopThread } from './workshop-contract'
-
-export type { Summary, Task } from '../src/api-contract'
+import type { TaskId, AcceptedTask, Task, TaskState, TaskSubmission, PrivateNote, PublicNote, PublicationInput, WorktableCategory } from '../src/api-contract'
+import type { ColleagueRole, NoteSubmission, Workshop, WorkshopDecision, WorkshopScrum, WorkshopSettings, WorkshopThread, WorkshopUnread } from './workshop-contract'
 
 export const labels = {
   running: '진행 중',
@@ -27,10 +25,6 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       return /^-?\d+$/.test(value) && !Number.isSafeInteger(number) ? BigInt(value) : number
     },
   }) as T
-}
-
-export function getSummary(token: string, signal: AbortSignal) {
-  return request<Summary<TaskId>>('/api/summary', { headers: { Authorization: 'Bearer ' + token }, signal })
 }
 
 export function getTasks(token: string, signal?: AbortSignal) {
@@ -59,11 +53,18 @@ export function getNotes(token: string, signal?: AbortSignal) {
   return authorized<PrivateNote<TaskId>[]>(token, '/api/notes', 'GET', undefined, signal)
 }
 
-export function saveNote(token: string, id: TaskId | null, memo: string, colleagueRequestId?: string) {
-  return authorized<PrivateNote<TaskId>>(token, id === null ? '/api/notes' : '/api/notes/' + id,
-    id === null ? 'POST' : 'PUT', colleagueRequestId && id === null
-      ? { memo, colleagues: true, requestId: colleagueRequestId }
-      : { memo })
+export function createNote(token: string, submission: NoteSubmission) {
+  return authorized<PrivateNote<TaskId>>(token, '/api/notes', 'POST', submission)
+}
+
+export function saveNote(token: string, id: TaskId, memo: string) {
+  return authorized<PrivateNote<TaskId>>(token, '/api/notes/' + id, 'PUT', { memo })
+}
+
+export function saveCategory(token: string, source: Source, category: WorktableCategory | null) {
+  return authorized<{ category: WorktableCategory | null; categorySource: 'manual' }>(
+    token, '/api/' + source.kind + '/' + source.id + '/category', 'PUT', { category },
+  )
 }
 
 export function deleteNote(token: string, id: TaskId) {
@@ -93,8 +94,8 @@ export function askColleagues(token: string, note: TaskId, text: string, request
   return authorized<WorkshopThread>(token, threadPath(note) + '/messages', 'POST', { text, requestId, role })
 }
 
-export function markThreadRead(token: string, note: TaskId, messageId: string) {
-  return authorized<{ unread: number }>(token, threadPath(note) + '/read', 'PUT', { messageId })
+export function markThreadRead(token: string, note: TaskId, messageIds: string[]) {
+  return authorized<WorkshopUnread>(token, threadPath(note) + '/read', 'PUT', { messageIds })
 }
 
 export function saveWorkshopSettings(token: string, settings: Pick<WorkshopSettings, 'enabled' | 'time'>) {
