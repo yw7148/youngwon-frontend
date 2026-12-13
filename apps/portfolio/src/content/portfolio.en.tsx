@@ -1,3 +1,4 @@
+import contentImages from "../../content-images.json";
 import { Icons } from "@/components/icons";
 import type { PortfolioData } from "./schema";
 import {
@@ -21,7 +22,7 @@ export const portfolioEn = {
     "Kotlin/Spring backend engineer who defines problems and establishes design criteria to solve them.",
   summary:
     "I build backends with Kotlin and Spring. I design how data flows between systems, define what each system owns, and verify that existing users can keep using the service after changes roll out.",
-  avatarUrl: "https://assets.youngwon.me/portfolio/youngwon.634abc7de15685835b60d0499e7ca9121018e71cfcef003f876e791da4ec2c58.png",
+  avatarUrl: contentImages["youngwon.png"],
   labels: {
     about: "About",
     experience: "Experience",
