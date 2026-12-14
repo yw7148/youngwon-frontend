@@ -287,7 +287,8 @@ JSON-RPC 배치, 서버 세션 및 구형 GET SSE 엔드포인트는 비활성�
 운영 공개 검토 때 함께 확인하세요. 이 변경은 프리뷰 보호와 방화벽 설정을
 유지합니다.
 
-배포 함수 회귀 검사는 Node 24에서 실행합니다.
+표준 CI의 지도 회귀는 Node 24 배포 함수 검사를 먼저 실행합니다. 함수만
+검사하려면 다음 명령을 사용할 수 있습니다.
 
 ```sh
 npm run test:server-map-function --workspace=devhub-frontend
