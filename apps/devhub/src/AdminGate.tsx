@@ -26,7 +26,9 @@ async function authorize(token: string, signal: AbortSignal): Promise<AdminModul
   const response = await fetch('/api/admin-ui', {
     headers: { Authorization: 'Bearer ' + token },
     cache: 'no-store',
+    credentials: 'omit',
     redirect: 'error',
+    referrerPolicy: 'no-referrer',
     signal,
   })
   if (!response.ok || !response.headers.get('content-type')?.includes('javascript')) {
@@ -50,7 +52,9 @@ async function verifyRenewedAccess(token: string, signal: AbortSignal) {
     method: listTasks.method,
     headers: { Authorization: 'Bearer ' + token },
     cache: 'no-store',
+    credentials: 'omit',
     redirect: 'error',
+    referrerPolicy: 'no-referrer',
     signal,
   })
   await response.body?.cancel()

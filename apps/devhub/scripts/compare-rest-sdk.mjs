@@ -28,16 +28,24 @@ const token = 'synthetic-owner'
 const access = { getToken: () => token, rejected: () => assert.fail('Unexpected authentication rejection') }
 const signal = new AbortController().signal
 const baseUrl = 'http://127.0.0.1'
-let requests = [], payload, status = 200
+let requests = [], payload, status = 200, waitForAbort = false
 const fetch = async (url, init) => {
   const request = url instanceof Request ? url : new Request(new URL(url, baseUrl), init)
+  const authorization = request.headers.get('Authorization')
   requests.push({
     url: new URL(request.url).pathname, method: request.method, cache: request.cache, redirect: request.redirect,
-    authorization: request.headers.get('Authorization'), contentType: request.headers.get('Content-Type'),
+    credentials: request.credentials, referrerPolicy: authorization ? request.referrerPolicy : undefined,
+    authorization, contentType: request.headers.get('Content-Type'),
     body: request.body ? parse(await request.text(), null, {
       parseNumber: text => /^-?\d+$/.test(text) && !Number.isSafeInteger(Number(text)) ? BigInt(text) : Number(text),
     }) : null,
   })
+  if (waitForAbort) {
+    request.signal.throwIfAborted()
+    return new Promise((_, reject) => {
+      request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true })
+    })
+  }
   return new Response(stringify(payload), { status })
 }
 
@@ -111,21 +119,50 @@ try {
     await compare(() => workroom[frontend](access, ...args), () => admin[sdk]({ token, ...options }), data, httpStatus)
   }
 
-  for (const [httpStatus, reason] of [[201, 'unexpected-status'], [200, 'invalid-body']]) {
-    requests = []
-    payload = {}
-    status = httpStatus
-    await assert.rejects(publicApi.getPublicNotes(signal), { message: '공개 메모를 불러오지 못했습니다.' })
-    await assert.rejects(anonymous.listPublicNotes({ signal }), error => {
-      assert.ok(error instanceof DevhubProtocolError)
-      assert.equal(error.reason, reason)
-      assert.equal(error.response.status, httpStatus)
-      assert.equal(error.response.bodyUsed, false)
-      return true
-    })
-    assert.equal(requests.length, 2)
-    assert.deepEqual(requests[0], requests[1])
+  for (const [frontend, sdk, frontendError] of [
+    [() => publicApi.getPublicNotes(signal), () => anonymous.listPublicNotes({ signal }),
+      () => ({ message: '공개 메모를 불러오지 못했습니다.' })],
+    [() => workroom.getTasks(access, signal), () => admin.listTasks({ token, signal }),
+      httpStatus => ({ status: httpStatus })],
+  ]) {
+    for (const [httpStatus, reason] of [[201, 'unexpected-status'], [200, 'invalid-body']]) {
+      requests = []
+      payload = {}
+      status = httpStatus
+      await assert.rejects(frontend(), frontendError(httpStatus))
+      await assert.rejects(sdk(), error => {
+        assert.ok(error instanceof DevhubProtocolError)
+        assert.equal(error.reason, reason)
+        assert.equal(error.response.status, httpStatus)
+        assert.equal(error.response.bodyUsed, false)
+        return true
+      })
+      assert.equal(requests.length, 2)
+      assert.deepEqual(requests[0], requests[1])
+    }
   }
+
+  requests = []
+  const impreciseId = Number(9007199254740993n)
+  await assert.rejects(workroom.deleteNote(access, impreciseId), RangeError)
+  await assert.rejects(async () => admin.deleteNote({ token, id: impreciseId }), RangeError)
+  await assert.rejects(workroom.sendTask(access, impreciseId, '합성 작업'), RangeError)
+  await assert.rejects(async () => admin.submitTask({ token, body: { task: impreciseId, message: '합성 작업' } }), RangeError)
+  assert.equal(requests.length, 0)
+
+  waitForAbort = true
+  for (const read of [
+    signal => workroom.getTasks(access, signal),
+    signal => admin.listTasks({ token, signal }),
+  ]) {
+    const controller = new AbortController()
+    const pending = read(controller.signal)
+    controller.abort()
+    await assert.rejects(pending, { name: 'AbortError' })
+  }
+  waitForAbort = false
+  assert.equal(requests.length, 2)
+  assert.deepEqual(requests[0], requests[1])
 
   for (const httpStatus of [401, 403, 503]) {
     requests = []

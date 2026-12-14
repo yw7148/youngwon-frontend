@@ -25,6 +25,7 @@ export async function adminUI(method, authorization, apiOrigin, bundlePath) {
       headers: { Authorization: authorization, 'Cache-Control': 'no-store' },
       redirect: 'error',
       cache: 'no-store',
+      credentials: 'omit',
       signal: AbortSignal.timeout(10_000),
     })
     await response.body?.cancel()

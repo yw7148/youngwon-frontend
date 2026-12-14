@@ -28,11 +28,11 @@ let decisionRequests = 0
 let forbiddenTokenNumber = Infinity
 const silentRequests = []
 const notes = ['합성 모바일 진행 안건', '합성 모바일 보류 안건'].map((memo, index) => ({
-  id: BigInt(index + 1), memo, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  id: BigInt(index + 1), memo, title: '', category: null, categorySource: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
 }))
 const tasks = []
 const workshop = createWorkshopFixture((_, text) => {
-  const task = { id: 1, state: 'running', created: null, messages: [{ task: 1, role: 'user', content: text }] }
+  const task = { id: 1, state: 'running', title: '', category: null, categorySource: null, created: null, messages: [{ task: 1, role: 'user', content: text }] }
   tasks.push(task)
   return task
 })

@@ -61,10 +61,12 @@ test('administrator reads and writes preserve int64 task IDs', async t => {
     assert.equal(requestPath(url), '/api/tasks')
     assert.equal(new Headers(options.headers).get('authorization'), 'Bearer synthetic-owner')
     assert.equal(options.cache, 'no-store')
+    assert.equal(options.credentials, 'omit')
     assert.equal(options.redirect, 'error')
+    assert.equal(options.referrerPolicy, 'no-referrer')
     if (options.method === 'GET') {
       assert.equal(options.signal, signal)
-      return new Response('[{"id":9007199254740993,"state":"running","created":null},{"id":7,"state":"completed","created":null}]')
+      return new Response('[{"id":9007199254740993,"state":"running","title":"","category":null,"categorySource":null,"created":null},{"id":7,"state":"completed","title":"","category":null,"categorySource":null,"created":null}]')
     }
     assert.equal(options.method, 'POST')
     assert.equal(new Headers(options.headers).get('content-type'), 'application/json')
@@ -104,6 +106,46 @@ test('administrator errors keep the status, avoid replay, and ignore stale abort
 
   await assert.rejects(adminApi.getTasks({ ...access, getToken: () => undefined }), { status: 401 })
   assert.equal(fetch.mock.callCount(), 3)
+})
+
+test('unsafe, fractional, and rounded IDs cannot issue administrator writes', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => assert.fail('An invalid ID reached fetch'))
+  const access = { getToken: () => 'synthetic-owner', rejected: () => assert.fail('Unexpected authentication rejection') }
+  const requestId = '86b0095e-f6bb-4b81-a73f-ceba8dc22b29'
+  for (const id of [Number(9007199254740993n), 1.25, NaN, Infinity]) {
+    await assert.rejects(adminApi.deleteNote(access, id), RangeError)
+    await assert.rejects(adminApi.sendTask(access, id, '합성 작업'), RangeError)
+    await assert.rejects(adminApi.saveScrumDecision(access, requestId, 1, {
+      action: 'start', text: '합성 작업', requestId, task: id,
+    }), RangeError)
+  }
+  await assert.rejects(adminApi.retryWorkshopJob(access, Number(9007199254740993n), requestId), TypeError)
+  await assert.rejects(adminApi.markThreadRead(access, 1, [Number(9007199254740993n)]), TypeError)
+  assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('administrator responses validate operation status, shape and raw int64 tokens', async t => {
+  const access = { getToken: () => 'synthetic-owner', rejected: () => assert.fail('Unexpected authentication rejection') }
+  let response = new Response('{}', { status: 201 })
+  t.mock.method(globalThis, 'fetch', async () => response)
+  await assert.rejects(adminApi.getTasks(access), { status: 201 })
+  assert.equal(response.bodyUsed, false)
+
+  response = new Response('{}')
+  await assert.rejects(adminApi.getTasks(access), { status: 200 })
+  const task = id => `{"id":${id},"state":"running","title":"","category":null,"categorySource":null,"created":null}`
+  for (const token of ['9007199254740993.0', '9007199254740991.1', '9.007199254740993e15', '9223372036854775808']) {
+    response = new Response('[' + task(token) + ']')
+    await assert.rejects(adminApi.getTasks(access), { status: 200 })
+  }
+  response = new Response('[{"id":1,"state":"running","title":"","category":null,"categorySource":null,"created":null,' +
+    '"messages":[{"task":9007199254740993.0,"role":"user","content":"합성"}]}]')
+  await assert.rejects(adminApi.getTasks(access), { status: 200 })
+
+  response = new Response('{"id":9007199254740993}', { status: 202 })
+  await assert.rejects(adminApi.getTasks(access), { status: 202 })
+  response = new Response('{"id":9007199254740993}', { status: 202 })
+  assert.deepEqual(await adminApi.sendTask(access, 9007199254740993n, '합성 작업'), { id: 9007199254740993n })
 })
 
 test('notes preserve idempotent deletion and distinguish missing and invalid update IDs', async t => {
