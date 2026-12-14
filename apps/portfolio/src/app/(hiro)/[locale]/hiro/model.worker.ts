@@ -1,10 +1,12 @@
-import { env, pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
+import { env, LogLevel, pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
 import type { ModelReply, ModelRequest } from "./model-protocol";
 
 env.allowLocalModels = false;
 env.useBrowserCache = false;
 env.useFSCache = false;
 env.useCustomCache = false;
+env.useWasmCache = false;
+env.logLevel = LogLevel.NONE;
 const wasm = env.backends.onnx.wasm;
 if (wasm) {
   wasm.numThreads = 1;

@@ -118,15 +118,16 @@ async function desktop() {
     await page.locator("details[open] blockquote").filter({ hasText: marker }).waitFor();
 
     if (testRealModel) {
-      await resume.fill(`Fixed a bug that caused customers to pay twice. ${marker}`);
-      await requirements.fill("Prevent duplicate charges");
+      await resume.fill(`Built a service that sends text messages to phones.\n${marker}`);
+      await requirements.fill("Developed SMS notifications");
       await compare.click();
       await page.getByText("No related excerpt found", { exact: true }).waitFor();
       await model.click();
       await page.getByText("Keywords + AI similarity", { exact: true }).waitFor({ timeout: 125_000 });
       await page.getByText("Similar meaning", { exact: true }).waitFor();
-      await page.locator("details[open] blockquote").filter({ hasText: "customers to pay twice" }).waitFor();
+      await page.locator("details[open] blockquote").filter({ hasText: "sends text messages to phones" }).waitFor();
       assert.ok(traffic.some(({ url }) => url.includes("huggingface.co") && url.includes(".onnx")), "full model binary must be requested");
+      await capture(page, "hiro-en-ai.png");
     }
 
     const blockModel = (route) => route.abort();
