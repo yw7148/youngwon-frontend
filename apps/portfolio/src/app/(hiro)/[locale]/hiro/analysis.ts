@@ -97,12 +97,16 @@ export function validate(resume: string, requirements: string) {
 
 type Match = { passage: Passage; overlap: number; rank: number; similarity: number };
 
-function isTitle(text: string, wordCount: number) {
-  if (wordCount > 10 || /[.!?。]$/u.test(text)) return false;
-  const segments = text.split(/\s+(?:[·|–—]|at)\s+/iu);
-  return segments.length > 1 && segments.some((segment) =>
-    /(?:\b(?:engineer|designer|analyst|manager|developer|architect|consultant|specialist|lead|director|intern)|엔지니어|개발자|디자이너|분석가|매니저|연구원|인턴)$/iu.test(segment),
-  );
+function isTitle(text: string) {
+  // Work verbs distinguish an account of experience from a company/role label.
+  if (/\b(?:built|led|ran|wrote|designed|developed|managed|maintained|implemented|deployed|operated|supported|improved|reduced|created|delivered|worked|collaborated)\b|[가-힣](?:했습니다|하였습니다|했다|했어요|했음|하였다)(?=\P{L}|$)/iu.test(text)) {
+    return false;
+  }
+
+  return text.split(/\s+(?:[·|–—]|at)\s+/iu).some((part) => {
+    const label = part.replace(/[.!?。]+$/u, "").replace(/(?:\s*[（(][^()（）]*[)）])+\s*$/u, "").trim();
+    return /(?:\b(?:engineer|designer|analyst|manager|developer|architect|consultant|specialist|lead|director|intern)|엔지니어|개발자|디자이너|분석가|매니저|연구원|인턴)(?:\s+(?:[ivx]+|\d+))?$/iu.test(label);
+  });
 }
 
 function findEvidence(matches: Match[]): Evidence[] {
@@ -155,7 +159,7 @@ export function reviewResume(resume: string, requirements: string, language: Lan
   const passages = getPassages(resume);
   const byPassage = passages.flatMap((passage, index) => {
     const wordCount = tokens(passage.text).length;
-    if (isTitle(passage.text, wordCount)) return [];
+    if (isTitle(passage.text)) return [];
     return [{ passage, index, terms: meaningfulTerms(passage.text), wordCount }];
   });
   const frequencies = new Map<string, number>();

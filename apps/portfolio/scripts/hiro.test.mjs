@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   getPassages, getRequirements, MAX_REQUIREMENTS, MAX_RESUME, reviewResume, validate,
 } from "../src/app/(hiro)/[locale]/hiro/analysis.ts";
-import { isReadablePdfText, joinPdfText } from "../src/app/(hiro)/[locale]/hiro/pdf-text.ts";
+import { hasDamagedPdfText, hasReadablePdfText, joinPdfText } from "../src/app/(hiro)/[locale]/hiro/pdf-text.ts";
 import { examples } from "../src/app/(hiro)/[locale]/hiro/examples.ts";
 
 test("fictional examples produce distinct evidence and questions, with checked source offsets", () => {
@@ -68,9 +68,11 @@ test("PDF text preserves explicit spaces, glyph runs, mixed scripts and line bre
   ];
   assert.equal(joinPdfText(items, 80), "결제 승인 API\nKotlin과 Spring");
   assert.equal(joinPdfText(items, 10), null);
-  assert.ok(isReadablePdfText("Kotlin과 결제 시스템"));
-  assert.ok(!isReadablePdfText("‹°¨\u001c"));
-  assert.ok(!isReadablePdfText("Korean text \ufffd"));
+  assert.ok(hasReadablePdfText("Kotlin과 결제 시스템"));
+  assert.ok(!hasReadablePdfText("— • ※"));
+  assert.ok(!hasDamagedPdfText("— • ※"));
+  assert.ok(hasDamagedPdfText("‹°¨\u001c"));
+  assert.ok(hasDamagedPdfText("Korean text \ufffd"));
 });
 
 test("company and role labels do not become evidence, including when the title names the technology", () => {
@@ -86,4 +88,23 @@ test("company and role labels do not become evidence, including when the title n
 
   const [measured] = reviewResume("응답 시간을 33% 줄였습니다.", "응답 시간 단축", "ko");
   assert.match(measured.question, /단축’ 요건과 관련해/u);
+});
+
+test("location qualifiers and company-prefixed job titles never stand in for Kubernetes work", () => {
+  const titles = [
+    "오빗카트 · 백엔드 엔지니어 (서울 오피스)",
+    "가상 기업 백엔드 플랫폼 엔지니어",
+    "Northern Lights — Senior Platform Engineer II (Toronto).",
+    "Kubernetes 엔지니어 (재택) (임시)",
+  ];
+  for (const title of titles) {
+    assert.deepEqual(reviewResume(title, "Kubernetes 운영", "ko", [[0.99]])[0].evidence, [], title);
+  }
+
+  const fullExperience = "Deployed Kubernetes clusters as a backend engineer at a startup";
+  assert.equal(reviewResume(fullExperience, "Kubernetes operations", "en")[0].evidence[0].text, fullExperience);
+  const sms = "사용자의 휴대전화로 문자 메시지를 보내는 서비스를 개발했습니다.";
+  const review = reviewResume(`${titles[0]}\n${sms}`, "Developed SMS notifications", "ko", [[0.82, 0.622012]]);
+  assert.equal(review[0].evidence[0].text, sms);
+  assert.equal(review[0].evidence[0].kind, "semantic");
 });

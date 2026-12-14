@@ -87,6 +87,30 @@ export async function runRealModel(browser, baseUrl, storage, capture, marker) {
 
     await resume.fill(`${originalResume}\n${marker}Resume`);
     await requirements.fill(`${originalRequirements}\n${marker}Requirement`);
+
+    const blocked = [];
+    const modelRequests = [];
+    const observeRequest = (request) => {
+      if (/huggingface\.co|\.hf\.co/u.test(request.url())) modelRequests.push(request.url());
+    };
+    const refuseRuntime = (route) => {
+      blocked.push(new URL(route.request().url()).pathname);
+      return route.abort("blockedbyclient");
+    };
+    context.on("request", observeRequest);
+    await context.route("https://cdn.jsdelivr.net/**", refuseRuntime);
+    const blockedAt = performance.now();
+    const blockedFrom = network.finished.length;
+    await model.click();
+    await page.getByText("이 기기에서 모델을 실행할 수 없었습니다.", { exact: false }).waitFor({ timeout: 15_000 });
+    await page.getByText("문구 대조", { exact: true }).waitFor();
+    assert.ok(blocked.some((url) => url.endsWith(".mjs")));
+    assert.deepEqual(modelRequests, []);
+    assert.equal(network.sample(blockedFrom).bytes, 0);
+    await context.unroute("https://cdn.jsdelivr.net/**", refuseRuntime);
+    context.off("request", observeRequest);
+    console.log(`Runtime CDN blocked: ${JSON.stringify({ seconds: Number(((performance.now() - blockedAt) / 1000).toFixed(2)), requests: modelRequests.length, bytes: 0 })}`);
+
     const results = [];
 
     async function run() {
@@ -115,13 +139,30 @@ export async function runRealModel(browser, baseUrl, storage, capture, marker) {
     assert.match(await sms.locator("blockquote").innerText(), /문자 메시지를 보내는 서비스/u);
     await capture(page, "hiro-ko-ai-reuse.png");
 
-    assert.equal(network.workerSessions.size, 1, "completed comparisons must reuse one dedicated worker");
+    assert.equal(network.workerSessions.size, 2, "after retrying, all completed comparisons must reuse the second worker");
     assert.ok(network.finished.some(({ url, bytes, scope }) => scope !== "page" && assetHost.test(url) && bytes > 100_000_000), "CDP must observe model bytes in the worker");
     assert.ok(results[0].bytes > 100_000_000, JSON.stringify(results));
     assert.equal(results[1].downloads, 0);
     assert.equal(results[1].bytes, 0);
     assert.equal(results[2].downloads, 0);
     assert.equal(results[2].bytes, 0);
+
+    for (const title of ["오빗카트 · 백엔드 엔지니어 (서울 오피스)", "가상 기업 백엔드 플랫폼 엔지니어"]) {
+      await resume.fill(title);
+      await requirements.fill("Kubernetes 운영");
+      const from = network.finished.length;
+      await model.click();
+      await page.getByText("문구 + AI 의미 비교", { exact: true }).waitFor();
+      await page.getByText("관련 원문을 찾지 못했어요", { exact: true }).waitFor();
+      assert.equal(await page.locator("blockquote").count(), 0);
+      assert.equal(network.sample(from).bytes, 0);
+    }
+    const experience = "Deployed and operated production Kubernetes clusters";
+    await resume.fill(experience);
+    await model.click();
+    await page.getByText("문구 + AI 의미 비교", { exact: true }).waitFor();
+    assert.equal(await page.locator("blockquote").innerText(), experience);
+
     assert.ok((await Promise.all(requestChecks)).every((leak) => !leak));
     assert.deepEqual(network.leaks, []);
     assert.deepEqual(consoleLeaks, []);
@@ -147,7 +188,7 @@ export async function runModelRaces(browser, baseUrl, pdfBytes) {
       window.Worker = class extends EventTarget {
         constructor(url, options) {
           super();
-          if (!url.toString().includes("turbopack-worker")) return new NativeWorker(url, options);
+          if (options?.name !== "hiro-model") return new NativeWorker(url, options);
           window.hiroTestWorkers.push(this);
         }
         addEventListener(type, callback, options) {
@@ -205,7 +246,10 @@ export async function runModelRaces(browser, baseUrl, pdfBytes) {
     });
     await model.click();
     await stop.waitFor();
-    await file.setInputFiles({ name: "slow.pdf", mimeType: "application/pdf", buffer: pdfBytes });
+    await Promise.all([
+      page.waitForRequest("**/hiro-korean-cmaps.json", { timeout: 10_000 }),
+      file.setInputFiles({ name: "slow.pdf", mimeType: "application/pdf", buffer: pdfBytes }),
+    ]);
     await requestStarted;
     assert.ok(await terminated(2));
     await page.getByRole("button", { name: "Cancel PDF import" }).click();
@@ -269,7 +313,10 @@ export async function runModelRaces(browser, baseUrl, pdfBytes) {
       await new Promise((resolve) => { finishResetPdf = resolve; });
       await route.continue().catch(() => {});
     });
-    await file.setInputFiles({ name: "reset.pdf", mimeType: "application/pdf", buffer: pdfBytes });
+    await Promise.all([
+      page.waitForRequest("**/hiro-korean-cmaps.json", { timeout: 10_000 }),
+      file.setInputFiles({ name: "reset.pdf", mimeType: "application/pdf", buffer: pdfBytes }),
+    ]);
     await resetPdfPending;
     await reset.click();
     finishResetPdf();

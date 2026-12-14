@@ -69,16 +69,23 @@ const koreanLines = [
 ];
 const koreanRequirements = ["결제 승인 시스템 개발", "쿼리 성능 최적화", "운영 장애 대응과 모니터링"];
 
-async function checkKoreanPdf(browser, page) {
+async function printKoreanPdf(browser, pages) {
   const printTab = await browser.newPage();
-  const font = await readFile(new URL("../public/assets/fonts/WantedSansVariable.woff2", import.meta.url));
-  await printTab.setContent(`<!DOCTYPE html><html lang="ko"><meta charset="utf-8">
-    <style>@font-face { font-family: FixtureKorean; src: url(data:font/woff2;base64,${font.toString("base64")}); }
-      body { font-family: Arial, FixtureKorean, sans-serif; }</style>
-    <article>${koreanLines.map((line) => `<p>${line}</p>`).join("")}</article>`);
-  await printTab.evaluate(() => document.fonts.ready);
-  const buffer = await printTab.pdf({ format: "A4" });
-  await printTab.close();
+  try {
+    const font = await readFile(new URL("../public/assets/fonts/WantedSansVariable.woff2", import.meta.url));
+    await printTab.setContent(`<!DOCTYPE html><html lang="ko"><meta charset="utf-8">
+      <style>@font-face { font-family: FixtureKorean; src: url(data:font/woff2;base64,${font.toString("base64")}); }
+        body { font-family: Arial, FixtureKorean, sans-serif; } section+section { break-before: page; }</style>
+      ${pages.map((lines) => `<section>${lines.map((line) => `<p>${line}</p>`).join("")}</section>`).join("")}`);
+    await printTab.evaluate(() => document.fonts.ready);
+    return await printTab.pdf({ format: "A4" });
+  } finally {
+    await printTab.close();
+  }
+}
+
+async function checkKoreanPdf(browser, context, page) {
+  const buffer = await printKoreanPdf(browser, [koreanLines]);
   if (captures) {
     await mkdir(captures, { recursive: true });
     await writeFile(path.join(captures, "hiro-korean-chromium-fixture.pdf"), buffer);
@@ -97,8 +104,42 @@ async function checkKoreanPdf(browser, page) {
   }
   await capture(page, "hiro-ko-pdf-evidence.png");
 
+  const decoration = "— • ※";
+  const newerText = "가상B PostgreSQL 인덱스를 재설계했습니다.";
+  const coverPdf = await printKoreanPdf(browser, [[decoration], [koreanLines[1]], [newerText]]);
+  const ordinaryPdf = await printKoreanPdf(browser, [[newerText]]);
+  const ready = page.getByText("PDF 텍스트를 읽었습니다.", { exact: false });
+  const cmapRequests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.includes("cmap")) cmapRequests.push(request.url());
+  });
+  await input.setInputFiles({ name: "decorative-cover.pdf", mimeType: "application/pdf", buffer: coverPdf });
+  await ready.waitFor();
+  assert.equal(await resume.inputValue(), [decoration, koreanLines[1], newerText].join("\n"));
+  await capture(page, "hiro-ko-pdf-cover.png");
+
+  await context.setOffline(true);
+  await input.setInputFiles({ name: "offline.pdf", mimeType: "application/pdf", buffer: ordinaryPdf });
+  await ready.waitFor();
+  assert.equal(await resume.inputValue(), newerText);
+  await context.setOffline(false);
+
+  const refuseMaps = (route) => route.fulfill({ status: 503, body: "unavailable" });
+  await context.route("**/hiro-korean-cmaps.json", refuseMaps);
+  await input.setInputFiles({ name: "unaffected-by-cmap.pdf", mimeType: "application/pdf", buffer: buffer });
+  await ready.waitFor();
+  assert.equal(await resume.inputValue(), koreanLines.join("\n"));
+  assert.deepEqual(cmapRequests, [], "embedded and standard-font PDFs do not request a CMap resource");
+
   const encoding = "UniKS-UTF16-H";
-  await input.setInputFiles({ name: "korean-cmap.pdf", mimeType: "application/pdf", buffer: pdfFixture(koreanLines[1], encoding) });
+  const mappedPdf = pdfFixture(koreanLines[1], encoding);
+  await input.setInputFiles({ name: "required-cmap-503.pdf", mimeType: "application/pdf", buffer: mappedPdf });
+  await page.getByRole("alert").filter({ hasText: "필요한 글자 매핑 데이터를 불러오지 못했습니다" }).waitFor();
+  assert.equal(await resume.inputValue(), koreanLines.join("\n"));
+  assert.deepEqual(cmapRequests, [`${origin}/hiro-korean-cmaps.json`]);
+  await context.unroute("**/hiro-korean-cmaps.json", refuseMaps);
+
+  await input.setInputFiles({ name: "korean-cmap.pdf", mimeType: "application/pdf", buffer: mappedPdf });
   await page.getByText("PDF 텍스트를 읽었습니다.", { exact: false }).waitFor();
   assert.equal(await resume.inputValue(), koreanLines[1]);
 
@@ -109,12 +150,57 @@ async function checkKoreanPdf(browser, page) {
     await input.setInputFiles({ name, mimeType: "application/pdf", buffer });
     await page.getByRole("alert").filter({ hasText: "복사해 이력서 칸에 붙여넣으세요" }).waitFor();
     assert.equal(await resume.inputValue(), koreanLines[1]);
-    assert.equal(await page.getByText("PDF 텍스트를 읽었습니다.", { exact: false }).count(), 0);
+    assert.equal(await ready.count(), 0);
+  }
+
+  const decorationOnly = await printKoreanPdf(browser, [[decoration]]);
+  await input.setInputFiles({ name: "no-readable-body.pdf", mimeType: "application/pdf", buffer: decorationOnly });
+  await page.getByRole("alert").filter({ hasText: "읽을 수 있는 본문을 찾지 못했습니다" }).waitFor();
+  assert.equal(await resume.inputValue(), koreanLines[1]);
+}
+
+async function checkNavigationPrivacy(browser) {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() => {
+      window.hiroRestorations = [];
+      addEventListener("pageshow", (event) => {
+        const elements = [...document.querySelectorAll("textarea")];
+        const file = document.querySelector("input[type=file]");
+        window.hiroRestorations.push({
+          persisted: event.persisted,
+          fields: elements.map(({ value, defaultValue }) => [value, defaultValue]),
+          selectedFiles: file?.files.length ?? 0,
+          markerInResults: /LeavingHIROResume|LeavingHIRORequirement/.test(document.querySelector("main")?.innerText ?? ""),
+        });
+      });
+    });
+    const page = await context.newPage();
+    await page.goto(`${baseUrl}/ko/hiro`);
+    await page.getByRole("textbox", { name: "이력서", exact: true }).fill("PostgreSQL 인덱스를 분석했습니다. LeavingHIROResume");
+    await page.getByRole("textbox", { name: "채용 요건" }).fill("PostgreSQL LeavingHIRORequirement");
+    await page.getByRole("button", { name: "근거 대조하기" }).click();
+    await page.locator("details[open]").filter({ hasText: "LeavingHIRORequirement" }).waitFor();
+    await page.locator("input[type=file]").evaluate((input) => {
+      const files = new DataTransfer();
+      files.items.add(new File(["synthetic"], "LeavingHIROResume.pdf"));
+      input.files = files.files;
+    });
+    await page.getByRole("link", { name: "English" }).click();
+    await page.waitForURL("**/en/hiro");
+    await page.goBack({ waitUntil: "commit" });
+    await page.waitForURL("**/ko/hiro", { waitUntil: "commit" });
+    await page.waitForFunction(() => window.hiroRestorations?.length > 0);
+    const restored = await page.evaluate(() => window.hiroRestorations.at(-1));
+    assert.deepEqual(restored, { persisted: true, fields: [["", ""], ["", ""]], selectedFiles: 0, markerInResults: false });
+    console.log("BFCache pageshow started with empty values, default values, results and file selection.");
+  } finally {
+    await context.close();
   }
 }
 
 async function desktop() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: "chromium", ignoreDefaultArgs: ["--disable-back-forward-cache"] });
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 980 } });
     const page = await context.newPage();
@@ -138,7 +224,7 @@ async function desktop() {
     await page.locator("details[open] blockquote").filter({ hasText: "가입 흐름" }).waitFor();
     assert.notEqual(await page.locator("blockquote").first().innerText(), first);
     const koreanPdfRequests = traffic.length;
-    await checkKoreanPdf(browser, page);
+    await checkKoreanPdf(browser, context, page);
     assert.ok(traffic.slice(koreanPdfRequests).every(({ url, body, method }) => {
       const asset = new URL(url);
       return asset.origin === origin && (asset.pathname.startsWith("/_next/") || asset.pathname === "/hiro-korean-cmaps.json")
@@ -203,12 +289,16 @@ async function desktop() {
     await compare.click();
     await page.locator("details[open] blockquote").filter({ hasText: marker }).waitFor();
 
-    const blockModel = (route) => route.abort();
-    await context.route("https://huggingface.co/**", blockModel);
+    const blockModel = (route) => route.abort("blockedbyclient");
+    const afterPdf = traffic.length;
+    await context.route("https://cdn.jsdelivr.net/**", blockModel);
     await model.click();
     await page.getByText("The model couldn’t run", { exact: false }).waitFor({ timeout: 15_000 });
     await page.getByText("Keyword matching", { exact: true }).waitFor();
-    await context.unroute("https://huggingface.co/**", blockModel);
+    const failureRequests = traffic.slice(afterPdf);
+    assert.ok(failureRequests.some(({ url }) => url.includes("cdn.jsdelivr.net") && url.endsWith(".mjs")));
+    assert.ok(!failureRequests.some(({ url }) => /huggingface\.co|\.hf\.co/u.test(url)));
+    await context.unroute("https://cdn.jsdelivr.net/**", blockModel);
     assert.deepEqual(await storage(context, page), before);
     for (const { url, method, body } of traffic.slice(requestCount)) {
       assert.equal(method, "GET", url);
@@ -229,7 +319,8 @@ async function desktop() {
     await page.reload();
     assert.ok(!(await resume.inputValue()).includes(marker));
     console.log("Desktop Chromium passed (printed Korean PDF, CMaps, offline keyword comparison, model fallback, network, storage and errors).");
-    await runModelRaces(browser, baseUrl, pdfFixture("Fictional PDF input."));
+    await runModelRaces(browser, baseUrl, pdfFixture("Fictional PDF input.", "UniKS-UTF16-H"));
+    await checkNavigationPrivacy(browser);
     if (testRealModel) await runRealModel(browser, baseUrl, storage, capture, marker);
   } finally {
     await browser.close();

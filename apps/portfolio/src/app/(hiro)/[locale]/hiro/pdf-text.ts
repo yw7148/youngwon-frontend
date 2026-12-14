@@ -36,9 +36,13 @@ export function joinPdfText(items: (TextItem | { type: string })[], limit: numbe
   return text.trim();
 }
 
-export function isReadablePdfText(text: string) {
-  return /[\p{L}\p{N}]/u.test(text) && !Array.from(text).some((character) => {
+export function hasDamagedPdfText(text: string) {
+  return Array.from(text).some((character) => {
     if (character === "\t" || character === "\n" || character === "\r") return false;
     return /[\p{Cc}\p{Co}\uFFFD\uFFFE\uFFFF]/u.test(character);
   });
+}
+
+export function hasReadablePdfText(text: string) {
+  return /[\p{L}\p{N}]/u.test(text);
 }

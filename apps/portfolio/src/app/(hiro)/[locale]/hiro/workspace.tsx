@@ -4,6 +4,7 @@ import {
   ArrowDown, ArrowLeft, ArrowRight, ChevronDown, ClipboardList, FileText, Languages,
   RotateCcw, ScanText, ShieldCheck, Sparkles, Upload, X,
 } from "lucide-react";
+import { flushSync } from "react-dom";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   getPassages, getRequirements, MAX_MODEL_PASSAGES, MAX_REQUIREMENTS, MAX_RESUME,
@@ -83,19 +84,13 @@ export function HiroWorkspace({ language }: { language: Language }) {
   }, [disposeModel, stopPdf]);
 
   useEffect(() => {
-    const onPageHide = () => {
-      disposeModel();
-      stopPdf();
-    };
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) reset();
-    };
+    // Clear the rendered inputs and results before the browser takes a BFCache snapshot.
+    const onPageHide = () => flushSync(reset);
     window.addEventListener("pagehide", onPageHide);
-    window.addEventListener("pageshow", onPageShow);
     return () => {
       window.removeEventListener("pagehide", onPageHide);
-      window.removeEventListener("pageshow", onPageShow);
-      onPageHide();
+      disposeModel();
+      stopPdf();
     };
   }, [reset, disposeModel, stopPdf]);
 
@@ -202,7 +197,7 @@ export function HiroWorkspace({ language }: { language: Language }) {
 
     try {
       const cached = modelSession.current;
-      const worker = cached?.worker ?? new Worker(new URL("./model.worker.ts", import.meta.url), { type: "module" });
+      const worker = cached?.worker ?? new Worker(new URL("./model.worker.ts", import.meta.url), { type: "module", name: "hiro-model" });
       const id = ++nextModelRun.current;
       const listeners = new AbortController();
       const options = { signal: listeners.signal };

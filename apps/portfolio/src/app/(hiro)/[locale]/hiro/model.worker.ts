@@ -1,4 +1,5 @@
 import { env, LogLevel, pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
+import { env as runtimeEnv, InferenceSession } from "onnxruntime-web/webgpu";
 import type { ModelReply, ModelRequest } from "./model-protocol";
 
 env.allowLocalModels = false;
@@ -13,6 +14,9 @@ if (wasm) {
   wasm.proxy = false;
 }
 
+// ONNX IR 8, opset 13: one float input, an Identity node and one float output.
+const RUNTIME_PROBE = "CAg6SAoQCgF4EgF5IghJZGVudGl0eRISaGlyb19ydW50aW1lX3Byb2JlWg8KAXgSCgoICAESBAoCCAFiDwoBeRIKCggIARIECgIIAUICEA0=";
+
 let extractor: FeatureExtractionPipeline | undefined;
 
 function reply(message: ModelReply) {
@@ -22,6 +26,14 @@ function reply(message: ModelReply) {
 self.onmessage = async ({ data }: MessageEvent<ModelRequest>) => {
   try {
     if (data.type === "load") {
+      // Initialize the same runtime that Transformers uses before requesting any model files.
+      if (!wasm || runtimeEnv.wasm !== wasm) throw new Error("ONNX runtime mismatch");
+      const probe = await InferenceSession.create(
+        Uint8Array.from(atob(RUNTIME_PROBE), (byte) => byte.charCodeAt(0)),
+        { executionProviders: ["wasm"], logSeverityLevel: 4 },
+      );
+      await probe.release();
+      reply({ id: data.id, type: "progress" });
       extractor = await pipeline<"feature-extraction">("feature-extraction", "Xenova/paraphrase-multilingual-MiniLM-L12-v2", {
         device: "wasm",
         dtype: "q8",
