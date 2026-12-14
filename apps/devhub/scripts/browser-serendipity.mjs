@@ -75,6 +75,13 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: /^선택한 아이디어/ }).first().click()
   await idea.getByRole('heading', { name: '선택한 아이디어' }).waitFor()
   assert.equal(calls.length, 3)
+  await button('다시 섞기').click()
+  const rejected = await waitForCall(3)
+  await rejected.route.fulfill({ status: 400 })
+  await idea.getByText('이 조합을 처리하지 못했어요. 단어를 바꿔 다시 시도해 주세요.').waitFor()
+  assert.equal(await button('다시 시도').count(), 0)
+  await new Promise(resolve => setTimeout(resolve, 500))
+  assert.equal(calls.length, 4)
   console.log('Serendipity browser regression checks passed')
 } finally {
   await browser.close()

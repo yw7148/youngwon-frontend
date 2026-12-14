@@ -7,7 +7,9 @@ const gateway = import.meta.env.VITE_DEVHUB_SERENDIPITY_GATEWAY_ORIGIN
 export type Idea = { title: string; description: string; model: string }
 
 export class IdeaRequestError extends Error {
-  constructor(message: string, readonly retryAt = 0) { super(message) }
+  constructor(message: string, readonly retryAt = 0, readonly retryable = true) {
+    super(message)
+  }
 }
 
 export function readIdea(input: unknown): Idea | null {
@@ -54,7 +56,7 @@ function requestIdea(words: Trio) {
       throw limited()
     }
     if (response.status === 503) throw Error('지금은 아이디어를 완성하지 못했어요.')
-    if (response.status === 400) throw Error('이 조합을 처리하지 못했어요. 단어를 바꿔 다시 시도해 주세요.')
+    if (response.status === 400) throw new IdeaRequestError('이 조합을 처리하지 못했어요. 단어를 바꿔 다시 시도해 주세요.', 0, false)
     if (!response.ok) throw Error('아이디어 생성 서버에 연결하지 못했어요.')
     const idea = readIdea(await response.json())
     if (!idea) throw Error('아이디어 응답을 확인하지 못했어요.')

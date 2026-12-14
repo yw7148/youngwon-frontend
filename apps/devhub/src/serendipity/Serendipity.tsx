@@ -17,7 +17,7 @@ const panelTitles = {
 
 type Selection = { words: Trio; locks: Trio<boolean>; cloud: Keyword[]; idea?: Idea }
 type Board = { selection: Selection; previous: Selection[]; recent: Trio[]; round: number; ready: boolean }
-type Generation = { key: string; idea: Idea } | { key: string; error: string; retryAt: number }
+type Generation = { key: string; idea: Idea } | { key: string; error: string; retryAt: number; retryable: boolean }
 
 function readShelf(): Saved[] {
   try {
@@ -110,6 +110,7 @@ export function Serendipity() {
           if (!controller.signal.aborted) setGeneration({
             key, error: reason instanceof Error ? reason.message : '아이디어를 만들지 못했어요.',
             retryAt: reason instanceof IdeaRequestError ? reason.retryAt : 0,
+            retryable: !(reason instanceof IdeaRequestError) || reason.retryable,
           })
         },
       )
@@ -284,8 +285,8 @@ export function Serendipity() {
             </div>
           </> : failure ? <>
             <p>{retryAt && retryAt <= releasedRetryAt ? '이제 다시 시도할 수 있어요.' : failure.error}</p>
-            <button type="button" className="ser-next" disabled={retryAt > releasedRetryAt}
-              onClick={() => { setGeneration(null); setRetry(value => value + 1) }}>다시 시도 <ArrowRight size={15} aria-hidden="true" /></button>
+            {failure.retryable && <button type="button" className="ser-next" disabled={retryAt > releasedRetryAt}
+              onClick={() => { setGeneration(null); setRetry(value => value + 1) }}>다시 시도 <ArrowRight size={15} aria-hidden="true" /></button>}
           </> : <p>{words.map(word => word.label).join(' × ')}</p>}
           <div className="ser-related">{words.filter(word => word.source).map(word => <SourceLink key={word.label} word={word} compact />)}</div>
         </div>
