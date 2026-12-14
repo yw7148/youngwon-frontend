@@ -1,37 +1,56 @@
+import { archiveRequests, isArchiveRequest } from './archives'
+import type { ArchiveRequest } from './archives'
 import { requests, usesBrowser } from './measurement'
 import type { Service } from './measurement'
 import type { NodeId } from './topology'
 
-export const services = {
-  devhub: { name: 'DevHub', action: '공개 메모' },
-  portfolio: { name: 'Portfolio', action: '프로젝트 목록' },
-  blog: { name: 'Blog', action: 'RSS 피드' },
-} as const
+const examples = {
+  blocked: { status: 'HTTP 401', route: ['browser', 'edge', 'homeGateway'] },
+  login: { status: 'HTTP 200', route: ['browser', 'edge', 'traefik', 'auth', 'oracle'] },
+  colleague: { status: 'HTTP 200', route: ['browser', 'edge', 'homeGateway', 'devhubApi', 'hermes'] },
+} satisfies Record<string, { status: string; route: NodeId[] }>
 
-export const examples = {
-  blocked: { name: '비로그인 작업실 접근', status: 'HTTP 401', route: ['browser', 'edge', 'homeGateway'] },
-  login: { name: '로그인 상태 확인', status: 'HTTP 200', route: ['browser', 'auth', 'oracle'] },
-  colleague: { name: 'AI 동료에게 질문', status: 'HTTP 200', route: ['browser', 'edge', 'homeGateway', 'devhubApi', 'hermes'] },
-} satisfies Record<string, { name: string; status: string; route: NodeId[] }>
+type Example = keyof typeof examples
+type CurrentRequest = Service | Example
+export type Scenario = CurrentRequest | ArchiveRequest
+const requestNames: Record<CurrentRequest, string> = {
+  devhub: '공개 메모 조회', blocked: '비로그인 작업실 접근', colleague: 'AI 동료에게 질문',
+  portfolio: '프로젝트 목록', blog: 'RSS 피드', login: '로그인 상태 확인',
+}
+export function requestName(request: Scenario) {
+  return isArchiveRequest(request) ? archiveRequests[request].name : requestNames[request]
+}
 
-export type Example = keyof typeof examples
-export type Scenario = Service | Example
+export const services = [
+  { id: 'devhub', name: 'DevHub', requests: ['devhub', 'blocked', 'colleague'] },
+  { id: 'portfolio', name: 'Portfolio', requests: ['portfolio'] },
+  { id: 'blog', name: 'Blog', requests: ['blog'] },
+  { id: 'auth', name: '인증', requests: ['login'] },
+] satisfies { id: string; name: string; requests: CurrentRequest[] }[]
+
 export type TracePlan = {
   route: NodeId[]
   service?: Service
   endpoint?: string
   exampleStatus?: string
+  outcomes?: [string, string]
+  source?: string
+  secondEntrant?: NodeId
   explanation: Partial<Record<NodeId | 'response', string>>
 }
 
 export const stepNames: Record<NodeId | 'response', string> = {
-  browser: '브라우저', probe: '중계', edge: 'Edge', homeGateway: '홈 Gateway', devhubApi: 'DevHub API',
-  portfolioGateway: 'OCI Gateway', portfolioApi: 'Portfolio API', devhubWeb: 'DevHub 웹',
+  browser: '브라우저', probe: '실험실 중계', edge: 'Cloudflare', homeGateway: 'DevHub Gateway', devhubApi: 'DevHub API',
+  traefik: 'Traefik', portfolioGateway: 'Portfolio Gateway', portfolioApi: 'Portfolio API', devhubWeb: 'DevHub 웹',
   portfolioWeb: 'Portfolio 웹', blogWeb: 'Blog 웹', rss: 'Blog RSS', hermes: 'Hermes',
-  sqlite: 'SQLite', auth: 'Auth Server', oracle: 'Oracle DB', storage: 'Object Storage', response: '응답',
+  sqlite: 'SQLite', auth: 'Auth Server', oracle: 'Oracle DB', storage: 'Object Storage', response: '브라우저에 응답',
+  entrantA: '예매자 A · B', entrantB: '예매자 B', concertApp: '콘서트 앱', concertQueue: '대기열', seatLock: '좌석 잠금',
+  concertSeat: '예매 좌석', concertPayment: '예약 결제', danjineApp: '단지네', residentCheck: '입주민 확인',
+  visitorRegistration: '방문 차량', maintenancePayment: '관리비',
 }
 
 export function makePlan(scenario: Scenario): TracePlan {
+  if (isArchiveRequest(scenario)) return archiveRequests[scenario]
   if (scenario === 'blocked') return {
     route: examples.blocked.route, exampleStatus: examples.blocked.status,
     explanation: {
@@ -44,7 +63,9 @@ export function makePlan(scenario: Scenario): TracePlan {
   if (scenario === 'login') return {
     route: examples.login.route, exampleStatus: examples.login.status,
     explanation: {
-      browser: '브라우저에서 예시 계정의 로그인 상태를 확인하는 장면입니다.',
+      browser: '브라우저에서 기존 로그인 세션을 복구하는 예시입니다.',
+      edge: 'Cloudflare를 거쳐 OCI의 인증 주소로 접근합니다.',
+      traefik: 'Traefik이 인증 요청을 Auth Server에 바로 전달합니다.',
       auth: 'OIDC 인증 서버가 로그인 흐름을 처리합니다.',
       oracle: '예시 계정과 권한을 읽는 단계를 보여 줍니다.',
       response: '로그인 결과가 앱으로 돌아오는 과정을 간략히 보여 줍니다.',
@@ -75,9 +96,10 @@ export function makePlan(scenario: Scenario): TracePlan {
     route.push('rss')
     explanation.rss = 'Vercel에서 공개 RSS에 응답합니다. 캐시 응답일 수 있으며 글 조회수는 변경되지 않습니다.'
   } else if (scenario === 'portfolio') {
-    route.push('edge', 'portfolioGateway', 'portfolioApi')
-    explanation.edge = 'Portfolio API의 공개 진입점이 OCI Ingress에 연결됩니다.'
-    explanation.portfolioGateway = 'OCI Gateway가 프로젝트 목록 요청을 Portfolio API에 전달하는 구성입니다.'
+    route.push('edge', 'traefik', 'portfolioGateway', 'portfolioApi')
+    explanation.edge = 'Portfolio API의 공개 진입점이 OCI k3s에 연결됩니다.'
+    explanation.traefik = 'Traefik이 Portfolio API 주소의 요청을 Portfolio Gateway에 전달합니다.'
+    explanation.portfolioGateway = 'OCI k3s의 Portfolio Gateway가 프로젝트 목록 요청을 Portfolio API에 전달합니다.'
     explanation.portfolioApi = 'Portfolio API가 공개 프로젝트 목록에 응답합니다. 프로젝트가 0개여도 정상입니다.'
   } else {
     route.push('edge', 'homeGateway', 'devhubApi')

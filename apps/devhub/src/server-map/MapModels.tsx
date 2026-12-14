@@ -48,9 +48,11 @@ export function MapModels({ art }: { art: ModelKind }) {
       <path d="M-29-4a14 14 0 0 1-4-28 17 17 0 0 1 15-14 21 21 0 0 1 38 10 16 16 0 0 1-1 32Z" fill={painted} stroke="#ffe9b3" strokeWidth="1.5" />
       <path d="M-23-22H12m-7-7 7 7-7 7" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
     </>}
-    {(art === 'gateway' || art === 'probe') && <>
+    {(art === 'gateway' || art === 'probe' || art === 'ingress') && <>
       <Rack />
-      <path d="m-18-19 26-13m-12 0h12l-5 7m16 6-26 13m12 0H-7l5-7" fill="none" stroke="#3557c9" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      {art === 'ingress'
+        ? <path d="m-17-20 14-6m0 0 15 1m-15-1 8-9m3-1-3 1 1 4m2 5 4 1-2 4" fill="none" stroke="#087987" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        : <path d="m-18-19 26-13m-12 0h12l-5 7m16 6-26 13m12 0H-7l5-7" fill="none" stroke="#3557c9" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
     </>}
     {art === 'rack' && <>
       <Rack layers={3} />
