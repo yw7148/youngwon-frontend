@@ -15,6 +15,7 @@ export const config = {
   outputDirectory: 'dist',
   installCommand: 'npm ci && npm run build:private',
   functions: {
+    'api/server-map-mcp.js': { maxDuration: 5 },
     'api/admin-ui.js': { includeFiles: '.private/admin.js' },
     'api/lab/ethos/rewrite.js': { maxDuration: 40, supportsCancellation: true },
   },
