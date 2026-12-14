@@ -133,7 +133,15 @@ test('modern header and envelope errors keep MCP error codes without reflecting 
   }
   const message = { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_architecture', _meta: meta } }
   const headers = { 'mcp-method': message.method, 'mcp-name': message.params.name, 'mcp-protocol-version': version }
+  const withVersion = declared => ({ ...message, params: { ...message.params, _meta: {
+    ...meta, 'io.modelcontextprotocol/protocolVersion': declared,
+  } } })
+  const unsupportedVersion = '2030-01-01'
   for (const [input, received] of [
+    [message, { ...headers, 'mcp-protocol-version': unsupportedVersion }],
+    [withVersion(unsupportedVersion), headers],
+    [message, { ...headers, 'mcp-protocol-version': '2025-11-25' }],
+    [withVersion('2025-11-25'), headers],
     [message, { ...headers, 'mcp-method': marker }],
     [message, { ...headers, 'mcp-name': marker }],
     [{ ...message, params: { ...message.params, name: marker } }, headers],
@@ -145,21 +153,28 @@ test('modern header and envelope errors keep MCP error codes without reflecting 
       jsonrpc: '2.0', id: 4, error: { code: -32020, message: 'MCP headers do not match the request' },
     })
   }
-  const unsupportedMeta = { ...meta, 'io.modelcontextprotocol/protocolVersion': '2030-01-01' }
-  const unsupported = await handler(post({ ...message, params: { ...message.params, _meta: unsupportedMeta } },
-    { ...headers, 'mcp-protocol-version': '2030-01-01' }))
+  const missingHeader = post(message, headers)
+  missingHeader.headers.delete('mcp-protocol-version')
+  const missing = await handler(missingHeader)
+  assert.equal(missing.status, 400)
+  assert.equal((await missing.json()).error.code, -32020)
+
+  const unsupported = await handler(post(withVersion(unsupportedVersion),
+    { ...headers, 'mcp-protocol-version': unsupportedVersion }))
   assert.equal(unsupported.status, 400)
   const { error } = await unsupported.json()
   assert.equal(error.code, -32022)
   assert.deepEqual(error.data, { requested: '2030-01-01', supported: ['2026-07-28', '2025-11-25', '2025-06-18'] })
-  for (const value of [marker, '2030-02-30']) {
-    const response = await handler(post({ ...message, params: { ...message.params, _meta: {
-      ...meta, 'io.modelcontextprotocol/protocolVersion': value,
-    } } }, { ...headers, 'mcp-protocol-version': value }))
+  for (const [input, received] of [
+    [withVersion(undefined), headers],
+    [message, { ...headers, 'mcp-protocol-version': marker }],
+    ...[marker, '2030-02-30'].map(value => [withVersion(value), { ...headers, 'mcp-protocol-version': value }]),
+  ]) {
+    const response = await handler(post(input, received))
     assert.equal(response.status, 400)
     const body = await response.text()
     assert.equal(JSON.parse(body).error.code, -32602)
-    assert.ok(!body.includes(value))
+    assert.ok(!body.includes(received['mcp-protocol-version']))
   }
 })
 

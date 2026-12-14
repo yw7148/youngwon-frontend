@@ -119,23 +119,29 @@ function validateMessage(data) {
   return null
 }
 
-function validatedVersion(header, declared) {
-  if (header !== declared || typeof header !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(header)) return null
-  const date = new Date(header + 'T00:00:00Z')
-  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === header ? header : null
+const headerMismatchMessage = 'MCP headers do not match the request'
+
+function isVersionDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value
 }
 
 function protocolVersionError(data, header) {
   const declared = data.params?._meta?.['io.modelcontextprotocol/protocolVersion']
-  const requested = validatedVersion(header, declared)
+  const headerIsDate = isVersionDate(header)
   const id = data.id ?? null
-  if (requested && !protocolVersions.includes(requested)) {
+  // Compare valid modern version fields before checking whether either revision is supported.
+  if (headerIsDate && header !== declared && isVersionDate(declared)) {
+    return Response.json({ ...jsonError(-32020, headerMismatchMessage), id }, { status: 400, headers: privateHeaders })
+  }
+  if (headerIsDate && header === declared && !protocolVersions.includes(header)) {
     return Response.json({
       jsonrpc: '2.0', id,
       error: {
         code: -32022,
         message: 'Unsupported protocol version',
-        data: { requested, supported: protocolVersions },
+        data: { requested: header, supported: protocolVersions },
       },
     }, { status: 400, headers: privateHeaders })
   }
@@ -153,7 +159,7 @@ async function safeResponse(response) {
     // Keep transport codes and fixed messages for these SDK validation errors.
     const { error, id } = await response.json()
     const messages = {
-      [-32020]: 'MCP headers do not match the request',
+      [-32020]: headerMismatchMessage,
       [-32602]: 'Invalid parameters',
       [-32600]: 'Invalid request',
       [-32700]: 'Invalid JSON',
