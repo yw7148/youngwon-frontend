@@ -22,11 +22,17 @@ export function requestName(request: Scenario) {
 }
 
 export const services = [
-  { id: 'devhub', name: 'DevHub', requests: ['devhub', 'blocked', 'colleague'] },
-  { id: 'portfolio', name: 'Portfolio', requests: ['portfolio'] },
-  { id: 'blog', name: 'Blog', requests: ['blog'] },
-  { id: 'auth', name: '인증', requests: ['login'] },
-] satisfies { id: string; name: string; requests: CurrentRequest[] }[]
+  {
+    id: 'devhub', name: 'DevHub', requests: ['devhub', 'blocked', 'colleague'],
+    nodes: ['browser', 'probe', 'edge', 'devhubWeb', 'homeGateway', 'devhubApi', 'hermes', 'sqlite', 'storage'],
+  },
+  {
+    id: 'portfolio', name: 'Portfolio', requests: ['portfolio'],
+    nodes: ['browser', 'probe', 'edge', 'portfolioWeb', 'traefik', 'portfolioGateway', 'portfolioApi', 'oracle'],
+  },
+  { id: 'blog', name: 'Blog', requests: ['blog'], nodes: ['browser', 'probe', 'blogWeb', 'rss'] },
+  { id: 'auth', name: '인증', requests: ['login'], nodes: ['browser', 'edge', 'traefik', 'auth', 'oracle'] },
+] as const satisfies readonly { id: string; name: string; requests: readonly CurrentRequest[]; nodes: readonly NodeId[] }[]
 
 export type TracePlan = {
   route: NodeId[]

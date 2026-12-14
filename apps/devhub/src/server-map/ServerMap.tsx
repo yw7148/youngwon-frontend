@@ -8,11 +8,10 @@ import type { Scenario } from './scenarios'
 import { nodes } from './topology'
 import type { NodeId } from './topology'
 import { projects } from './archives'
-import type { Project } from './archives'
 import './server-map.css'
 
 const speeds = [1, 2, 0.5]
-const allNodes: NodeId[] = []
+const emptyRoute: NodeId[] = []
 
 const checkedTime = new Intl.DateTimeFormat('ko-KR', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
@@ -47,58 +46,91 @@ function Outcome({ reading }: { reading: Observation }) {
   </>
 }
 
-type ServiceGroup = { id: string; name: string; requests: readonly Scenario[] }
+const groups = [...services, ...projects]
+type ServiceGroup = typeof groups[number]
+type Selection =
+  | { kind: 'all' }
+  | { kind: 'overview'; id: ServiceGroup['id'] }
+  | { kind: 'request'; scenario: Scenario }
+const all: Selection = { kind: 'all' }
+
+function selectedGroup(selection: Selection) {
+  if (selection.kind === 'overview') return groups.find(group => group.id === selection.id)
+  if (selection.kind === 'request') return groups.find(group => group.requests.some(request => request === selection.scenario))
+}
+
+function selectedProject(group: ServiceGroup | undefined) {
+  return projects.find(project => project.id === group?.id)?.id ?? null
+}
 
 function projectFromLocation() {
   const value = new URLSearchParams(location.search).get('project')
   return projects.find(project => project.id === value) ?? null
 }
 
-function ServiceMenu({ scenario, choose, expanded, setExpanded }: {
-  scenario: Scenario | null
-  choose: (scenario: Scenario | null) => void
-  expanded: string | null
-  setExpanded: (id: string | null) => void
+function ServiceMenu({ selection, choose, expanded, setExpanded }: {
+  selection: Selection
+  choose: (selection: Selection) => void
+  expanded: ServiceGroup['id'] | null
+  setExpanded: (id: ServiceGroup['id'] | null) => void
 }) {
-  function list(groups: readonly ServiceGroup[]) {
-    return <ul className="map-menu-services">
-      {groups.map(service => {
-        const open = expanded === service.id
-        const selected = scenario !== null && service.requests.includes(scenario)
-        return <li className="map-menu-service" key={service.id} data-service={service.id} data-selected={selected}>
-          <button className="map-service-toggle" type="button" aria-expanded={open} aria-controls={`map-requests-${service.id}`}
-            onClick={() => setExpanded(open ? null : service.id)}>
-            <span className="map-service-color" aria-hidden="true" />
-            {service.name}
+  function rows(items: readonly ServiceGroup[]) {
+    return items.map(service => {
+      const open = expanded === service.id
+      const selected = selection.kind === 'overview' && selection.id === service.id
+      const child = selection.kind === 'request' && service.requests.some(request => request === selection.scenario)
+        ? selection.scenario : null
+      const description = child ? `map-selection-${service.id}` : undefined
+      return <li key={service.id} data-service={service.id}>
+        <div className="map-menu-row" data-request-selected={Boolean(child)}>
+          <button className="map-service-name" type="button" aria-pressed={selected} aria-describedby={description}
+            onClick={() => { setExpanded(service.id); choose({ kind: 'overview', id: service.id }) }}>
+            <span className="map-service-color" aria-hidden="true" />{service.name}
+          </button>
+          {child && <span hidden id={description}>선택한 요청 · {requestName(child)}</span>}
+          <button className="map-service-toggle" type="button" aria-label={`${service.name} 요청`} aria-expanded={open}
+            aria-controls={`map-requests-${service.id}`} onClick={() => setExpanded(open ? null : service.id)}>
             <ChevronDown size={14} aria-hidden="true" />
           </button>
-          <ul className="map-menu-requests" id={`map-requests-${service.id}`} hidden={!open}>
-            {service.requests.map(request => <li key={request}>
-              <button type="button" aria-pressed={request === scenario} onClick={() => choose(request)}>
-                <span>{requestName(request)}</span><small>{request in requests ? '실측' : '모의'}</small>
-              </button>
-            </li>)}
-          </ul>
-        </li>
-      })}
-    </ul>
+        </div>
+        <ul className="map-menu-requests" id={`map-requests-${service.id}`} hidden={!open}>
+          {service.requests.map(request => <li key={request}>
+            <button type="button" aria-pressed={selection.kind === 'request' && request === selection.scenario}
+              onClick={() => choose({ kind: 'request', scenario: request })}>
+              <span>{requestName(request)}</span><small>{request in requests ? '실측' : '모의'}</small>
+            </button>
+          </li>)}
+        </ul>
+      </li>
+    })
   }
-  return <nav className="map-menu map-glass" aria-label="서비스별 요청">
-    <button className="map-menu-all" type="button" aria-pressed={scenario === null} onClick={() => choose(null)}>
-      <LayoutGrid size={16} aria-hidden="true" />전체 지도
-    </button>
-    {list(services)}
-    <h2>과거 프로젝트</h2>
-    {list(projects)}
+  return <nav className="map-menu map-glass" aria-label="서버 지도 탐색">
+    <h2 id="map-live-heading">운영 서비스</h2>
+    <ul className="map-menu-services" aria-labelledby="map-live-heading">
+      <li className="map-menu-all">
+        <button type="button" aria-pressed={selection.kind === 'all'} onClick={() => { setExpanded(null); choose(all) }}>
+          <LayoutGrid size={16} aria-hidden="true" />전체 지도
+        </button>
+      </li>
+      {rows(services)}
+    </ul>
+    <h2 id="map-archive-heading">과거 프로젝트</h2>
+    <ul className="map-menu-services" aria-labelledby="map-archive-heading">{rows(projects)}</ul>
   </nav>
 }
 
 export function ServerMap() {
-  const [project, setProject] = useState<Project | null>(() => projectFromLocation()?.id ?? null)
-  const [scenario, setScenario] = useState<Scenario | null>(() => projectFromLocation()?.requests[0] ?? null)
-  const [expanded, setExpanded] = useState<string | null>(() => projectFromLocation()?.id ?? null)
+  const [selection, setSelection] = useState<Selection>(() => {
+    const entry = projectFromLocation()
+    return entry ? { kind: 'request', scenario: entry.requests[0] } : all
+  })
+  const [expanded, setExpanded] = useState<ServiceGroup['id'] | null>(() => projectFromLocation()?.id ?? null)
+  const scenario = selection.kind === 'request' ? selection.scenario : null
+  const service = selectedGroup(selection)
+  const project = selectedProject(service)
+  const overview = selection.kind === 'overview' && service ? 'nodes' in service ? service.nodes : 'project' : undefined
   const plan = useMemo(() => scenario ? makePlan(scenario) : null, [scenario])
-  const route = plan?.route ?? allNodes
+  const route = plan?.route ?? emptyRoute
   const [reading, setReading] = useState<Observation | null>(null)
   const [pending, setPending] = useState(false)
   const [playing, setPlaying] = useState(false)
@@ -140,7 +172,7 @@ export function ServerMap() {
     draw.current?.(step)
   }
 
-  const resetSelection = useCallback((next: Scenario | null) => {
+  const resetSelection = useCallback((next: Selection) => {
     revision.current++
     inflight.current?.abort()
     inflight.current = null
@@ -151,35 +183,36 @@ export function ServerMap() {
     setStage(0)
     setHasStarted(false)
     setReading(null)
-    setScenario(next)
+    setSelection(next)
   }, [])
 
   useEffect(() => {
-    function restore() {
+    function restore(event?: PopStateEvent) {
       const entry = projectFromLocation()
       const url = new URL(location.href)
       if (!entry && url.searchParams.has('project')) {
         url.searchParams.delete('project')
         history.replaceState(history.state, '', url)
       }
-      setProject(entry?.id ?? null)
       setExpanded(entry?.id ?? null)
-      resetSelection(entry?.requests[0] ?? null)
+      resetSelection(!entry ? all : event?.state?.serverMapOverview
+        ? { kind: 'overview', id: entry.id }
+        : { kind: 'request', scenario: entry.requests[0] })
     }
     if (!projectFromLocation() && new URLSearchParams(location.search).has('project')) restore()
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
   }, [resetSelection])
 
-  function choose(next: Scenario | null) {
-    if (next === scenario) return
-    const nextProject = projects.find(group => group.requests.some(request => request === next))?.id ?? null
+  function choose(next: Selection) {
+    if (next === selection || (next.kind === 'overview' && selection.kind === 'overview' && next.id === selection.id)
+      || (next.kind === 'request' && next.scenario === scenario)) return
+    const nextProject = selectedProject(selectedGroup(next))
     if (nextProject !== project) {
       const url = new URL(location.href)
       if (nextProject) url.searchParams.set('project', nextProject)
       else url.searchParams.delete('project')
-      history.pushState(null, '', url)
-      setProject(nextProject)
+      history.pushState(nextProject && next.kind === 'overview' ? { serverMapOverview: true } : null, '', url)
     }
     resetSelection(next)
   }
@@ -214,7 +247,6 @@ export function ServerMap() {
     }
   }
 
-  const service = [...services, ...projects].find(group => group.requests.some(request => request === scenario))
   const step = route[stage] ?? 'response'
   const browserDirect = plan?.service && usesBrowser(plan.service)
   const actionLabel = pending ? '측정 중' : reading?.outcome === 'ok' ? '다시 보내기' : reading ? '재시도' : '실측 보내기'
@@ -230,14 +262,14 @@ export function ServerMap() {
         <a className="map-breadcrumb" href="/#lab"><ArrowLeft size={15} aria-hidden="true" /> DevHub 실험실</a>
       </header>
       <div className="map-space" data-service={service?.id}>
-        <ServiceMenu scenario={scenario} choose={choose} expanded={expanded} setExpanded={setExpanded} />
+        <ServiceMenu selection={selection} choose={choose} expanded={expanded} setExpanded={setExpanded} />
         <section className="map-workspace" aria-label="서버 지도와 재생">
           <div className="map-legend">
-            <span>{plan && !plan.service ? '모의 경로' : '설명용 경로'}</span>
+            <span>{overview ? '구성 경로' : plan && !plan.service ? '모의 경로' : '설명용 경로'}</span>
             {!project && <span>정기 백업</span>}
           </div>
           <RouteDiagram key={project ?? 'live'} route={route} step={stage} positionRef={position} drawRef={draw}
-            project={project} secondEntrant={plan?.secondEntrant} />
+            project={project} overview={overview} secondEntrant={plan?.secondEntrant} />
           <div className="map-console map-glass" id="request-flow">
             {plan && scenario ? <>
               <div className="map-console-main">
@@ -277,7 +309,10 @@ export function ServerMap() {
                 </p>}
                 {plan.source && <a className="map-source" href={plan.source}>공개 설계 문서 <ArrowUpRight size={12} aria-hidden="true" /></a>}
               </>}
-            </> : <p className="map-console-empty">서비스를 펼쳐 요청을 선택하거나, 지도에서 장치를 눌러 역할을 보세요.</p>}
+            </> : overview && service ? <div className="map-overview">
+              <h2>{service.name} 개요</h2>
+              <p>장치를 눌러 역할을 보거나, 요청을 선택해 경로를 따라가세요.</p>
+            </div> : <p className="map-console-empty">서비스를 선택하거나, 지도에서 장치를 눌러 역할을 보세요.</p>}
           </div>
         </section>
       </div>
