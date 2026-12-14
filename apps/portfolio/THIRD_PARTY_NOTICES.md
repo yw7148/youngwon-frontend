@@ -38,7 +38,7 @@ SOFTWARE.
 ## Skill Icons
 
 The [Skill Icons MIT license](public/assets/img/skills/LICENSE) accompanies the
-SVG collection in `public/assets/img/skills/`. Of the 325 SVGs, 316 match the
+SVG collection in `public/assets/img/skills/`. Of the 324 SVGs, 316 match the
 current [upstream collection](https://github.com/tandpfun/skill-icons/tree/main/icons).
 Eight more match these upstream revisions, including files renamed locally.
 
@@ -48,7 +48,6 @@ Eight more match these upstream revisions, including files renamed locally.
 | `LaTeX-Dark.svg` | [LaTeX-Dark](https://github.com/tandpfun/skill-icons/blob/28fb8abf322a841f308c10589a0cc94fa68354b5/icons/LaTeX-Dark.svg) |
 | `LinkedIn.svg` | [LinkedIn](https://github.com/tandpfun/skill-icons/blob/47e2fb9bc1353315f589ad5ce992b4f7debf2e48/icons/LinkedIn.svg) |
 
-The source and license of the local `Lightroom.svg` remain unverified.
 Product marks have their respective owners.
 
 ## Nanum Gothic
@@ -58,9 +57,9 @@ The four bundled TTFs carry this copyright notice in their font metadata.
 > Copyright © 2011 NHN Corporation. All rights reserved. Font designed by Sandoll Communications Inc.
 
 Their embedded license fields name NHN Corporation and its website. The
-[Android distribution's Nanum font notice](https://android.googlesource.com/platform/external/naver-fonts/+/refs/tags/aml_uwb_341310300/NOTICE)
-covers Nanum Gothic and Nanum Gothic Light under the SIL Open Font License,
-Version 1.1 and is included as
-[`NanumGothic-OFL.txt`](public/assets/fonts/NanumGothic-OFL.txt). The bundled
-TTFs have their own embedded notice above, and their exact source package
-remains unverified.
+four files match the TTFs in [NAVER's Nanum Gothic download](https://hangeul.naver.com/hangeul_static/webfont/zips/nanum-gothic.zip)
+byte for byte. [NAVER's license notice](https://help.naver.com/service/30016/contents/18088?osType=PC&lang=ko)
+lists Nanum Gothic and Nanum Gothic Light under the SIL Open Font License,
+Version 1.1. A copy of the Nanum font notice from the
+[Android distribution](https://android.googlesource.com/platform/external/naver-fonts/+/refs/tags/aml_uwb_341310300/NOTICE)
+accompanies the fonts in [`NanumGothic-OFL.txt`](public/assets/fonts/NanumGothic-OFL.txt).
