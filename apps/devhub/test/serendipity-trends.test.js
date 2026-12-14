@@ -44,6 +44,7 @@ test('drops sensitive feed entries before normalization or display', () => {
   assert.deepEqual(parseGithubTrending([
     repo('localhost', 'video editor'), repo('010-0000-0000'), repo('sk-demo000000000000'),
     repo('010_0000_0000', 'video editor'), repo('team_010_0000_0000_tool', 'video editor'),
+    repo('010__0000__0000', 'video editor'),
     repo('normal-tool'),
   ].join('')), [{ keyword: 'normal tool', title: 'example/normal-tool', url: 'https://github.com/example/normal-tool' }])
   assert.deepEqual(parseGeekNews([
