@@ -87,7 +87,7 @@
 .starter-dialog .starter-status:not(:empty) { margin-top: 4px; }
 @media (max-width: 480px) {
   .starter-dialog { font-size: .83rem; }
-  .starter-settings { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .starter-settings { grid-template-columns: minmax(85px, .95fr) minmax(0, 1.75fr); }
   .starter-settings > :is(:first-child, :nth-child(4)) { grid-column: 1 / -1; }
   .starter-dialog :is(select, .starter-custom input) { font-size: 16px; }
   .starter-dialog button, .server-map-header .starter-trigger { min-height: 44px; }
