@@ -13,8 +13,9 @@
     "build:private": "vite build --config vite.private.config.ts",
     "test": "node --test",
     "test:browser": "node scripts/browser-worktable.mjs",
-    "test:serendipity": "node scripts/browser-serendipity.mjs",
-    "test:pwa": "node scripts/browser-pwa.mjs"
+    "test:pwa": "node scripts/browser-pwa.mjs",
+    "test:server-map": "node scripts/browser-server-map.mjs",
+    "test:serendipity": "node scripts/browser-serendipity.mjs"
   },
   "dependencies": {
     "@youngwon/auth-client": "*",
@@ -29,6 +30,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "js-yaml": "4.1.1",
     "playwright": "^1.65.2",
     "typescript": "~5.9.3",
     "vite": "^8.4.0"

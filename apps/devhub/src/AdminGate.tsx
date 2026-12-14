@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import type { User } from 'oidc-client-ts'
 import { endCentralSession } from '@youngwon/auth-client/browser'
+import { listTasks } from './generated/tasks-read.js'
 import { apiOrigin } from './public-api'
 import { canceledSwitch, deniedLogin, finishLogin, frameTimedOut, isAuthCallback, needsLogin, oidc, redirectToResume, renewWithinSeconds, resumeState } from './oidc'
 import { loginState, loginStateKey, readScrumSession, saveLoginState, saveScrumSession } from './workroom-session'
@@ -25,7 +26,9 @@ async function authorize(token: string, signal: AbortSignal): Promise<AdminModul
   const response = await fetch('/api/admin-ui', {
     headers: { Authorization: 'Bearer ' + token },
     cache: 'no-store',
+    credentials: 'omit',
     redirect: 'error',
+    referrerPolicy: 'no-referrer',
     signal,
   })
   if (!response.ok || !response.headers.get('content-type')?.includes('javascript')) {
@@ -45,10 +48,13 @@ async function authorize(token: string, signal: AbortSignal): Promise<AdminModul
 }
 
 async function verifyRenewedAccess(token: string, signal: AbortSignal) {
-  const response = await fetch(apiOrigin + '/api/tasks', {
+  const response = await fetch(apiOrigin + listTasks.path, {
+    method: listTasks.method,
     headers: { Authorization: 'Bearer ' + token },
     cache: 'no-store',
+    credentials: 'omit',
     redirect: 'error',
+    referrerPolicy: 'no-referrer',
     signal,
   })
   await response.body?.cancel()

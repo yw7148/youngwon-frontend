@@ -4,6 +4,8 @@ import { resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { adminUI } from './server/admin-ui.js'
 import { serveTrends } from './server/serendipity-trends.js'
+import { probeServerMap } from './server/server-map-probe.js'
+import { serverMapPath } from './src/server-map/path.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 const adminPath = /^\/(admin|workspace|auth\/callback|admin\.html)\/?$/
@@ -23,6 +25,15 @@ function serveAdminPage(file: string, transform?: (html: string) => Promise<stri
   }
 }
 
+function serveServerMap(req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) {
+  const path = req.url?.split('?')[0]
+  if (path === '/api/server-map') return probeServerMap(req, res).catch(next)
+  if ((path === serverMapPath || path === serverMapPath + '/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    req.url = '/server-map.html'
+  }
+  next()
+}
+
 export default defineConfig(({ mode }) => {
   const { VITE_DEVHUB_API_ORIGIN } = loadEnv(mode, process.cwd())
   return {
@@ -37,6 +48,11 @@ export default defineConfig(({ mode }) => {
         },
       },
       react(),
+      {
+        name: 'server-map',
+        configureServer(server) { server.middlewares.use(serveServerMap) },
+        configurePreviewServer(server) { server.middlewares.use(serveServerMap) },
+      },
       {
         name: 'admin-page',
         configureServer(server) {
@@ -64,12 +80,12 @@ export default defineConfig(({ mode }) => {
       },
     ],
     build: {
-      rolldownOptions: { input: ['index.html', 'admin.html'] },
+      rolldownOptions: { input: ['index.html', 'admin.html', 'server-map.html'] },
     },
     server: {
       port: 5173,
       strictPort: true,
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/**'] },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js', '**/api/serendipity-trends.js'] },
       proxy: { '/api': 'http://127.0.0.1:8081' },
     },
   }

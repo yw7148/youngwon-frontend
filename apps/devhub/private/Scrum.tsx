@@ -46,7 +46,7 @@ function Schedule({ access, settings, saved, onError, busy, setBusy }: {
 }
 
 function DecisionForm({ item, tasks, taskTitle, busy, save, openTask }: {
-  item: Agenda; tasks: Task<TaskId>[]; taskTitle: (task: Task<TaskId>) => string; busy: boolean
+  item: Agenda; tasks: Task[]; taskTitle: (task: Task) => string; busy: boolean
   save: (action: WorkshopDecision['action'], text: string, requestId: string, task?: TaskId | null) => Promise<string | undefined>
   openTask: (id: TaskId) => void
 }) {
@@ -136,10 +136,10 @@ export function readScrumPosition(root: HTMLElement): ScrumPosition | undefined 
 }
 
 export function Scrum({ access, position, workshop, hasError, tasks, notes, selectedId, select, taskTitle, saveSettings, updateScrum, openNote, openTask, startTask, close, refresh, onError }: {
-  access: WorkroomAccess; workshop?: Workshop; hasError: boolean; tasks: Task<TaskId>[]; notes: PrivateNote<TaskId>[]
+  access: WorkroomAccess; workshop?: Workshop; hasError: boolean; tasks: Task[]; notes: PrivateNote[]
   position?: ScrumPosition
   selectedId: string; select: (id: string) => void
-  taskTitle: (task: Task<TaskId>) => string
+  taskTitle: (task: Task) => string
   saveSettings: (settings: WorkshopSettings) => void; updateScrum: (scrum: WorkshopScrum) => void
   openNote: (id: TaskId) => void; openTask: (id: TaskId) => void; startTask: (id: TaskId, text: string) => void
   close: () => void; refresh: () => void; onError: (error: unknown) => string

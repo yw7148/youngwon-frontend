@@ -177,6 +177,31 @@ origin for the server function and browser; never put secrets in Vite variables.
 The Vite development server implements the same gate locally and denies direct
 serving of private sources and artifacts. Restart it after changing private UI.
 
+### Updating the REST bindings
+
+The app sends its REST requests through bindings generated from the independent
+DevHub contract and the SDK's generated declarations. The generator selects the
+operations and fields already used by this frontend. Administrator bindings
+are in the protected module. The authorization probes share only the task-read
+method and path. The default install, public CI, forks, and Vercel build use the
+checked-in projection without registry credentials.
+
+In a trusted environment, verify the SDK artifact against its release SHA-256
+and install it in a temporary directory with lifecycle scripts disabled. Use
+the matching contract YAML and the installed package's `dist/paths.d.ts`.
+Set the following paths to the local verified inputs before running these commands
+from the repo root.
+
+```sh
+node apps/devhub/scripts/project-rest-contract.mjs "$DEVHUB_CONTRACT" "$DEVHUB_SDK_DIR/dist/paths.d.ts"
+node apps/devhub/scripts/project-rest-contract.mjs "$DEVHUB_CONTRACT" "$DEVHUB_SDK_DIR/dist/paths.d.ts" --check
+node apps/devhub/scripts/compare-rest-sdk.mjs "$DEVHUB_SDK_DIR" --live-public
+```
+
+The comparison uses synthetic administrator requests and checks the production
+public read by status and response shape. Keep the YAML, SDK package and
+registry configuration in the trusted environment.
+
 Run `npm run test --workspace=devhub-frontend` after building to check the
 authorization gate and public output. Verify public home, direct SPA routes,
 OIDC callback, ordinary account denial, authenticated task list, task submissions,

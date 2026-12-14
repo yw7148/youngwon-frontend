@@ -1,8 +1,9 @@
 import { ArrowUpRight, FlaskConical, GitPullRequest, ListChecks, MessageCircle, MousePointer2, Search, Sparkles, UserRound } from 'lucide-react'
+import { serverMapPath } from './server-map/path'
 import './laboratory.css'
 
 type Experiment = {
-  id: 'promise' | 'review' | 'browser' | 'serendipity'
+  id: 'server-map' | 'serendipity' | 'promise' | 'review' | 'browser'
   title: string
   description: string
   source?: string
@@ -12,6 +13,13 @@ type Experiment = {
 )
 
 const experiments: Experiment[] = [
+  {
+    id: 'server-map',
+    title: 'youngwon.me의 뒷면',
+    status: 'Beta',
+    demoUrl: serverMapPath,
+    description: 'DevHub, Portfolio, Blog에 공개 요청을 보내고 서버가 연결되는 모습을 따라가요.',
+  },
   {
     id: 'serendipity',
     title: 'Serendipity',
@@ -42,6 +50,21 @@ const experiments: Experiment[] = [
 ]
 
 function Sketch({ id }: { id: Experiment['id'] }) {
+  if (id === 'server-map') return <svg className="lab-map-cover" viewBox="0 0 204 112" fill="none">
+    <path d="M32 57h49l43-38h37M81 57l41 39h43" stroke="#4265c7" strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" />
+    <circle cx="82" cy="57" r="5" fill="#3456dd" stroke="white" strokeWidth="2" />
+    <g fill="#b4c6ed" stroke="#3d5aa2" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="m10 54 22-11 24 11v11L34 76 10 65Z" />
+      <path d="m134 18 25-13 25 13v11l-25 12-25-12Z" />
+      <path d="m134 89 25-13 25 13v11l-25 12-25-12Z" />
+    </g>
+    <g fill="#eef4ff" stroke="#3d5aa2" strokeWidth="1.5">
+      <path d="m10 54 22-11 24 11-22 11Z" />
+      <path d="m134 18 25-13 25 13-25 12Z" />
+      <path d="m134 89 25-13 25 13-25 12Z" />
+    </g>
+    <path d="m26 45 8 4v12l-8-4Zm125-28 8-4 9 4-9 5Zm-1 71 9-5 9 5-9 5Z" fill="#5073e1" />
+  </svg>
   if (id === 'serendipity') return <>
     <span className="lab-ser-word">부동산</span>
     <span className="lab-ser-word">철새</span>

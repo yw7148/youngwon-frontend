@@ -43,6 +43,8 @@
 .lab-promise { --board: #e5ecde; --grid: #d7e0cf; --ink: #3b5747; --stamp: #f6d471; }
 .lab-review { --board: #dfe8ee; --grid: #d0dde5; --ink: #364e63; --stamp: #c5dff2; }
 .lab-browser { --board: #f1e4d9; --grid: #e6d8cd; --ink: #705540; --stamp: #f2e9db; }
+.lab-server-map { --board: #e9f0ff; --grid: #dae5fa; --ink: #283e78; }
+.lab-map-cover { display: block; width: 100%; height: 100%; }
 .lab-sketch { position: relative; width: 204px; height: 112px; margin-bottom: 11px; }
 .lab-slip { position: absolute; background: #fffdf1; border: 1.5px solid var(--ink); border-radius: 4px; box-shadow: 3px 4px 0 rgb(53 60 45 / 14%); }
 .lab-question, .lab-answer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-weight: 650; font-size: .82rem; }
