@@ -1,7 +1,17 @@
 import { ArrowUpRight, FlaskConical, GitPullRequest, ListChecks, MessageCircle, MousePointer2, Search, UserRound } from 'lucide-react'
 import './laboratory.css'
 
-const experiments = [
+type Experiment = {
+  id: 'promise' | 'review' | 'browser'
+  title: string
+  description: string
+  source?: string
+} & (
+  | { status: '작업 중' | '검증 중' | '구상 중'; demoUrl?: never }
+  | { status: 'Beta'; demoUrl: string }
+)
+
+const experiments: Experiment[] = [
   {
     id: 'promise',
     title: '사용자에게 뭘 제공할까?',
@@ -22,9 +32,9 @@ const experiments = [
     status: '구상 중',
     description: 'AI가 사용자 역할을 맡아 브라우저를 탐색하고, 반복해서 확인할 동작을 찾아내는 실험.',
   },
-] as const
+]
 
-function Sketch({ id }: { id: typeof experiments[number]['id'] }) {
+function Sketch({ id }: { id: Experiment['id'] }) {
   if (id === 'promise') return <>
     <span className="lab-slip lab-question"><MessageCircle />누구를 위한 걸까?</span>
     <span className="lab-slip lab-answer"><UserRound />내 아이디어는…</span>
@@ -39,6 +49,24 @@ function Sketch({ id }: { id: typeof experiments[number]['id'] }) {
   </>
 }
 
+function ExperimentCover({ experiment }: { experiment: Experiment }) {
+  const sketch = <div aria-hidden="true" className="lab-sketch"><Sketch id={experiment.id} /></div>
+
+  if (experiment.status === 'Beta') {
+    return <a className="lab-cover lab-cover-beta" href={experiment.demoUrl}
+      aria-label={`${experiment.title} 베타 체험하기`}>
+      {sketch}
+      <span className="lab-stamp">Beta · 체험하기 <ArrowUpRight size={14} aria-hidden="true" /></span>
+    </a>
+  }
+
+  return <div className="lab-cover lab-cover-closed">
+    {sketch}
+    <span className="lab-tape">체험 준비 중</span>
+    <span className="lab-stamp">{experiment.status}</span>
+  </div>
+}
+
 export function Laboratory() {
   return <section id="lab" className="laboratory" aria-labelledby="laboratory-heading">
     <h2 id="laboratory-heading"><FlaskConical aria-hidden="true" />실험실</h2>
@@ -46,13 +74,10 @@ export function Laboratory() {
     <ul className="lab-list">
       {experiments.map(experiment =>
         <li key={experiment.id} className={`lab-item lab-${experiment.id}`}>
-          <div className="lab-cover">
-            <div aria-hidden="true" className="lab-sketch"><Sketch id={experiment.id} /></div>
-            <span className="lab-stamp">{experiment.status}</span>
-          </div>
+          <ExperimentCover experiment={experiment} />
           <h3>{experiment.title}</h3>
           <p>{experiment.description}</p>
-          {'source' in experiment && <a href={experiment.source} aria-label={`${experiment.title} 개발 기록 보기`}>개발 기록 보기 <ArrowUpRight size={15} aria-hidden="true" /></a>}
+          {experiment.source && <a href={experiment.source} aria-label={`${experiment.title} 개발 기록 보기`}>개발 기록 보기 <ArrowUpRight size={15} aria-hidden="true" /></a>}
         </li>
       )}
     </ul>
