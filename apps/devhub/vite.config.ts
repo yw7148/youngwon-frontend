@@ -57,6 +57,7 @@ export default defineConfig(({ mode }) => {
       },
       {
         name: 'ethos',
+        config: () => ({ server: { fs: { deny: ['**/api/lab/ethos/rewrite.js'] } } }),
         configureServer(server) { server.middlewares.use(serveEthos) },
         configurePreviewServer(server) { server.middlewares.use(serveEthos) },
       },
@@ -93,7 +94,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js', '**/api/lab/ethos/rewrite.js'] },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js'] },
       proxy: { '/api': 'http://127.0.0.1:8081' },
     },
   }

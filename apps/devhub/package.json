@@ -12,10 +12,10 @@
     "lint": "eslint .",
     "build:private": "vite build --config vite.private.config.ts",
     "test": "node --test",
+    "test:ethos": "node scripts/browser-ethos.mjs",
     "test:browser": "node scripts/browser-worktable.mjs",
     "test:pwa": "node scripts/browser-pwa.mjs",
-    "test:server-map": "node scripts/browser-server-map.mjs",
-    "test:ethos": "node scripts/browser-ethos.mjs"
+    "test:server-map": "node scripts/browser-server-map.mjs"
   },
   "dependencies": {
     "@youngwon/auth-client": "*",
