@@ -166,6 +166,17 @@ test('address, warm-instance and simultaneous-body limits bound work and reset',
   await Promise.all(active)
 })
 
+test('a complete JSON prefix with a stalled body cannot take a request slot indefinitely', async () => {
+  const handler = createPublicMapMcp()
+  const { stream, controller } = makeStream()
+  controller.enqueue(new TextEncoder().encode(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })))
+  const response = await handler(new Request(site + mcpPath, {
+    method: 'POST', body: stream, duplex: 'half', headers: { 'content-type': 'application/json' },
+  }))
+  assert.equal(response.status, 408)
+  assert.equal((await handler(post())).status, 200)
+})
+
 function makeStream() {
   let controller
   const stream = new ReadableStream({ start(value) { controller = value } })

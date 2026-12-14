@@ -142,11 +142,9 @@ async function verifyDesktop(browser) {
 async function verifyMobile(browser) {
   const context = await browser.newContext({
     ...devices['iPhone SE'], browserName: 'chromium', viewport: { width: 320, height: 568 }, colorScheme: 'dark',
+    permissions: ['clipboard-read', 'clipboard-write'],
   })
   try {
-    await context.addInitScript(() => {
-      Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('unavailable fixture')) } })
-    })
     const page = await context.newPage()
     await page.goto(pageUrl + '?project=danjine')
     if (!await page.locator('html.dark').count()) await button(page, '테마 전환').tap()
@@ -156,6 +154,17 @@ async function verifyMobile(browser) {
     const panel = dialog(page)
     assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth))
     assert.equal(await panel.evaluate(el => getComputedStyle(el).colorScheme), 'dark')
+    await button(panel, 'Markdown').tap()
+    const markdown = await copy(page, 'Markdown 미리보기', 'Markdown 복사')
+    assert.match(markdown, /request:residentCheck/)
+    const download = page.waitForEvent('download')
+    await button(panel, 'Markdown 다운로드').tap()
+    assert.equal(await readFile(await (await download).path(), 'utf8'), markdown)
+    await button(panel, '프롬프트').tap()
+    assert.match(await copy(page, '프롬프트 미리보기', '프롬프트 복사'), /"requestId":"residentCheck"/)
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('unavailable fixture')) } })
+    })
     await button(panel, '프롬프트 복사').tap()
     await panel.getByRole('status').filter({ hasText: '직접 복사' }).waitFor()
     const offered = await element(panel, '프롬프트 미리보기').evaluate(el => ({
@@ -175,7 +184,7 @@ async function verifyMobile(browser) {
     await close(page)
     await page.goBack()
     assert.equal(await button(page, '입주민 인증 모의').getAttribute('aria-pressed'), 'true')
-    console.log('Chromium 320px touch: direct project request, dialog dark theme, selectable clipboard fallback and history')
+    console.log('Chromium 320px touch: direct project request, dialog dark theme, real clipboard and Markdown download, selectable fallback and history')
   } finally {
     await context.close()
   }
