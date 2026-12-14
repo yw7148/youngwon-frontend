@@ -1,8 +1,11 @@
 import react from '@vitejs/plugin-react'
+import { toNodeHandler } from '@modelcontextprotocol/node'
 import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { adminUI } from './server/admin-ui.js'
+import { mcpPath } from './src/server-map-starter/catalog.js'
+import { createPublicMapMcp } from './server/server-map-mcp.js'
 import { probeServerMap } from './server/server-map-probe.js'
 import { serverMapPath } from './src/server-map/path.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -24,8 +27,11 @@ function serveAdminPage(file: string, transform?: (html: string) => Promise<stri
   }
 }
 
+const mapMcp = toNodeHandler({ fetch: createPublicMapMcp({ allowLoopback: true }) })
+
 function serveServerMap(req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) {
   const path = req.url?.split('?')[0]
+  if (path === mcpPath) return mapMcp(req, res).catch(next)
   if (path === '/api/server-map') return probeServerMap(req, res).catch(next)
   if ((path === serverMapPath || path === serverMapPath + '/') && (req.method === 'GET' || req.method === 'HEAD')) {
     req.url = '/server-map.html'
@@ -75,7 +81,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js'] },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js', '**/api/server-map-mcp.js'] },
       proxy: { '/api': 'http://127.0.0.1:8081' },
     },
   }

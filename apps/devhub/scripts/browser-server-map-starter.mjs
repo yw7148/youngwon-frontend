@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium, devices } from 'playwright'
+import { preview } from 'vite'
+
+const capture = process.env.DEVHUB_MAP_CAPTURE_DIR
+const local = process.env.DEVHUB_MAP_URL ? null : await preview({
+  root: fileURLToPath(new URL('..', import.meta.url)), preview: { host: '127.0.0.1', port: 0 },
+})
+const origin = process.env.DEVHUB_MAP_URL ?? 'http://127.0.0.1:' + local.httpServer.address().port
+const pageUrl = origin + '/lab/server-map'
+const button = (context, name) => context.getByRole('button', { name, exact: true })
+const element = (context, name) => context.getByLabel(name, { exact: true })
+const launch = page => button(page, '이 구조로 시작하기')
+const dialog = page => page.getByRole('dialog', { name: '이 구조로 시작하기' })
+
+async function scope(page, expected) {
+  await dialog(page).waitFor()
+  assert.equal(await element(dialog(page), '범위').inputValue(), expected)
+}
+
+async function close(page, keyboard = false) {
+  if (keyboard) await page.keyboard.press('Escape')
+  else await button(dialog(page), '시작하기 닫기').click()
+  await dialog(page).waitFor({ state: 'hidden' })
+  assert.equal(await launch(page).evaluate(el => document.activeElement === el), true)
+}
+
+async function copy(page, field, buttonName) {
+  const expected = await element(dialog(page), field).inputValue()
+  await button(dialog(page), buttonName).click()
+  await dialog(page).getByRole('status').filter({ hasText: '복사 완료' }).waitFor()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected)
+  return expected
+}
+
+async function exportGuide(page, variant, selections) {
+  const panel = dialog(page)
+  for (const [key, value] of Object.entries(selections)) await element(panel, key).selectOption(value)
+  const prompt = await copy(page, '프롬프트 미리보기', '프롬프트 복사')
+  await button(panel, 'Markdown').click()
+  const markdown = await copy(page, 'Markdown 미리보기', 'Markdown 복사')
+  const downloadPromise = page.waitForEvent('download')
+  await button(panel, 'Markdown 다운로드').click()
+  const downloaded = await downloadPromise
+  assert.equal(downloaded.suggestedFilename(), 'server-map-request-devhub.md')
+  assert.equal(await readFile(await downloaded.path(), 'utf8'), markdown)
+  if (capture) {
+    await writeFile(join(capture, variant + '-copied-prompt.txt'), prompt)
+    await writeFile(join(capture, variant + '-copied-guide.md'), markdown)
+    await page.screenshot({ path: join(capture, variant + '-desktop.png') })
+  }
+  await button(panel, '프롬프트').click()
+  return { prompt, markdown }
+}
+
+async function verifyDesktop(browser) {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 950 }, permissions: ['clipboard-read', 'clipboard-write'] })
+  try {
+    const page = await context.newPage()
+    const requests = []
+    const errors = []
+    page.on('request', request => { if (['fetch', 'xhr'].includes(request.resourceType())) requests.push(request.url()) })
+    page.on('pageerror', error => errors.push(error.message))
+    await page.goto(pageUrl)
+    await launch(page).focus()
+    await page.keyboard.press('Enter')
+    await scope(page, 'operations')
+    const panel = dialog(page)
+    assert.equal(await panel.locator('select').count(), 4)
+    assert.equal(await panel.locator('select').first().locator('option').count(), 20)
+    assert.equal(await copy(page, 'MCP 주소', '주소 복사'), origin + '/api/server-map-mcp')
+    assert.equal(await copy(page, 'Claude Code 연결 예', '연결 예 복사'),
+      'claude mcp add --transport http devhub-server-map ' + origin + '/api/server-map-mcp')
+    await close(page, true)
+
+    const services = [
+      ['DevHub', 'devhub'], ['Portfolio', 'portfolio'], ['Blog', 'blog'], ['인증', 'auth'],
+      ['콘서트 예약', 'concert-reservation'], ['단지네', 'danjine'],
+    ]
+    for (const [name, id] of services) {
+      await button(page, name).click()
+      await launch(page).click()
+      await scope(page, 'service:' + id)
+      await element(panel, '범위').selectOption('request:devhub')
+      await close(page)
+      assert.equal(await button(page, name).getAttribute('aria-pressed'), 'true')
+    }
+
+    await button(page, 'DevHub').click()
+    const toggle = button(page, 'DevHub 요청')
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+    const request = button(page, '공개 메모 조회 실측')
+    await request.click()
+    await launch(page).click()
+    await scope(page, 'request:devhub')
+    const aws = await exportGuide(page, 'aws-kubernetes-spring', { '클라우드·호스트': 'aws', '실행 방식': 'kubernetes', '백엔드': 'spring' })
+    const local = await exportGuide(page, 'local-compose-node', { '클라우드·호스트': 'local', '실행 방식': 'compose', '백엔드': 'node' })
+    assert.equal(aws.markdown.split('## 선택한 환경')[0], local.markdown.split('## 선택한 환경')[0])
+    const calls = text => text.split('\n').filter(line => line.startsWith('- get_'))
+    assert.deepEqual(calls(aws.prompt), calls(local.prompt))
+    assert.match(aws.prompt, /AWS[\s\S]*Kubernetes[\s\S]*Spring Boot[\s\S]*Ingress/)
+    assert.match(local.prompt, /Docker Compose[\s\S]*Node\.js[\s\S]*루프백/)
+    await element(panel, '백엔드').selectOption('custom')
+    const custom = element(panel, '백엔드 이름')
+    await custom.fill('https://example.test')
+    assert.equal(await custom.getAttribute('aria-invalid'), 'true')
+    assert.equal(await button(panel, '프롬프트 복사').isDisabled(), true)
+    await custom.fill('ASP.NET Core')
+    assert.match(await element(panel, '프롬프트 미리보기').inputValue(), /"backend": "ASP\.NET Core"/)
+    await close(page, true)
+    assert.equal(await request.getAttribute('aria-pressed'), 'true')
+    assert.equal(await element(page, '요청 단계').inputValue(), '0')
+    assert.equal(await button(page, '실측 보내기').isEnabled(), true)
+    assert.deepEqual(requests, [])
+
+    let releaseProbe
+    const pausedProbe = new Promise(resolve => { releaseProbe = resolve })
+    await page.route(url => url.pathname === '/api/server-map', async route => {
+      await pausedProbe
+      await route.fulfill({ json: { outcome: 'ok', status: 200, durationMs: 20, checkedAt: '2026-12-14T00:00:00Z' } })
+    })
+    await button(page, '실측 보내기').click()
+    await button(page, '측정 중').waitFor()
+    await launch(page).click()
+    await scope(page, 'request:devhub')
+    await element(panel, '범위').selectOption('service:danjine')
+    releaseProbe()
+    await close(page)
+    await page.locator('[data-result="success"]').waitFor()
+    assert.equal(await request.getAttribute('aria-pressed'), 'true')
+    assert.deepEqual(requests, [origin + '/api/server-map?service=devhub'])
+    assert.deepEqual(errors, [])
+    console.log('Chromium desktop: selection defaults, reconfiguration, real clipboard (four outputs), download, keyboard focus and zero fetch/XHR')
+  } finally {
+    await context.close()
+  }
+}
+
+async function captureSettledTouch(page, filename) {
+  if (!capture) return
+  // Browsers can still paint a tap highlight for a few frames after the tap resolves.
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: join(capture, filename) })
+}
+
+async function verifyMobile(browser) {
+  const context = await browser.newContext({
+    ...devices['iPhone SE'], browserName: 'chromium', viewport: { width: 320, height: 568 }, colorScheme: 'dark',
+    permissions: ['clipboard-read', 'clipboard-write'],
+  })
+  try {
+    const page = await context.newPage()
+    await page.goto(pageUrl + '?project=danjine')
+    if (!await page.locator('html.dark').count()) await button(page, '테마 전환').tap()
+    await page.locator('html.dark').waitFor({ state: 'attached' })
+    await launch(page).tap()
+    await scope(page, 'request:residentCheck')
+    const panel = dialog(page)
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth))
+    assert.equal(await panel.evaluate(el => getComputedStyle(el).colorScheme), 'dark')
+    assert.equal(await launch(page).evaluate(el => getComputedStyle(el).webkitTapHighlightColor), 'rgba(0, 0, 0, 0)')
+    await captureSettledTouch(page, 'starter-mobile-dark.png')
+    await button(panel, 'Markdown').tap()
+    const markdown = await copy(page, 'Markdown 미리보기', 'Markdown 복사')
+    assert.match(markdown, /request:residentCheck/)
+    const download = page.waitForEvent('download')
+    await button(panel, 'Markdown 다운로드').tap()
+    assert.equal(await readFile(await (await download).path(), 'utf8'), markdown)
+    await button(panel, '프롬프트').tap()
+    assert.match(await copy(page, '프롬프트 미리보기', '프롬프트 복사'), /"requestId":"residentCheck"/)
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('unavailable fixture')) } })
+    })
+    await button(panel, '프롬프트 복사').tap()
+    await panel.getByRole('status').filter({ hasText: '직접 복사' }).waitFor()
+    const offered = await element(panel, '프롬프트 미리보기').evaluate(el => ({
+      focused: el === document.activeElement, start: el.selectionStart, end: el.selectionEnd, length: el.value.length,
+    }))
+    assert.deepEqual(offered, { focused: true, start: 0, end: offered.length, length: offered.length })
+    await captureSettledTouch(page, 'starter-mobile-copy-fallback.png')
+    await close(page)
+    assert.equal(await button(page, '입주민 인증 모의').getAttribute('aria-pressed'), 'true')
+    assert.equal(new URL(page.url()).searchParams.get('project'), 'danjine')
+    await button(page, '콘서트 예약').tap()
+    await launch(page).tap()
+    await scope(page, 'service:concert-reservation')
+    await close(page)
+    await page.goBack()
+    assert.equal(await button(page, '입주민 인증 모의').getAttribute('aria-pressed'), 'true')
+    console.log('Chromium 320px touch: direct project request, dialog dark theme, real clipboard and Markdown download, selectable fallback and history')
+  } finally {
+    await context.close()
+  }
+}
+
+let browser
+try {
+  if (capture) await mkdir(capture, { recursive: true })
+  browser = await chromium.launch()
+  await verifyDesktop(browser)
+  await verifyMobile(browser)
+} finally {
+  await browser?.close()
+  if (local) await new Promise(resolve => local.httpServer.close(resolve))
+}

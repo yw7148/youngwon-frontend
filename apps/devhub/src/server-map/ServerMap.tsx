@@ -8,6 +8,8 @@ import type { Scenario } from './scenarios'
 import { nodes } from './topology'
 import type { NodeId } from './topology'
 import { projects } from './archives'
+import { Starter } from '../server-map-starter/Starter'
+import { scopeForSelection } from '../server-map-starter/catalog.js'
 import './server-map.css'
 
 const speeds = [1, 2, 0.5]
@@ -184,7 +186,7 @@ export function ServerMap() {
     setHasStarted(false)
     setReading(null)
     setSelection(next)
-  }, [])
+  }, [setPlaying])
 
   useEffect(() => {
     function restore(event?: PopStateEvent) {
@@ -259,7 +261,10 @@ export function ServerMap() {
           <Layers3 size={24} aria-hidden="true" />
           <h1>서버 지도 <span>youngwon.me</span></h1>
         </div>
-        <a className="map-breadcrumb" href="/#lab"><ArrowLeft size={15} aria-hidden="true" /> DevHub 실험실</a>
+        <div className="map-header-actions">
+          <a className="map-breadcrumb" href="/#lab"><ArrowLeft size={15} aria-hidden="true" /> DevHub 실험실</a>
+          <Starter selectedScope={scopeForSelection(service?.id ?? null, scenario)} />
+        </div>
       </header>
       <div className="map-space" data-service={service?.id}>
         <ServiceMenu selection={selection} choose={choose} expanded={expanded} setExpanded={setExpanded} />

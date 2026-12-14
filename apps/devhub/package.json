@@ -14,9 +14,11 @@
     "test": "node --test",
     "test:browser": "node scripts/browser-worktable.mjs",
     "test:pwa": "node scripts/browser-pwa.mjs",
-    "test:server-map": "node scripts/browser-server-map.mjs"
+    "test:server-map": "npm run test:server-map-function && node scripts/browser-server-map.mjs && node scripts/browser-server-map-starter.mjs",
+    "test:server-map-function": "node scripts/verify-server-map-function.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
     "@youngwon/auth-client": "*",
     "lossless-json": "^4.3.4",
     "lucide-react": "^0.562.0",
@@ -26,6 +28,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/node": "2.1.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
