@@ -97,6 +97,14 @@ export function validate(resume: string, requirements: string) {
 
 type Match = { passage: Passage; overlap: number; rank: number; similarity: number };
 
+function isTitle(text: string, wordCount: number) {
+  if (wordCount > 10 || /[.!?。]$/u.test(text)) return false;
+  const segments = text.split(/\s+(?:[·|–—]|at)\s+/iu);
+  return segments.length > 1 && segments.some((segment) =>
+    /(?:\b(?:engineer|designer|analyst|manager|developer|architect|consultant|specialist|lead|director|intern)|엔지니어|개발자|디자이너|분석가|매니저|연구원|인턴)$/iu.test(segment),
+  );
+}
+
 function findEvidence(matches: Match[]): Evidence[] {
   const keywords = matches.filter(({ overlap }) => overlap > 0).sort((a, b) => b.rank - a.rank);
   const semantic = matches.filter(({ overlap, similarity }) => overlap === 0 && similarity >= 0.55)
@@ -127,10 +135,10 @@ function writeInterview(requirement: string, evidence: Evidence[], language: Lan
   if (language === "ko") {
     return measurable ? {
       check: "수치의 기준선, 측정 범위와 기간, 본인이 기여한 부분을 확인하세요.",
-      question: `원문의 ‘${excerpt}’에서 어떤 변경을 직접 맡았나요? ‘${requirement}’와 관련해 결과를 어떻게 측정했고 무엇과 비교했나요?`,
+      question: `원문의 ‘${excerpt}’에서 어떤 변경을 직접 맡았나요? ‘${requirement}’ 요건과 관련해 결과를 어떻게 측정했고 무엇과 비교했나요?`,
     } : {
       check: "업무를 맡은 범위, 선택한 접근 방식, 결과를 확인할 방법을 질문하세요.",
-      question: `원문의 ‘${excerpt}’에 적힌 경험에서 ‘${requirement}’와 관련해 본인이 내린 결정은 무엇이고, 그 결과를 어떻게 확인했나요?`,
+      question: `원문의 ‘${excerpt}’에 적힌 경험에서 ‘${requirement}’ 요건과 관련해 본인이 내린 결정은 무엇이고, 그 결과를 어떻게 확인했나요?`,
     };
   }
 
@@ -145,18 +153,24 @@ function writeInterview(requirement: string, evidence: Evidence[], language: Lan
 
 export function reviewResume(resume: string, requirements: string, language: Language, similarities?: number[][]): Review[] {
   const passages = getPassages(resume);
-  const byPassage = passages.map(({ text }) => meaningfulTerms(text));
+  const byPassage = passages.flatMap((passage, index) => {
+    const wordCount = tokens(passage.text).length;
+    if (isTitle(passage.text, wordCount)) return [];
+    return [{ passage, index, terms: meaningfulTerms(passage.text), wordCount }];
+  });
   const frequencies = new Map<string, number>();
-  for (const terms of byPassage) {
+  for (const { terms } of byPassage) {
     for (const term of terms) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
   }
 
   return getRequirements(requirements).map((requirement, requirementIndex) => {
     const wanted = [...meaningfulTerms(requirement)];
-    const matches = passages.map((passage, passageIndex) => {
-      const shared = wanted.filter((term) => byPassage[passageIndex].has(term));
-      const rank = shared.reduce((sum, term) => sum + 1 + Math.log((passages.length + 1) / ((frequencies.get(term) ?? 0) + 1)), 0);
-      return { passage, overlap: shared.length, rank, similarity: similarities?.[requirementIndex]?.[passageIndex] ?? 0 };
+    const matches = byPassage.map(({ passage, index, terms, wordCount }) => {
+      const shared = wanted.filter((term) => terms.has(term));
+      const rank = shared.reduce((sum, term) => sum + 1 + Math.log((byPassage.length + 1) / ((frequencies.get(term) ?? 0) + 1)), 0);
+      // Short labels rarely contain enough context for semantic evidence.
+      const similarity = wordCount >= 4 ? (similarities?.[requirementIndex]?.[index] ?? 0) : 0;
+      return { passage, overlap: shared.length, rank, similarity };
     });
     const evidence = findEvidence(matches);
     return { requirement, evidence, ...writeInterview(requirement, evidence, language) };

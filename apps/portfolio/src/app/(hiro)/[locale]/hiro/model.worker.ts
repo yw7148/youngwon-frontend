@@ -27,12 +27,14 @@ self.onmessage = async ({ data }: MessageEvent<ModelRequest>) => {
         dtype: "q8",
         revision: "2c4055b12046f11709e9df2c122e59ffbdc2f900",
         progress_callback: (progress) => {
-          if (progress.status === "progress" && progress.file.endsWith(".onnx")) {
-            reply({ type: "progress", percent: Math.floor(progress.progress) });
+          if (progress.status === "progress_total" && Number.isFinite(progress.progress)) {
+            reply({ id: data.id, type: "progress", percent: Math.floor(progress.progress) });
+          } else if (progress.status === "progress" || progress.status === "done") {
+            reply({ id: data.id, type: "progress" });
           }
         },
       });
-      reply({ type: "ready" });
+      reply({ id: data.id, type: "ready" });
       return;
     }
 
@@ -56,8 +58,8 @@ self.onmessage = async ({ data }: MessageEvent<ModelRequest>) => {
     const similarities = requirementVectors.map((requirement) =>
       passageVectors.map((passage) => passage.reduce((sum, value, index) => sum + value * requirement[index], 0)),
     );
-    reply({ type: "result", similarities });
+    reply({ id: data.id, type: "result", similarities });
   } catch {
-    reply({ type: "unavailable" });
+    reply({ id: data.id, type: "unavailable" });
   }
 };

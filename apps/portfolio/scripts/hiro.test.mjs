@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   getPassages, getRequirements, MAX_REQUIREMENTS, MAX_RESUME, reviewResume, validate,
 } from "../src/app/(hiro)/[locale]/hiro/analysis.ts";
+import { isReadablePdfText, joinPdfText } from "../src/app/(hiro)/[locale]/hiro/pdf-text.ts";
 import { examples } from "../src/app/(hiro)/[locale]/hiro/examples.ts";
 
 test("fictional examples produce distinct evidence and questions, with checked source offsets", () => {
@@ -55,4 +56,34 @@ test("line parsing and validation respect source positions, empty input and limi
   assert.equal(validate("SQL", "SQL\n".repeat(13)), "lines");
   assert.equal(validate("x".repeat(MAX_RESUME + 1), "SQL"), "length");
   assert.equal(validate("SQL", "y".repeat(MAX_REQUIREMENTS + 1)), "length");
+});
+
+test("PDF text preserves explicit spaces, glyph runs, mixed scripts and line breaks", () => {
+  const at = (str, x, width, hasEOL = false) => ({
+    str, dir: "ltr", transform: [12, 0, 0, 12, x, 20], width, height: 12, hasEOL,
+  });
+  const items = [
+    at("결", 0, 10), at("제", 10, 10), at(" ", 20, 4), at("승", 24, 10), at("인", 34, 10),
+    at("API", 48, 24), at("", 72, 0, true), at("Kotlin과", 0, 40), at("Spring", 44, 35),
+  ];
+  assert.equal(joinPdfText(items, 80), "결제 승인 API\nKotlin과 Spring");
+  assert.equal(joinPdfText(items, 10), null);
+  assert.ok(isReadablePdfText("Kotlin과 결제 시스템"));
+  assert.ok(!isReadablePdfText("‹°¨\u001c"));
+  assert.ok(!isReadablePdfText("Korean text \ufffd"));
+});
+
+test("company and role labels do not become evidence, including when the title names the technology", () => {
+  const source = "Orbit Cart · Kubernetes Engineer\nPlatform Engineer at Paper Road\nBuilt a service that sends text messages to phones.";
+  const [gap, sms] = reviewResume(source, "Kubernetes operations\nSMS 알림 기능 구축", "ko", [
+    [0.98, 0.72, 0.14],
+    [0.83, 0.76, 0.69],
+  ]);
+  assert.deepEqual(gap.evidence, []);
+  assert.equal(sms.evidence[0].text, "Built a service that sends text messages to phones.");
+  assert.equal(sms.evidence[0].kind, "semantic");
+  assert.match(sms.question, /구축’ 요건과 관련해/u);
+
+  const [measured] = reviewResume("응답 시간을 33% 줄였습니다.", "응답 시간 단축", "ko");
+  assert.match(measured.question, /단축’ 요건과 관련해/u);
 });

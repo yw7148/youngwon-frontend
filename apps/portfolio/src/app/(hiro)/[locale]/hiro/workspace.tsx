@@ -17,6 +17,12 @@ import styles from "./hiro.module.css";
 type ErrorKey = keyof typeof copy.en.errors;
 type Analysis = { method: "keyword" | "semantic"; items: Review[] };
 type ModelState = { status: "loading"; percent?: number } | { status: "comparing" | "unavailable" | "limit" };
+type ModelRun = { id: number; listeners: AbortController; timeout?: number };
+type ModelSession = { worker: Worker; ready: boolean; run: ModelRun | null };
+type PdfJob = { controller: AbortController; timeout: number };
+
+const MODEL_LOAD_IDLE_MS = 90_000;
+const MODEL_COMPARE_MS = 90_000;
 
 export function HiroWorkspace({ language }: { language: Language }) {
   const t = copy[language];
@@ -34,25 +40,38 @@ export function HiroWorkspace({ language }: { language: Language }) {
   const requirementField = useRef<HTMLTextAreaElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
   const fileField = useRef<HTMLInputElement>(null);
-  const pdfJob = useRef<AbortController | null>(null);
-  const modelJob = useRef<{ worker: Worker; timeout: number } | null>(null);
+  const pdfJob = useRef<PdfJob | null>(null);
+  const modelSession = useRef<ModelSession | null>(null);
+  const nextModelRun = useRef(0);
 
-  const stopModel = useCallback(() => {
-    if (modelJob.current) {
-      window.clearTimeout(modelJob.current.timeout);
-      modelJob.current.worker.terminate();
-      modelJob.current = null;
-    }
+  const disposeModel = useCallback(() => {
+    const session = modelSession.current;
+    if (!session) return;
+    modelSession.current = null;
+    window.clearTimeout(session.run?.timeout);
+    session.run?.listeners.abort();
+    session.worker.terminate();
   }, []);
 
+  function invalidateAnalysis() {
+    // A running inference can only be interrupted by terminating its worker.
+    if (modelSession.current?.run) disposeModel();
+    setModel(null);
+    setAnalysis(null);
+  }
+
   const stopPdf = useCallback(() => {
-    pdfJob.current?.abort();
+    const job = pdfJob.current;
     pdfJob.current = null;
+    if (job) {
+      window.clearTimeout(job.timeout);
+      job.controller.abort();
+    }
     if (fileField.current) fileField.current.value = "";
   }, []);
 
   const reset = useCallback(() => {
-    stopModel();
+    disposeModel();
     stopPdf();
     setResume("");
     setRequirements("");
@@ -61,11 +80,11 @@ export function HiroWorkspace({ language }: { language: Language }) {
     setModel(null);
     setPdf(null);
     setError(null);
-  }, [stopModel, stopPdf]);
+  }, [disposeModel, stopPdf]);
 
   useEffect(() => {
     const onPageHide = () => {
-      stopModel();
+      disposeModel();
       stopPdf();
     };
     const onPageShow = (event: PageTransitionEvent) => {
@@ -78,56 +97,70 @@ export function HiroWorkspace({ language }: { language: Language }) {
       window.removeEventListener("pageshow", onPageShow);
       onPageHide();
     };
-  }, [reset, stopModel, stopPdf]);
+  }, [reset, disposeModel, stopPdf]);
+
+  function cancelPdf() {
+    stopPdf();
+    setPdf(null);
+  }
 
   function updateInput(value: string, field: "resume" | "requirements") {
+    invalidateAnalysis();
     const max = field === "resume" ? MAX_RESUME : MAX_REQUIREMENTS;
     if (value.length > max) {
-      setError("length");
+      cancelPdf();
+      setError(field === "resume" ? "resumeLength" : "requirementLength");
       return;
     }
     if (field === "resume") {
-      stopPdf();
-      setPdf(null);
+      cancelPdf();
       setResume(value);
     } else {
       setRequirements(value);
     }
-    stopModel();
-    setModel(null);
     setSample(null);
-    setAnalysis(null);
     setError(null);
   }
 
   function loadExample(index: number) {
     const example = examples[language][index];
-    reset();
+    invalidateAnalysis();
+    cancelPdf();
+    setError(null);
     setSample(index);
     setResume(example.resume);
     setRequirements(example.requirements);
     setAnalysis({ method: "keyword", items: reviewResume(example.resume, example.requirements, language) });
   }
 
+  function choosePdf() {
+    invalidateAnalysis();
+    setError(null);
+    fileField.current?.click();
+  }
+
   async function importPdf(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     if (!file) return;
+    invalidateAnalysis();
     stopPdf();
     const controller = new AbortController();
-    pdfJob.current = controller;
+    const job = { controller, timeout: window.setTimeout(() => controller.abort(), 20_000) };
+    pdfJob.current = job;
     setPdf("reading");
     setError(null);
-    const timeout = window.setTimeout(() => controller.abort(), 20_000);
 
     try {
       const { readPdf, PdfError } = await import("./pdf");
+      if (pdfJob.current !== job) return;
       try {
         const text = await readPdf(file, controller.signal);
-        if (pdfJob.current !== controller) return;
-        updateInput(text, "resume");
+        if (pdfJob.current !== job) return;
+        setResume(text);
+        setSample(null);
         setPdf("ready");
       } catch (reason) {
-        if (reason instanceof PdfError && pdfJob.current === controller) {
+        if (reason instanceof PdfError && pdfJob.current === job) {
           setPdf(null);
           setError(reason.code);
           return;
@@ -135,17 +168,18 @@ export function HiroWorkspace({ language }: { language: Language }) {
         throw reason;
       }
     } catch {
-      if (pdfJob.current === controller) {
+      if (pdfJob.current === job) {
         setPdf(null);
         setError("pdfRead");
       }
     } finally {
-      window.clearTimeout(timeout);
-      if (pdfJob.current === controller) pdfJob.current = null;
+      window.clearTimeout(job.timeout);
+      if (pdfJob.current === job) pdfJob.current = null;
     }
   }
 
   function compare(withModel: boolean) {
+    invalidateAnalysis();
     const validation = validate(resume, requirements);
     setError(validation);
     if (validation) {
@@ -154,8 +188,6 @@ export function HiroWorkspace({ language }: { language: Language }) {
       return;
     }
 
-    stopModel();
-    setModel(null);
     setAnalysis({ method: "keyword", items: reviewResume(resume, requirements, language) });
     if (!withModel) {
       resultTitle.current?.focus();
@@ -169,40 +201,67 @@ export function HiroWorkspace({ language }: { language: Language }) {
     }
 
     try {
-      const worker = new Worker(new URL("./model.worker.ts", import.meta.url), { type: "module" });
+      const cached = modelSession.current;
+      const worker = cached?.worker ?? new Worker(new URL("./model.worker.ts", import.meta.url), { type: "module" });
+      const id = ++nextModelRun.current;
+      const listeners = new AbortController();
+      const options = { signal: listeners.signal };
+      modelSession.current = { worker, ready: cached?.ready ?? false, run: { id, listeners } };
+
+      const currentSession = () => {
+        const session = modelSession.current;
+        return session?.worker === worker && session.run?.id === id ? session : null;
+      };
       const fail = () => {
-        if (modelJob.current?.worker !== worker) return;
-        stopModel();
+        if (!currentSession()) return;
+        disposeModel();
         setModel({ status: "unavailable" });
       };
-      modelJob.current = { worker, timeout: window.setTimeout(fail, 120_000) };
-      setModel({ status: "loading" });
-      worker.onerror = fail;
-      worker.onmessageerror = fail;
-      worker.onmessage = ({ data }: MessageEvent<ModelReply>) => {
-        if (modelJob.current?.worker !== worker) return;
+      const armTimeout = (ms: number, ready: boolean) => {
+        window.clearTimeout(currentSession()?.run?.timeout);
+        modelSession.current = { worker, ready, run: { id, listeners, timeout: window.setTimeout(fail, ms) } };
+      };
+      const sendComparison = () => {
+        setModel({ status: "comparing" });
+        armTimeout(MODEL_COMPARE_MS, true);
+        worker.postMessage({ id, type: "compare", requirements: getRequirements(requirements), passages } satisfies ModelRequest);
+      };
+
+      worker.addEventListener("error", fail, options);
+      worker.addEventListener("messageerror", fail, options);
+      worker.addEventListener("message", ({ data }: MessageEvent<ModelReply>) => {
+        const session = currentSession();
+        if (!session || data.id !== id) return;
         switch (data.type) {
           case "progress":
-            setModel({ status: "loading", percent: data.percent });
+            armTimeout(MODEL_LOAD_IDLE_MS, false);
+            if (data.percent !== undefined) setModel({ status: "loading", percent: data.percent });
             break;
-          case "ready": {
-            setModel({ status: "comparing" });
-            const request: ModelRequest = { type: "compare", requirements: getRequirements(requirements), passages };
-            worker.postMessage(request);
+          case "ready":
+            sendComparison();
             break;
-          }
           case "result":
-            stopModel();
+            window.clearTimeout(session.run?.timeout);
+            // Retain only the loaded model. These callbacks close over the current input.
+            listeners.abort();
+            modelSession.current = { worker, ready: true, run: null };
             setAnalysis({ method: "semantic", items: reviewResume(resume, requirements, language, data.similarities) });
             setModel(null);
             break;
           case "unavailable":
             fail();
         }
-      };
-      worker.postMessage({ type: "load" } satisfies ModelRequest);
+      }, options);
+
+      if (cached?.ready) {
+        sendComparison();
+      } else {
+        setModel({ status: "loading" });
+        armTimeout(MODEL_LOAD_IDLE_MS, false);
+        worker.postMessage({ id, type: "load" } satisfies ModelRequest);
+      }
     } catch {
-      stopModel();
+      disposeModel();
       setModel({ status: "unavailable" });
     }
   }
@@ -248,8 +307,8 @@ export function HiroWorkspace({ language }: { language: Language }) {
     : model?.status === "comparing" ? t.comparing
       : model?.status === "unavailable" ? t.unavailable
         : model?.status === "limit" ? t.modelLimit : "";
-  const resumeInvalid = error === "resume";
-  const requirementsInvalid = error === "requirements" || error === "lines";
+  const resumeInvalid = error === "resume" || error === "resumeLength";
+  const requirementsInvalid = error === "requirements" || error === "lines" || error === "requirementLength";
   const opposite = language === "ko" ? "en" : "ko";
 
   return (
@@ -308,9 +367,15 @@ export function HiroWorkspace({ language }: { language: Language }) {
               <div className={styles.field}>
                 <div className={styles.fieldHead}>
                   <label htmlFor="hiro-resume">{t.resume}</label>
-                  <button type="button" className={styles.textButton} disabled={pdf === "reading"} onClick={() => fileField.current?.click()}>
-                    <Upload size={15} aria-hidden="true" />{pdf === "reading" ? t.pdfReading : t.pdf}
-                  </button>
+                  {pdf === "reading" ? (
+                    <button type="button" className={styles.textButton} onClick={cancelPdf}>
+                      <X size={15} aria-hidden="true" />{t.pdfCancel}
+                    </button>
+                  ) : (
+                    <button type="button" className={styles.textButton} onClick={choosePdf}>
+                      <Upload size={15} aria-hidden="true" />{t.pdf}
+                    </button>
+                  )}
                   <input ref={fileField} type="file" accept=".pdf,application/pdf" hidden onChange={importPdf} />
                 </div>
                 <textarea ref={resumeField} id="hiro-resume" className={styles.resume} value={resume}
@@ -321,7 +386,7 @@ export function HiroWorkspace({ language }: { language: Language }) {
                   <span id="hiro-pdf-hint">{t.pdfHint}</span>
                   <span>{resume.length.toLocaleString(language)} / 12,000</span>
                 </div>
-                {pdf === "ready" && <p className={styles.status} role="status">{t.pdfReady}</p>}
+                {pdf && <p className={styles.status} role="status">{pdf === "reading" ? t.pdfReading : t.pdfReady}</p>}
               </div>
 
               <div className={styles.field}>
@@ -344,7 +409,7 @@ export function HiroWorkspace({ language }: { language: Language }) {
                   {t.run}<ArrowRight size={18} aria-hidden="true" />
                 </button>
                 {modelRunning ? (
-                  <button type="button" className={styles.secondary} onClick={() => { stopModel(); setModel(null); }}>
+                  <button type="button" className={styles.secondary} onClick={() => { disposeModel(); setModel(null); }}>
                     <X size={16} aria-hidden="true" />{t.cancel}
                   </button>
                 ) : (
