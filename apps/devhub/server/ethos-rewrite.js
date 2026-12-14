@@ -6,6 +6,7 @@ const json = /^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i
 const hexKey = /^[a-f0-9]{64}$/
 const requestLimit = 2048
 const responseLimit = 1024
+const publicUpstreamErrors = new Set([400, 408, 413, 415, 422, 429, 503, 504])
 const safeFailure = 'Ethos AI가 바꾸지 못했어요. 다시 보내 주세요.'
 const decoder = new TextDecoder('utf-8', { fatal: true })
 
@@ -32,138 +33,125 @@ function clientId(ip, key) {
   return createHmac('sha256', key).update(canonical).digest('hex')
 }
 
-function send(res, status, payload = { error: safeFailure }) {
-  if (res.destroyed) return
-  res.statusCode = status
-  res.end(JSON.stringify(payload))
-}
-
-function readRequest(req, signal) {
-  return new Promise(resolve => {
-    let size = 0
-    const chunks = []
-    const finish = (status, body) => {
-      req.off('data', receive).off('end', end)
-      signal.removeEventListener('abort', interrupted)
-      resolve({ status, body })
-    }
-    const interrupted = () => {
-      req.resume()
-      finish(408)
-    }
-    const end = () => finish(200, parseJson(Buffer.concat(chunks, size)))
-    const receive = chunk => {
-      size += chunk.length
-      if (size > requestLimit) {
-        req.resume()
-        finish(413)
-        return
-      }
-      chunks.push(chunk)
-    }
-    if (signal.aborted || req.readableEnded) return interrupted()
-    req.on('data', receive).once('end', end)
-    signal.addEventListener('abort', interrupted, { once: true })
-  })
-}
-
-async function readResponse(response) {
-  if (!response.body || !json.test(response.headers.get('content-type') ?? '')) return null
-  const reader = response.body.getReader()
+async function readJson(body, limit, signal) {
+  if (!body) return { status: 400 }
+  const reader = body.getReader()
+  const cancel = () => { void reader.cancel().catch(() => {}) }
   const chunks = []
   let size = 0
+  signal.addEventListener('abort', cancel, { once: true })
   try {
-    for (;;) {
+    while (!signal.aborted) {
       const { value, done } = await reader.read()
-      if (done) return parseJson(Buffer.concat(chunks, size))
+      if (signal.aborted) break
+      if (done) return { status: 200, data: parseJson(Buffer.concat(chunks, size)) }
       size += value.byteLength
-      if (size > responseLimit) return null
+      if (size > limit) return { status: 413 }
       chunks.push(value)
     }
+    return { status: 408 }
+  } catch {
+    return { status: signal.aborted ? 408 : 400 }
   } finally {
+    signal.removeEventListener('abort', cancel)
+    cancel()
     reader.releaseLock()
   }
 }
 
-export async function rewriteEthos(req, res, {
-  origin, ip, env = process.env, fetchUpstream = fetch,
-}) {
-  res.setHeader('Cache-Control', 'no-store')
-  res.setHeader('Content-Type', 'application/json; charset=utf-8')
-  res.setHeader('X-Content-Type-Options', 'nosniff')
+export async function rewriteEthos(request, { origin, ip, env = process.env, fetchUpstream = fetch }) {
+  const headers = new Headers({
+    'Cache-Control': 'no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+  })
+  const send = (status, payload = { error: safeFailure }) => Response.json(payload, { status, headers })
 
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST')
-    return send(res, 405)
+  if (request.method !== 'POST') {
+    headers.set('Allow', 'POST')
+    return send(405)
   }
-  if (req.headers.origin !== origin ||
-      (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) return send(res, 403)
-  if (req.url?.includes('?')) return send(res, 400)
-  if (!json.test(req.headers['content-type'] ?? '') ||
-      (req.headers['content-encoding'] && req.headers['content-encoding'] !== 'identity')) return send(res, 415)
-  if (Number(req.headers['content-length']) > requestLimit) return send(res, 413)
+  const site = request.headers.get('sec-fetch-site')
+  if (request.headers.get('origin') !== origin || (site && site !== 'same-origin')) return send(403)
+  if (request.url.includes('?')) return send(400)
+  const encoding = request.headers.get('content-encoding')
+  if (!json.test(request.headers.get('content-type') ?? '') || (encoding && encoding !== 'identity')) return send(415)
+  if (Number(request.headers.get('content-length')) > requestLimit) return send(413)
+
+  const bodySignal = AbortSignal.any([request.signal, AbortSignal.timeout(2_000)])
+  const { data, status } = await readJson(request.body, requestLimit, bodySignal)
+  if (request.signal.aborted) return send(499)
+  if (status !== 200) return send(status)
+  const input = rewriteInput(data)
+  if (!input) return send(400)
 
   const config = settings(env)
-  if (!config) return send(res, 503)
+  if (!config) return send(503)
   const caller = clientId(ip, config.key)
-  if (!caller) return send(res, 503)
+  if (!caller) return send(503)
 
+  const started = performance.now()
+  const deadline = AbortSignal.timeout(31_000)
+  const upstream = new AbortController()
+  const signal = AbortSignal.any([request.signal, deadline, upstream.signal])
+  const finish = (status, payload) => {
+    headers.set('Server-Timing', 'ethos-upstream;dur=' + Math.round(performance.now() - started))
+    return send(status, payload)
+  }
+  try {
+    const response = await fetchUpstream(config.url, {
+      method: 'POST',
+      cache: 'no-store',
+      redirect: 'error',
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Cache-Control': 'no-store',
+        'Authorization': 'Bearer ' + config.token,
+        'X-Ethos-Client': caller,
+      },
+      body: JSON.stringify(input),
+    })
+    if (request.signal.aborted) return send(499)
+    if (publicUpstreamErrors.has(response.status)) {
+      const retry = response.headers.get('retry-after') ?? ''
+      if (/^\d{1,4}$/.test(retry) && Number(retry) <= 3600) headers.set('Retry-After', retry)
+      return finish(response.status)
+    }
+    if (response.status !== 200 || !json.test(response.headers.get('content-type') ?? '')) return finish(502)
+
+    const { data: result } = await readJson(response.body, responseLimit, signal)
+    if (request.signal.aborted) return send(499)
+    if (deadline.aborted) return finish(504)
+    const keyword = rewriteResult(result, input.keyword, input.prompt)
+    return keyword ? finish(200, { keyword, source: 'qwen' }) : finish(502)
+  } catch {
+    if (request.signal.aborted) return send(499)
+    return finish(deadline.aborted ? 504 : 502)
+  } finally {
+    upstream.abort()
+  }
+}
+
+// Vite and the local HTTP fixture use Node streams. Vercel supplies its own Web Request.
+export async function rewriteEthosFromNode(req, res, options) {
   const disconnected = new AbortController()
   const disconnect = () => disconnected.abort()
   req.once('error', disconnect)
   req.once('aborted', disconnect)
   res.once('close', disconnect)
-  const upstream = new AbortController()
   try {
-    const bodySignal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(2_000)])
-    const { body, status } = await readRequest(req, bodySignal)
-    if (disconnected.signal.aborted) return
-    if (status !== 200) return send(res, status)
-    const input = rewriteInput(body)
-    if (!input) return send(res, 400)
-
-    const started = performance.now()
-    const deadline = AbortSignal.timeout(31_000)
-    const signal = AbortSignal.any([disconnected.signal, deadline, upstream.signal])
-    const timing = () => {
-      res.setHeader('Server-Timing', 'ethos-upstream;dur=' + Math.round(performance.now() - started))
-    }
-    try {
-      const response = await fetchUpstream(config.url, {
-        method: 'POST',
-        cache: 'no-store',
-        redirect: 'error',
-        signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'Cache-Control': 'no-store',
-          'Authorization': 'Bearer ' + config.token,
-          'X-Ethos-Client': caller,
-        },
-        body: JSON.stringify(input),
-      })
-      if (disconnected.signal.aborted) return
-      if (response.status === 429 || response.status === 503) {
-        const retry = response.headers.get('retry-after') ?? ''
-        if (/^\d{1,4}$/.test(retry) && Number(retry) <= 3600) res.setHeader('Retry-After', retry)
-        timing()
-        return send(res, response.status)
-      }
-      const result = response.status === 200 ? await readResponse(response) : null
-      if (disconnected.signal.aborted) return
-      const keyword = rewriteResult(result, input.keyword, input.prompt)
-      timing()
-      if (!keyword) return send(res, response.status === 504 ? 504 : 502)
-      return send(res, 200, { keyword, source: 'qwen' })
-    } catch {
-      if (disconnected.signal.aborted) return
-      timing()
-      return send(res, deadline.aborted ? 504 : 502)
-    }
+    const request = new Request(new URL(req.url, options.origin), {
+      method: req.method,
+      headers: req.headers,
+      signal: disconnected.signal,
+      ...(req.method === 'POST' ? { body: req.iterator({ destroyOnReturn: false }), duplex: 'half' } : {}),
+    })
+    const response = await rewriteEthos(request, options)
+    const body = Buffer.from(await response.arrayBuffer())
+    if (!res.destroyed) res.writeHead(response.status, Object.fromEntries(response.headers)).end(body)
   } finally {
-    upstream.abort()
-    if (disconnected.signal.aborted && !res.destroyed && !res.writableEnded) res.end()
     req.off('error', disconnect)
     req.off('aborted', disconnect)
     res.off('close', disconnect)

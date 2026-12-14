@@ -1,6 +1,6 @@
 import { exampleEdges, exampleNodes } from './map.mjs';
 import { createGraph } from './graph.mjs';
-import { rewritePath, promptLimit, rewriteResult } from './contract.mjs';
+import { rewritePath, promptLimit, rewriteResult, validKeyword } from './contract.mjs';
 import { parseNodeReference } from './node-reference.mjs';
 
 const $ = id => document.getElementById(id);
@@ -106,7 +106,24 @@ function createSearch(toggle, panel, { nodes, chooseNode }) {
 }
 
 const nodes = exampleNodes.map(node => ({ ...node, keyword: node.label.split(' · ').at(-1) }));
+const defaultKeywords = new Map(nodes.map(node => [node.id, node.keyword]));
+const storageKey = 'devhub-ethos-keywords-v1';
 const earlier = new Map();
+try {
+  // A new tab with an opener can inherit a copy of its session storage.
+  if (window.opener) {
+    window.opener = null;
+    sessionStorage.removeItem(storageKey);
+  }
+  const changes = JSON.parse(sessionStorage.getItem(storageKey));
+  for (const node of nodes) {
+    const change = changes?.[node.id];
+    if (!validKeyword(change?.keyword)) continue;
+    node.keyword = change.keyword;
+    if (validKeyword(change.earlier) && change.earlier !== change.keyword) earlier.set(node.id, change.earlier);
+  }
+} catch { /* The map still works if session storage is unavailable. */ }
+
 const drafts = new Map();
 const feedback = new Map();
 const pending = new Map();
@@ -191,12 +208,24 @@ function setDraft(id, value) {
   if (active === id && prompt.value !== value) prompt.value = value;
 }
 
+function updateKeyword(node, keyword) {
+  node.keyword = keyword;
+  graph.update(node.id, keyword);
+  search.refresh();
+
+  const changes = Object.fromEntries(nodes
+    .filter(node => node.keyword !== defaultKeywords.get(node.id) || earlier.has(node.id))
+    .map(node => [node.id, { keyword: node.keyword, earlier: earlier.get(node.id) }]));
+  try {
+    if (Object.keys(changes).length) sessionStorage.setItem(storageKey, JSON.stringify(changes));
+    else sessionStorage.removeItem(storageKey);
+  } catch { /* The edit remains available in the current page. */ }
+}
+
 function applyRewrite(node, keyword) {
   if (keyword !== node.keyword) {
     earlier.set(node.id, node.keyword);
-    node.keyword = keyword;
-    graph.update(node.id, keyword);
-    search.refresh();
+    updateKeyword(node, keyword);
     feedback.set(node.id, 'Ethos AI가 바꿨어요.');
   } else feedback.set(node.id, '이미 사용 중인 이름이에요.');
 }
@@ -241,10 +270,8 @@ undo.addEventListener('click', () => {
   const node = selected();
   const previous = earlier.get(active);
   if (!node || !previous || pending.has(active)) return;
-  node.keyword = previous;
   earlier.delete(active);
-  graph.update(node.id, previous);
-  search.refresh();
+  updateKeyword(node, previous);
   feedback.set(active, '되돌렸어요.');
   renderComposer();
 });

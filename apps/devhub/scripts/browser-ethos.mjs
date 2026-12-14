@@ -18,7 +18,9 @@ const api = origin + rewritePath
 const noteApi = /\/api\/public\/notes$/
 const name = '공개 선택권'
 const promptText = '공개 선택권 말고 실험실로 바꿔줘'
+const storageKey = 'devhub-ethos-keywords-v1'
 const button = (page, name) => page.getByRole('button', { name, exact: true })
+const savedKeywords = page => page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), storageKey)
 
 async function check(browser, label, settings) {
   const context = await browser.newContext(settings)
@@ -76,6 +78,7 @@ async function check(browser, label, settings) {
     await page.getByRole('status').filter({ hasText: '다시 보내 주세요' }).waitFor()
     assert.equal(await prompt.inputValue(), promptText)
     assert.equal(await choose.getAttribute('aria-pressed'), 'true')
+    assert.equal(await savedKeywords(page), null)
 
     let cancelRoute
     await page.route(api, route => new Promise(resolve => {
@@ -89,6 +92,7 @@ async function check(browser, label, settings) {
     await page.getByRole('status').filter({ hasText: '취소했어요' }).waitFor()
     assert.equal(await prompt.inputValue(), promptText)
     assert.equal(await choose.getAttribute('aria-pressed'), 'true')
+    assert.equal(await savedKeywords(page), null)
 
     await page.route(api, route => {
       const { prompt } = route.request().postDataJSON()
@@ -114,18 +118,42 @@ async function check(browser, label, settings) {
     assert.deepEqual(calls.map(call => call.postDataJSON()), Array.from({ length: 3 }, () => ({ keyword: name, prompt: promptText })))
     assert.ok(calls.every(call => call.method() === 'POST' && !call.headers().authorization))
     assert.equal(await page.getByText('qwen', { exact: false }).count(), 0)
+    assert.deepEqual(await savedKeywords(page), { publication: { keyword: '실험실', earlier: name } })
     if (capture) await page.screenshot({ path: join(capture, 'ethos-' + label + '.png'), scale: 'css' })
+
+    await prompt.fill('전송하지 않은 합성 문구')
+    await page.reload()
+    await button(page, '실험실').waitFor()
+    assert.equal(await prompt.inputValue(), '')
+    assert.equal(await choose.count(), 0)
+    assert.equal(calls.length, 3)
 
     const secondTab = await context.newPage()
     await secondTab.goto(lab + '/')
     await button(secondTab, name).waitFor()
     assert.equal(await button(secondTab, name).getAttribute('aria-pressed'), 'false')
     assert.equal(await button(secondTab, '실험실').count(), 0)
+    assert.equal(await savedKeywords(secondTab), null)
     await secondTab.reload()
     await secondTab.getByRole('heading', { name: 'Ethos' }).waitFor()
     await secondTab.getByRole('link', { name: 'DevHub 실험실로 돌아가기' }).click()
     await secondTab.waitForURL(origin + '/#lab')
     await secondTab.close()
+
+    const openedTab = context.waitForEvent('page')
+    await page.evaluate(href => {
+      const link = document.createElement('a')
+      link.href = href
+      link.target = '_blank'
+      link.rel = 'opener'
+      document.body.append(link)
+      link.click()
+      link.remove()
+    }, lab)
+    const popup = await openedTab
+    await button(popup, name).waitFor()
+    assert.equal(await savedKeywords(popup), null)
+    await popup.close()
 
     await button(page, '키워드 검색').click()
     const search = page.getByRole('combobox', { name: '키워드나 실험실 ID 검색' })
@@ -136,6 +164,13 @@ async function check(browser, label, settings) {
     assert.equal(await button(page, '실험실').getAttribute('aria-pressed'), 'true')
     await button(page, '되돌리기').click()
     assert.equal(await choose.getAttribute('aria-pressed'), 'true')
+    assert.equal(await savedKeywords(page), null)
+    await page.reload()
+    await choose.click()
+    assert.equal(await button(page, '실험실').count(), 0)
+    assert.equal(await button(page, '되돌리기').isVisible(), false)
+    assert.equal(await prompt.inputValue(), '')
+    assert.equal(calls.length, 3)
     await prompt.fill('자율성')
     await send.click()
     await button(page, '자율성').waitFor()
@@ -144,7 +179,8 @@ async function check(browser, label, settings) {
     await page.getByRole('status').filter({ hasText: '이미 사용 중인 이름이에요' }).waitFor()
     assert.equal(calls.length, 5)
     assert.deepEqual(calls.at(-1).postDataJSON(), { keyword: '자율성', prompt: '자율성' })
-    assert.deepEqual(await page.evaluate(() => Object.keys(sessionStorage)), [])
+    assert.deepEqual(await savedKeywords(page), { publication: { keyword: '자율성', earlier: name } })
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), null)
     assert.deepEqual(external, [])
     assert.deepEqual(errors, [])
     await page.goBack()

@@ -255,22 +255,26 @@ development-only key gate; actual OIDC rollout remains a separate smoke check.
 public graph, lab, keyword validator, node references and styles from `app/`
 plus `data/map.mjs`. The MIT notice ships at `/licenses/ethos.txt`. To update,
 review the corresponding files from a new public commit, carry forward the
-same-origin client, return link, request cancellation, and in-memory tab state,
+same-origin client, return link, request cancellation, and tab session state,
 then update the commit link and run the checks below.
 
 The public browser sends `POST /api/lab/ethos/rewrite` with JSON
 `{keyword, prompt}` and expects `{keyword, source: "qwen"}`. The UI displays
 Ethos AI. A failure or cancellation leaves the selection, name and input
-available for manual retry. Changes and drafts live in the current page's
-memory. A fresh load starts from the synthetic map.
+available for manual retry. The tab's session storage holds only changed
+keywords and the previous names needed for undo, so both a rewrite and its
+undo survive a reload. Drafts and failed inputs live in page memory.
+A separate tab starts from the synthetic map.
 
-The DevHub Vercel function issues one HTTPS POST to the fixed `/api/rewrite`
-destination. It validates the request origin, JSON shape, 2 KiB body,
+The DevHub Vercel function reads the body through the Node runtime's Web
+Request interface. It validates the request origin, JSON shape, 2 KiB body,
 24-code-point keyword and 180-UTF-16-unit input. It rejects redirects and checks
-the upstream JSON and result before returning a success. Client responses have
-`Cache-Control: no-store`. Upstream 429 and 503 responses retain a bounded
-numeric `Retry-After` when supplied. The browser never receives upstream error
-bodies. A server timer covers 31 seconds of upstream work, within the 40-second
+the JSON and result from one fixed HTTPS `POST /api/rewrite` before returning
+a success. All responses have `Cache-Control: no-store`. Public upstream
+errors 400, 408, 413, 415, 422, 429, 503 and 504 retain their status and any
+numeric `Retry-After` of up to one hour supplied by Ethos. Service
+authentication failures return 502 with the same safe message as other
+gateway failures. A server timer covers 31 seconds of upstream work, within the 40-second
 Vercel function budget and the browser's 35-second deadline. Cancellation
 propagates through the function's per-route Vercel cancellation setting and
 outbound request signal.
@@ -299,8 +303,10 @@ npm run test --workspace=devhub-frontend
 npm run test:ethos --workspace=devhub-frontend
 ```
 
-The unit tests inject an upstream fixture. The browser flow checks the
-unconfigured local Vite route's real 503 and supplies synthetic responses for
+The unit tests inject an upstream fixture. With the upstream unconfigured,
+a valid same-origin POST reaches the 503 configuration check after body
+validation. Malformed JSON returns 400 and an oversized body returns 413.
+The browser flow checks the local route and supplies synthetic responses for
 successful rewrites. Set `DEVHUB_ETHOS_CAPTURE_DIR` to save desktop/mobile
 captures. The release check uses the deployed DevHub route and synthetic inputs
 against the real model, including the two Korean rename cases, with backend

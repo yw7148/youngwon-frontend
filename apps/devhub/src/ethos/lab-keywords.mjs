@@ -1,5 +1,5 @@
 export function cleanKeyword(value) {
-  if (typeof value !== 'string' || /[\p{Cc}\p{Cf}]/u.test(value)) return null;
+  if (typeof value !== 'string' || /[\p{Cc}\p{Cf}\p{Surrogate}]/u.test(value)) return null;
   const keyword = value.normalize('NFC').trim().replace(/\s+/g, ' ');
   return Array.from(keyword).length <= 24 && /[\p{L}\p{N}]/u.test(keyword) ? keyword : null;
 }

@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { adminUI } from './server/admin-ui.js'
 import { probeServerMap } from './server/server-map-probe.js'
-import { rewriteEthos } from './server/ethos-rewrite.js'
+import { rewriteEthosFromNode } from './server/ethos-rewrite.js'
 import { serverMapPath } from './src/server-map/path.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -37,7 +37,7 @@ function serveServerMap(req: IncomingMessage, res: ServerResponse, next: (error?
 function serveEthos(req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) {
   const path = req.url?.split('?')[0]
   if (path === '/api/lab/ethos/rewrite') {
-    return rewriteEthos(req, res, { origin: 'http://' + req.headers.host, env: {} }).catch(next)
+    return rewriteEthosFromNode(req, res, { origin: 'http://' + req.headers.host, env: {} }).catch(next)
   }
   if ((path === '/lab/ethos' || path === '/lab/ethos/') && (req.method === 'GET' || req.method === 'HEAD')) {
     req.url = '/ethos.html'
