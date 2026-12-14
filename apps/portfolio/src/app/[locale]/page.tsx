@@ -34,7 +34,12 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         <ExperienceSection experience={data.experience} title={data.labels.experience} />
       </section>
 
-      <ServicesSection services={data.services} labels={data.labels} />
+      <ServicesSection
+        services={data.services}
+        serverMapSimulations={data.serverMapSimulations}
+        labels={data.labels}
+        url={data.url}
+      />
 
       <CaseStudiesSection writing={data.writing} labels={data.labels} />
 
