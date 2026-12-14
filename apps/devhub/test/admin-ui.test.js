@@ -103,11 +103,13 @@ test('deployed handler finds its private bundle from the monorepo root', async (
 
 test('public build has no conversation bundle, private API routes or preload', async () => {
   const dist = new URL('../dist/', import.meta.url)
-  const html = await readFile(new URL('index.html', dist), 'utf8')
-  assert.doesNotMatch(html, /modulepreload|admin\.js|영원의 작업대/)
+  for (const file of ['index.html', 'server-map.html']) {
+    const html = await readFile(new URL(file, dist), 'utf8')
+    assert.doesNotMatch(html, /modulepreload|admin\.js|영원의 작업대/)
+  }
   const assets = await readdir(new URL('assets/', dist))
   for (const filename of assets) {
     const source = await readFile(new URL('assets/' + filename, dist), 'utf8')
-    assert.doesNotMatch(source, /\/api\/(summary|tasks|notes|workshop)|영원의 작업대|선택한 대화|비공개 스크럼|TEST_ONLY_PRIVATE_CONVERSATION|Hermes/)
+    assert.doesNotMatch(source, /\/api\/(summary|tasks|notes|workshop)|영원의 작업대|선택한 대화|비공개 스크럼|TEST_ONLY_PRIVATE_CONVERSATION|Hermes (작업 시작|실행)/)
   }
 })

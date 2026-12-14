@@ -30,3 +30,4 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:browser --workspace=devhub-frontend
       - run: npm run test:pwa --workspace=devhub-frontend
+      - run: npm run test:server-map --workspace=devhub-frontend

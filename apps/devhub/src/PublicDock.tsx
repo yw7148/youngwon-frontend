@@ -1,7 +1,7 @@
 import { BookOpenIcon, GithubIcon, HomeIcon, MoonIcon, SunIcon, TerminalIcon, UserRoundIcon } from 'lucide-react'
 import { useTheme } from 'next-themes'
 
-export function PublicDock({ admin = false }: { admin?: boolean }) {
+export function PublicDock({ admin, home }: { admin: boolean; home: boolean }) {
   const { resolvedTheme, setTheme } = useTheme()
 
   return (
@@ -13,7 +13,7 @@ export function PublicDock({ admin = false }: { admin?: boolean }) {
         <a className="dock-item" href="https://blog.youngwon.me/" aria-label="블로그" data-tooltip="Blog">
           <BookOpenIcon aria-hidden="true" />
         </a>
-        <a className="dock-item" href="/" aria-label="DevHub" aria-current={!admin ? "page" : undefined} data-tooltip="DevHub">
+        <a className="dock-item" href="/" aria-label="DevHub" aria-current={home ? "page" : undefined} data-tooltip="DevHub">
           <TerminalIcon aria-hidden="true" />
         </a>
         <span className="dock-separator" aria-hidden="true" />
