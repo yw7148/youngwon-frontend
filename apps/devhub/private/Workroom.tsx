@@ -28,7 +28,7 @@ function short(text: string, limit: number) {
   return text.trim().length > limit ? text.trim().slice(0, limit) + '…' : text.trim()
 }
 
-function taskItem(task: Task<TaskId>): DeskItem {
+function taskItem(task: Task): DeskItem {
   const first = task.messages?.find(message => message.role === 'user')?.content
   const last = task.messages?.slice().reverse().find(message => message.role === 'assistant' || message.role === 'system')?.content
   return {
@@ -40,7 +40,7 @@ function taskItem(task: Task<TaskId>): DeskItem {
   }
 }
 
-function noteItem(note: PrivateNote<TaskId>): DeskItem {
+function noteItem(note: PrivateNote): DeskItem {
   const [first, ...rest] = note.memo.trim().split('\n')
   return {
     source: { kind: 'notes', id: note.id },
@@ -166,9 +166,9 @@ function CategoryField({ item, busy, save }: {
 }
 
 function Detail({ selection, task, note, access, close, select, refresh, updateTask, updateNote, removeNote, onError, onThreadError, available, revision, related, returnToScrum, notesUnavailable }: {
-  selection: Selection; task?: Task<TaskId>; note?: PrivateNote<TaskId>; access: WorkroomAccess; close: () => void
+  selection: Selection; task?: Task; note?: PrivateNote; access: WorkroomAccess; close: () => void
   select: (selection: Selection) => void; refresh: () => void
-  updateTask: (task: Task<TaskId>) => void; updateNote: (note: PrivateNote<TaskId>) => void; removeNote: (id: TaskId) => void
+  updateTask: (task: Task) => void; updateNote: (note: PrivateNote) => void; removeNote: (id: TaskId) => void
   onError: (error: unknown) => string; onThreadError: (error: unknown) => string
   available: boolean; revision: number; related: RelatedTask[]; returnToScrum?: () => void; notesUnavailable: boolean
 }) {
@@ -324,7 +324,7 @@ export function Conversation({ access, logout, position, switchAccount }: {
   const loadTasks = useCallback((signal: AbortSignal) => getTasks(access, signal), [access])
   const loadNotes = useCallback((signal: AbortSignal) => getNotes(access, signal), [access])
   const loadWorkshop = useCallback((signal: AbortSignal) => getWorkshop(access, signal), [access])
-  const taskResult = usePolling(loadTasks, revision)
+  const taskResult = usePolling<Task[]>(loadTasks, revision)
   const noteResult = usePolling(loadNotes, revision)
   const workshopResult = usePolling(loadWorkshop, revision)
   const workshop = workshopResult.data
@@ -375,10 +375,10 @@ export function Conversation({ access, logout, position, switchAccount }: {
     })
   }
 
-  function updateTask(task: Task<TaskId>) {
+  function updateTask(task: Task) {
     taskResult.update(current => [task, ...(current ?? []).filter(item => item.id !== task.id)])
   }
-  function updateNote(note: PrivateNote<TaskId>) {
+  function updateNote(note: PrivateNote) {
     noteResult.update(current => [note, ...(current ?? []).filter(item => item.id !== note.id)])
   }
   function removeNote(id: TaskId) {

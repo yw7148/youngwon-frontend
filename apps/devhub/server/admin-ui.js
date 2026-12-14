@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { listTasks } from '../src/generated/tasks-read.ts'
 
 const noStore = {
   'Cache-Control': 'private, no-store, max-age=0',
@@ -19,10 +20,12 @@ export async function adminUI(method, authorization, apiOrigin, bundlePath) {
   if (typeof authorization !== 'string' || !/^Bearer [^\s,]+$/.test(authorization)) return result(401)
   let response
   try {
-    response = await fetch(new URL('/api/tasks', apiOrigin), {
+    response = await fetch(new URL(listTasks.path, apiOrigin), {
+      method: listTasks.method,
       headers: { Authorization: authorization, 'Cache-Control': 'no-store' },
       redirect: 'error',
       cache: 'no-store',
+      credentials: 'omit',
       signal: AbortSignal.timeout(10_000),
     })
     await response.body?.cancel()

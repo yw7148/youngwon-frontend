@@ -68,8 +68,10 @@ export function createWorkshopFixture(runTask) {
     if (path === '/api/workshop') {
       const inbox = [...threads.values()].filter(thread => notes.some(note => note.id === thread.noteId))
         .map(thread => {
-          const { messages, ...entry } = response(thread)
-          return { ...entry, message: messages.findLast(item => item.author !== 'owner') }
+          const { unread, unreadAuthors, firstUnreadMessageId } = summary(thread)
+          const { noteId, status, jobId, messages } = thread
+          return { noteId, status, jobId, unread, unreadAuthors, firstUnreadMessageId,
+            message: messages.findLast(item => item.author !== 'owner') }
         })
       return [200, { available: true, settings, scrums, inbox, activity: activity() }]
     }

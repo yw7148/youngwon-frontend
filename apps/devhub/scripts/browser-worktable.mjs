@@ -30,7 +30,7 @@ const seed = [
     { task: 1n, role: 'user', content: '로컬 데이터 이전 테스트' },
     { task: 1n, role: 'system', content: '합성 응답: 테스트 서버 응답 실패' },
   ] },
-]
+].map(task => ({ title: '', category: null, categorySource: null, ...task }))
 const initialMemo = '테스트 아이디어\n작업 결과를 짧은 기록으로 정리해 보기'
 const directory = await mkdtemp(join(tmpdir(), 'devhub-browser-'))
 const captures = process.env.DEVHUB_CAPTURE_DIR && resolve(process.env.DEVHUB_CAPTURE_DIR)
@@ -59,7 +59,7 @@ function runFixtureTask(task, message) {
   taskStarts++
   const tasks = memoryFixture.tasks
   let entry = tasks.find(item => item.id === task)
-  if (!entry) { entry = { id: tasks.at(-1).id > legacyId ? tasks.at(-1).id + 1n : legacyId + 1n, state: 'running', created: date(), messages: [] }; tasks.push(entry) }
+  if (!entry) { entry = { id: tasks.at(-1).id > legacyId ? tasks.at(-1).id + 1n : legacyId + 1n, state: 'running', title: '', category: null, categorySource: null, created: date(), messages: [] }; tasks.push(entry) }
   entry.messages.push({ task: entry.id, role: 'user', content: message })
   entry.state = 'running'
   setTimeout(() => { entry.state = 'completed'; entry.messages.push({ task: entry.id, role: 'assistant', content: '합성 후속 결과 · ' + message }) }, 300)
@@ -85,7 +85,7 @@ function memoryFixture(req, res) {
       const { memo, colleagues, mode = 'legacy', roles, classify, requestId } = await body(req)
       const submitted = noteRequests.get(requestId)
       if (submitted) return respond(res, 201, submitted)
-      const entry = { id: BigInt(notes.length + 1), memo, mode, createdAt: date(), updatedAt: date() }
+      const entry = { id: BigInt(notes.length + 1), memo, mode, title: '', category: null, categorySource: null, createdAt: date(), updatedAt: date() }
       if (requestId) noteRequests.set(requestId, entry)
       notes.push(entry)
       if (colleagues || mode === 'discuss' || mode === 'develop') workshop.noteCreated(entry, roles)
@@ -117,7 +117,7 @@ function memoryFixture(req, res) {
   })()
 }
 memoryFixture.tasks = structuredClone(seed)
-memoryFixture.notes = [{ id: 1n, memo: initialMemo, createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z' }]
+memoryFixture.notes = [{ id: 1n, memo: initialMemo, title: '', category: null, categorySource: null, createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z' }]
 
 async function actualBackend(path) {
   const { DatabaseSync } = await import('node:sqlite')
