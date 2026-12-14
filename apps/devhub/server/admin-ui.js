@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { listTasks } from '../src/generated/tasks-read.ts'
+import { listTasks } from '../src/generated/tasks-read.js'
 
 const noStore = {
   'Cache-Control': 'private, no-store, max-age=0',

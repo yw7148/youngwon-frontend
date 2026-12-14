@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
@@ -8,6 +9,14 @@ import { adminUI } from '../server/admin-ui.js'
 
 let gateway, origin, requestCount = 0
 const privateBundle = new URL('../.private/admin.js', import.meta.url)
+
+test('deployed handler loads without native TypeScript support', () => {
+  const entry = new URL('../api/admin-ui.js', import.meta.url)
+  execFileSync(process.execPath, ['--no-experimental-strip-types', '--input-type=module', '-e',
+    'const { default: handler } = await import(process.argv[1]); if (typeof handler !== "function") process.exit(1)',
+    entry.href,
+  ])
+})
 
 before(async () => {
   gateway = createServer((req, res) => {

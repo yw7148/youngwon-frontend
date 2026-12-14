@@ -204,9 +204,11 @@ const emitOperation = ({ method, path }) => `{ method: '${method}', path: '${pat
 const outputs = {
   'src/generated/public-rest.ts': banner + emitTypes(publicTypes) +
     `\nexport const listPublicNotes = { method: '${publicRead.method}', path: '${publicRead.path}', status: ${publicRead.status} } as const\n`,
-  'src/generated/tasks-read.ts': banner + 'export const listTasks = ' + emitOperation(tasksRead) + ' as const\n',
+  'src/generated/tasks-read.js': banner + 'export const listTasks = ' + emitOperation(tasksRead) + '\n',
+  'src/generated/tasks-read.d.ts': banner +
+    `export declare const listTasks: { readonly method: '${tasksRead.method}'; readonly path: '${tasksRead.path}' }\n`,
   'private/generated/admin-rest.ts': banner + "import type { PublicNote } from '../../src/generated/public-rest'\n" +
-    "import { listTasks } from '../../src/generated/tasks-read'\n\n" + emitTypes(adminTypes) +
+    "import { listTasks } from '../../src/generated/tasks-read.js'\n\n" + emitTypes(adminTypes) +
     '\nexport const adminOperations = {\n  listTasks,\n' + workroomOperations.map(operation =>
       '  ' + operation.name + ': ' + emitOperation(operation) + ',\n').join('') + '} as const\n' +
     '\nexport type AdminOperations = {\n' + adminOperations.map(({ name, input, data }) =>
