@@ -13,6 +13,7 @@
     "build:private": "vite build --config vite.private.config.ts",
     "test": "node --test",
     "test:browser": "node scripts/browser-worktable.mjs",
+    "test:serendipity": "node scripts/browser-serendipity.mjs",
     "test:pwa": "node scripts/browser-pwa.mjs"
   },
   "dependencies": {

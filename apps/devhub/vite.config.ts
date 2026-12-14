@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { adminUI } from './server/admin-ui.js'
+import { serveTrends } from './server/serendipity-trends.js'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 const adminPath = /^\/(admin|workspace|auth\/callback|admin\.html)\/?$/
@@ -26,6 +27,15 @@ export default defineConfig(({ mode }) => {
   const { VITE_DEVHUB_API_ORIGIN } = loadEnv(mode, process.cwd())
   return {
     plugins: [
+      {
+        name: 'serendipity-trends',
+        configureServer(server) {
+          server.middlewares.use('/api/serendipity-trends', serveTrends)
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use('/api/serendipity-trends', serveTrends)
+        },
+      },
       react(),
       {
         name: 'admin-page',
@@ -59,7 +69,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js'] },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/**'] },
       proxy: { '/api': 'http://127.0.0.1:8081' },
     },
   }

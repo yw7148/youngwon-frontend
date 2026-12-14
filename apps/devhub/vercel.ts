@@ -25,6 +25,7 @@ export const config = {
       methods: ['GET', 'HEAD'],
     },
     { src: '^/$', dest: '/index.html', methods: ['GET', 'HEAD'] },
+    { src: '^/lab/serendipity/?$', dest: '/index.html', methods: ['GET', 'HEAD'] },
     { handle: 'filesystem' },
     // Only URLs published before the first OCI cutover use these fallbacks.
     ...[...legacyPaths].map(([path, {deployment}]) => ({

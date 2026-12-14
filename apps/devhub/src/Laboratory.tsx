@@ -1,8 +1,8 @@
-import { ArrowUpRight, FlaskConical, GitPullRequest, ListChecks, MessageCircle, MousePointer2, Search, UserRound } from 'lucide-react'
+import { ArrowUpRight, FlaskConical, GitPullRequest, ListChecks, MessageCircle, MousePointer2, Search, Sparkles, UserRound } from 'lucide-react'
 import './laboratory.css'
 
 type Experiment = {
-  id: 'promise' | 'review' | 'browser'
+  id: 'promise' | 'review' | 'browser' | 'serendipity'
   title: string
   description: string
   source?: string
@@ -12,6 +12,13 @@ type Experiment = {
 )
 
 const experiments: Experiment[] = [
+  {
+    id: 'serendipity',
+    title: 'Serendipity',
+    status: 'Beta',
+    description: '낯선 키워드 세 개를 섞고 AI가 만든 아이디어를 살펴보세요.',
+    demoUrl: '/lab/serendipity',
+  },
   {
     id: 'promise',
     title: '사용자에게 뭘 제공할까?',
@@ -35,6 +42,12 @@ const experiments: Experiment[] = [
 ]
 
 function Sketch({ id }: { id: Experiment['id'] }) {
+  if (id === 'serendipity') return <>
+    <span className="lab-ser-word">부동산</span>
+    <span className="lab-ser-word">철새</span>
+    <span className="lab-ser-word">나침반</span>
+    <Sparkles className="lab-ser-spark" />
+  </>
   if (id === 'promise') return <>
     <span className="lab-slip lab-question"><MessageCircle />누구를 위한 걸까?</span>
     <span className="lab-slip lab-answer"><UserRound />내 아이디어는…</span>
