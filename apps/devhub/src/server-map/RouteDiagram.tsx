@@ -21,18 +21,21 @@ function useMedia(query: string) {
   return matches
 }
 
-export function RouteDiagram({ route, step, positionRef, drawRef, project, secondEntrant }: {
+export function RouteDiagram({ route, step, positionRef, drawRef, project, overview, secondEntrant }: {
   route: NodeId[]
   step: number
   positionRef: RefObject<number>
   drawRef: RefObject<((position: number) => void) | null>
   project: Project | null
+  overview?: readonly NodeId[] | 'project'
   secondEntrant?: NodeId
 }) {
   const compact = useMedia(responsiveMap)
   const quiet = useMedia(reducedMotion)
   const diagram = project ? projectMaps[project] : { desktop, mobile, edges }
   const layout = compact ? diagram.mobile : diagram.desktop
+  const deviceIds = Object.keys(layout) as NodeId[]
+  const highlighted = overview === 'project' ? deviceIds : overview ?? route
   const [selected, select] = useState<NodeId | null>(null)
   const pathRefs = useRef(new Map<string, SVGPathElement>())
   const nodeRefs = useRef(new Map<NodeId, SVGGElement>())
@@ -118,17 +121,19 @@ export function RouteDiagram({ route, step, positionRef, drawRef, project, secon
         {diagram.edges.map(edge => {
           const key = edgeKey(edge.from, edge.to)
           const routeIndex = route.indexOf(edge.from)
-          const active = (routeIndex >= 0 && route[routeIndex + 1] === edge.to) || (edge.from === secondEntrant && edge.to === route[1])
+          const active = overview
+            ? highlighted.includes(edge.from) && highlighted.includes(edge.to)
+            : (routeIndex >= 0 && route[routeIndex + 1] === edge.to) || (edge.from === secondEntrant && edge.to === route[1])
           const points = [layout[edge.from], ...((compact ? edge.mobile : edge.desktop) ?? []), layout[edge.to]]
           if (points.some(point => !point)) return null
           return <path key={key} data-edge={key}
             ref={element => { if (element) pathRefs.current.set(key, element) }}
-            className={`map-wire${edge.kind ? ' map-wire-' + edge.kind : ''}${active ? ' map-wire-active' : route.length ? ' map-wire-dim' : ''}`}
+            className={`map-wire${edge.kind ? ' map-wire-' + edge.kind : ''}${active ? ' map-wire-active' : highlighted.length ? ' map-wire-dim' : ''}`}
             d={'M' + points.map(point => point?.join(' ')).join(' L')}
           />
         })}
       </g>
-      {(Object.keys(layout) as NodeId[]).map(id => {
+      {deviceIds.map(id => {
         const device = nodes[id]
         const { name, art } = device
         const point = layout[id]
@@ -136,7 +141,7 @@ export function RouteDiagram({ route, step, positionRef, drawRef, project, secon
         const [x, y] = point
         return <g key={id} data-node={id} role="button" tabIndex={0}
           ref={element => { if (element) nodeRefs.current.set(id, element) }}
-          className={`map-device${route.includes(id) || id === secondEntrant ? ' map-device-route' : route.length ? ' map-device-dim' : ''}`}
+          className={`map-device${highlighted.includes(id) || id === secondEntrant ? ' map-device-route' : highlighted.length ? ' map-device-dim' : ''}`}
           aria-label={`${name} 역할 보기`} aria-expanded={selected === id} aria-controls="map-node-details"
           transform={`translate(${x} ${y})`}
           onClick={() => select(selected === id ? null : id)}
