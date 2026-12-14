@@ -9,4 +9,4 @@ export type PublicNote = {
 
 export type Uuid = string
 
-export const listPublicNotes = { method: 'GET', path: '/api/public/notes' } as const
+export const listPublicNotes = { method: 'GET', path: '/api/public/notes', status: 200 } as const

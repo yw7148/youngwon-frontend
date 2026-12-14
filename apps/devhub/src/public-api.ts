@@ -20,9 +20,10 @@ export async function getPublicNotes(signal: AbortSignal): Promise<PublicNote[]>
     method: listPublicNotes.method,
     signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
   })
-  if (!response.ok) throw new Error('공개 메모를 불러오지 못했습니다.')
+  if (response.status !== listPublicNotes.status) throw new Error('공개 메모를 불러오지 못했습니다.')
   // Project the public fields only. Never render unknown response properties.
   const notes: PublicNote[] = await response.json()
+  if (!Array.isArray(notes)) throw new Error('공개 메모를 불러오지 못했습니다.')
   return notes.map(({ id, title, memo, link, publishedAt }) => ({
     id, title, memo, link: publicLink(link), publishedAt,
   }))

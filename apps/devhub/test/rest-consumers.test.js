@@ -39,6 +39,20 @@ test('public notes use an anonymous abortable read and project display fields', 
   assert.equal(fetch.mock.callCount(), 1)
 })
 
+test('public notes reject undocumented statuses and malformed lists', async t => {
+  const signal = new AbortController().signal
+  const response = Response.json({}, { status: 201 })
+  const fetch = t.mock.method(globalThis, 'fetch', async () => response)
+  const error = { message: '공개 메모를 불러오지 못했습니다.' }
+
+  await assert.rejects(publicApi.getPublicNotes(signal), error)
+  assert.equal(response.bodyUsed, false)
+  fetch.mock.mockImplementation(async () => Response.json([], { status: 201 }))
+  await assert.rejects(publicApi.getPublicNotes(signal), error)
+  fetch.mock.mockImplementation(async () => Response.json({}))
+  await assert.rejects(publicApi.getPublicNotes(signal), error)
+})
+
 test('administrator reads and writes preserve int64 task IDs', async t => {
   const signal = new AbortController().signal
   const access = { getToken: () => 'synthetic-owner', rejected: () => assert.fail('Unexpected authentication rejection') }
