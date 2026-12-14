@@ -12,7 +12,7 @@ if (!installedPackage || (flag && flag !== '--live-public')) {
 const metadata = JSON.parse(await readFile(resolve(installedPackage, 'package.json'), 'utf8'))
 assert.equal(metadata.name, '@youngwon/devhub-sdk')
 assert.equal(metadata.version, '0.1.0')
-const { createDevhubPublicClient } = await import(pathToFileURL(resolve(installedPackage, 'dist/index.js')))
+const { createDevhubPublicClient, DevhubProtocolError } = await import(pathToFileURL(resolve(installedPackage, 'dist/index.js')))
 const { createDevhubAdminClient } = await import(pathToFileURL(resolve(installedPackage, 'dist/admin.js')))
 const vite = await createServer({
   root: fileURLToPath(new URL('..', import.meta.url)),
@@ -53,24 +53,33 @@ try {
   const publication = { title: '합성 제목', memo: '합성 메모', link: null }
   const publicNote = { ...publication, id: uuid, publishedAt: '2026-01-01T00:00:00Z' }
   const settings = { enabled: true, time: '11:30' }
+  const updatedSettings = { ...settings, timezone: 'Asia/Seoul' }
   const submission = { ...requestId, memo: publication.memo, mode: 'discuss', roles: ['critic'] }
   const decision = { ...requestId, action: 'start', text: '합성 결정', task: id }
   const category = { category: 'design' }
+  const classification = { title: '합성 항목', category: null, categorySource: null }
+  const time = '2026-01-01T00:00:00Z'
+  const task = { id, ...classification, state: 'running', created: time }
+  const note = { id, ...classification, mode: 'discuss', memo: publication.memo, createdAt: time, updatedAt: time }
+  const unread = { unread: 0, unreadAuthors: [], firstUnreadMessageId: null, unreadMessageIds: [] }
+  const thread = { ...unread, noteId: id, status: 'idle', jobId: null, messages: [] }
   const cases = [
-    ['listTasks', 'getTasks', [signal], { signal }, [{ id }]],
+    ['listTasks', 'getTasks', [signal], { signal }, [task]],
     ['submitTask', 'sendTask', [id, '합성 작업'], { body: { task: id, message: '합성 작업' } }, { id }, 202],
-    ['listNotes', 'getNotes', [signal], { signal }, [{ id }]],
-    ['createNote', 'createNote', [submission], { body: submission }, { id }, 201],
-    ['updateNote', 'saveNote', [id, publication.memo], { ...input, body: { memo: publication.memo } }, { id }],
+    ['listNotes', 'getNotes', [signal], { signal }, [note]],
+    ['createNote', 'createNote', [submission], { body: submission }, note, 201],
+    ['updateNote', 'saveNote', [id, publication.memo], { ...input, body: { memo: publication.memo } }, note],
     ['deleteNote', 'deleteNote', [id], input, {}],
-    ['getWorkshop', 'getWorkshop', [signal], { signal }, { available: true }],
-    ['getWorkshopThread', 'getThread', [id, signal], { ...input, signal }, { noteId: id }],
+    ['getWorkshop', 'getWorkshop', [signal], { signal },
+      { available: true, settings: updatedSettings, inbox: [], scrums: [], activity: {} }],
+    ['getWorkshopThread', 'getThread', [id, signal], { ...input, signal }, thread],
     ['postWorkshopMessage', 'askColleagues', [id, '합성 의견', uuid, 'critic'],
-      { ...input, body: { text: '합성 의견', requestId: uuid, role: 'critic' } }, { noteId: id }, 202],
-    ['markWorkshopRead', 'markThreadRead', [id, [uuid]], { ...input, body: { messageIds: [uuid] } }, { unread: 0 }],
-    ['updateWorkshopSettings', 'saveWorkshopSettings', [settings], { body: settings }, { ...settings, timezone: 'Asia/Seoul' }],
+      { ...input, body: { text: '합성 의견', requestId: uuid, role: 'critic' } }, thread, 202],
+    ['markWorkshopRead', 'markThreadRead', [id, [uuid]], { ...input, body: { messageIds: [uuid] } }, unread],
+    ['updateWorkshopSettings', 'saveWorkshopSettings', [settings], { body: settings }, updatedSettings],
     ['openWorkshopScrum', 'openScrum', [uuid], { body: requestId }, null],
-    ['saveWorkshopDecision', 'saveScrumDecision', [uuid, id, decision], { ...input, scrumId: uuid, body: decision }, { taskId: id }],
+    ['saveWorkshopDecision', 'saveScrumDecision', [uuid, id, decision], { ...input, scrumId: uuid, body: decision },
+      { action: decision.action, text: decision.text, taskId: id, createdAt: time }],
     ['retryWorkshopJob', 'retryWorkshopJob', [uuid, uuid], { jobId: uuid, body: requestId }, { jobId: uuid, status: 'queued' }, 202],
   ]
   for (const [kind, setCategory, publish, unpublish] of [
@@ -102,6 +111,39 @@ try {
     await compare(() => workroom[frontend](access, ...args), () => admin[sdk]({ token, ...options }), data, httpStatus)
   }
 
+  for (const [httpStatus, reason] of [[201, 'unexpected-status'], [200, 'invalid-body']]) {
+    requests = []
+    payload = {}
+    status = httpStatus
+    await assert.rejects(publicApi.getPublicNotes(signal), { message: '공개 메모를 불러오지 못했습니다.' })
+    await assert.rejects(anonymous.listPublicNotes({ signal }), error => {
+      assert.ok(error instanceof DevhubProtocolError)
+      assert.equal(error.reason, reason)
+      assert.equal(error.response.status, httpStatus)
+      assert.equal(error.response.bodyUsed, false)
+      return true
+    })
+    assert.equal(requests.length, 2)
+    assert.deepEqual(requests[0], requests[1])
+  }
+
+  for (const httpStatus of [401, 403, 503]) {
+    requests = []
+    payload = 'synthetic raw error'
+    status = httpStatus
+    const rejections = []
+    await assert.rejects(workroom.getTasks({ ...access, rejected: (token, status) => rejections.push({ token, status }) }, signal),
+      { status: httpStatus })
+    const result = await admin.listTasks({ token, signal })
+    assert.equal(result.ok, false)
+    assert.equal(result.response.status, httpStatus)
+    assert.equal(result.response.bodyUsed, false)
+    assert.equal(await result.response.json(), payload)
+    assert.deepEqual(rejections, httpStatus === 503 ? [] : [{ token, status: httpStatus }])
+    assert.equal(requests.length, 2)
+    assert.deepEqual(requests[0], requests[1])
+  }
+
   requests = []
   payload = {}
   status = 404
@@ -117,7 +159,7 @@ try {
   await assert.rejects(async () => admin.deleteNote({ token, id: id + 1n }), RangeError)
   assert.equal(requests.length, 3)
   assert.equal(requests[2].url, '/api/notes/' + (id + 1n))
-  console.log('Compared all 21 frontend REST operations and verified missing and invalid ID behavior.')
+  console.log('Compared all 21 frontend REST operations, protocol errors, raw HTTP errors, and invalid IDs.')
 
   if (flag === '--live-public') {
     globalThis.fetch = originalFetch
