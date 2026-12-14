@@ -246,3 +246,33 @@ Optional `DEVHUB_CAPTURE_DIR` writes **synthetic-only** desktop/mobile captures
 and public projection previews; `DEVHUB_CHROME` can specify an installed Chrome.
 Do not capture or publish operational conversations. The test uses the
 development-only key gate; actual OIDC rollout remains a separate smoke check.
+
+## Serendipity experiment
+
+Open `/lab/serendipity` from the public laboratory. The approved general
+vocabulary contains 2,822 distinct terms in 82 categories. A separate group
+links to experiments already listed on the public homepage. The browser shelf
+stores only the chosen keywords, their public source links and generated idea.
+
+The same-origin `GET /api/serendipity-trends` runs as a Vercel function or
+Vite middleware. It extracts keywords from GitHub Trending and the GeekNews
+Atom feed. Each server instance revalidates each source after 30 minutes of
+elapsed time on the next request, retries failures after two minutes, and keeps
+that instance's last successful result. The frontend refreshes while the tab is
+visible and displays each source's last successful retrieval time. If neither
+source has data, general words and the public work links remain available.
+
+Idea generation uses the public DevHub Gateway
+`POST /api/devhub/lab/serendipity/ideas` with JSON `{"keywords":["부동산","철새","나침반"]}`
+and no credentials. It expects `title`, `description` and `model` on success.
+The Gateway and DevHub backend own CORS, shared admission controls, validation,
+caching and access to the private model. The frontend only sends the three
+selected labels. For a coordinated local run, use
+`VITE_DEVHUB_SERENDIPITY_GATEWAY_ORIGIN=http://127.0.0.1:18780 npm run dev:devhub -- --host localhost`
+and configure that local Gateway to allow `http://localhost:5173`. A remote
+preview needs its own allowed frontend origin and a Gateway deployment that
+implements the endpoint. The public route uses its own model integration.
+
+Run `npm run test:serendipity --workspace=devhub-frontend` for the browser
+regression covering an unavailable feed, rapid shuffles, a late reply, a 429
+retry, undo and restoring a saved idea.

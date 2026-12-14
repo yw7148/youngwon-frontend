@@ -71,3 +71,9 @@
   .lab-cover { height: 165px; }
   .lab-item h3 { margin-top: 10px; }
 }
+.lab-serendipity { --board: #faf5e3; --grid: #ece4cb; --ink: #302e25; }
+.lab-ser-word { position: absolute; border: 1px solid var(--ink); border-radius: 40px; padding: 5px 13px; font-weight: 800; box-shadow: 1px 2px var(--ink); }
+.lab-ser-word:nth-child(1) { top: 37px; left: 7px; background: #ffb79f; transform: rotate(-10deg); }
+.lab-ser-word:nth-child(2) { top: 12px; right: 29px; background: #bfe5af; transform: rotate(7deg); }
+.lab-ser-word:nth-child(3) { bottom: 8px; right: 13px; background: #ffdf77; transform: rotate(-8deg); }
+.lab-ser-spark { position: absolute; top: 58px; right: 8px; width: 21px; fill: #ffda6c; stroke: #a45837; }
