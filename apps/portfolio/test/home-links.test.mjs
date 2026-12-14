@@ -84,4 +84,8 @@ test("KO and EN content files wire Blog, DevHub, HIRO, and DevHub server map sho
     assert.ok(source.includes("SERVER_MAP_SIMULATION_LINKS.concertReservation"));
     assert.ok(source.includes("SERVER_MAP_SIMULATION_LINKS.danjine"));
   }
+
+  assert.doesNotMatch(enSource, /\bmy resume\b/i);
+  assert.ok(enSource.includes("Compare your resume with a job description"));
+  assert.ok(enSource.includes("available in Korean."));
 });

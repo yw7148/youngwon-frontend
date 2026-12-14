@@ -31,12 +31,12 @@ export const portfolioEn = {
     strength: "Strength",
     services: "Services I run",
     servicesDescription:
-      "Read technical articles, explore public development work, and prepare for interviews with my resume.",
+      "Read technical articles, explore my development work, and prepare for interviews.",
     visitService: "Visit home",
     serverMapSimulationsTitle: "DevHub Server Map · Past projects",
     serverMapSimulationsBadge: "Simulation",
     serverMapSimulationsDescription:
-      "Past projects explored as simulations in Server Map rather than live services.",
+      "Follow each request step by step on the interactive map, available in Korean.",
     openSimulation: "Open map",
     readArticle: "Read article (Korean)",
     writing: "Selected articles",
@@ -135,7 +135,8 @@ export const portfolioEn = {
     {
       title: "HIRO",
       href: HOME_SERVICE_LINKS.hiro.en,
-      description: "Compare my resume against job requirements and review supporting evidence and interview questions.",
+      description:
+        "Compare your resume with a job description and get interview questions based on your experience.",
       icon: FileSearchIcon,
       ctaLabel: "Open service",
     },

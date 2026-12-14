@@ -35,7 +35,7 @@ export const portfolioKo = {
     serverMapSimulationsTitle: "DevHub 서버 지도 · 과거 프로젝트",
     serverMapSimulationsBadge: "모의 체험",
     serverMapSimulationsDescription:
-      "운영 서비스가 아니라 서버 지도에서 모의로 살펴보는 과거 프로젝트입니다.",
+      "요청을 선택하면 서버에서 처리되는 과정을 단계별로 볼 수 있습니다.",
     openSimulation: "체험 열기",
     readArticle: "글 읽기",
     writing: "대표 기술 글",
@@ -134,7 +134,8 @@ export const portfolioKo = {
     {
       title: "HIRO",
       href: HOME_SERVICE_LINKS.hiro.ko,
-      description: "이력서와 채용 요건을 대조하고, 판단 근거와 예상 면접 질문을 확인할 수 있습니다.",
+      description:
+        "이력서에서 채용 요건과 관련된 경험을 찾고, 그 경험을 바탕으로 면접 질문을 준비해 보세요.",
       icon: FileSearchIcon,
       ctaLabel: "서비스 열기",
     },
