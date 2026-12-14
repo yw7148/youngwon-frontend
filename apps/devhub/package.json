@@ -14,7 +14,8 @@
     "test": "node --test",
     "test:browser": "node scripts/browser-worktable.mjs",
     "test:pwa": "node scripts/browser-pwa.mjs",
-    "test:server-map": "node scripts/browser-server-map.mjs"
+    "test:server-map": "node scripts/browser-server-map.mjs",
+    "test:ethos": "node scripts/browser-ethos.mjs"
   },
   "dependencies": {
     "@youngwon/auth-client": "*",

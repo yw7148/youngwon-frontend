@@ -16,6 +16,7 @@ export const config = {
   installCommand: 'npm ci && npm run build:private',
   functions: {
     'api/admin-ui.js': { includeFiles: '.private/admin.js' },
+    'api/lab/ethos/rewrite.js': { maxDuration: 40, supportsCancellation: true },
   },
   routes: [
     {
@@ -26,6 +27,14 @@ export const config = {
     },
     { src: '^/$', dest: '/index.html', methods: ['GET', 'HEAD'] },
     { src: '^/lab/server-map/?$', dest: '/server-map.html', methods: ['GET', 'HEAD'] },
+    {
+      src: '^(/lab/ethos/?|/ethos\\.html)$',
+      dest: '/ethos.html',
+      methods: ['GET', 'HEAD'],
+      headers: {
+        'Content-Security-Policy': "default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      },
+    },
     { handle: 'filesystem' },
     // Only URLs published before the first OCI cutover use these fallbacks.
     ...[...legacyPaths].map(([path, {deployment}]) => ({

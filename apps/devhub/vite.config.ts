@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { adminUI } from './server/admin-ui.js'
 import { probeServerMap } from './server/server-map-probe.js'
+import { rewriteEthos } from './server/ethos-rewrite.js'
 import { serverMapPath } from './src/server-map/path.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -33,6 +34,17 @@ function serveServerMap(req: IncomingMessage, res: ServerResponse, next: (error?
   next()
 }
 
+function serveEthos(req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) {
+  const path = req.url?.split('?')[0]
+  if (path === '/api/lab/ethos/rewrite') {
+    return rewriteEthos(req, res, { origin: 'http://' + req.headers.host, env: {} }).catch(next)
+  }
+  if ((path === '/lab/ethos' || path === '/lab/ethos/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    req.url = '/ethos.html'
+  }
+  next()
+}
+
 export default defineConfig(({ mode }) => {
   const { VITE_DEVHUB_API_ORIGIN } = loadEnv(mode, process.cwd())
   return {
@@ -42,6 +54,11 @@ export default defineConfig(({ mode }) => {
         name: 'server-map',
         configureServer(server) { server.middlewares.use(serveServerMap) },
         configurePreviewServer(server) { server.middlewares.use(serveServerMap) },
+      },
+      {
+        name: 'ethos',
+        configureServer(server) { server.middlewares.use(serveEthos) },
+        configurePreviewServer(server) { server.middlewares.use(serveEthos) },
       },
       {
         name: 'admin-page',
@@ -70,12 +87,13 @@ export default defineConfig(({ mode }) => {
       },
     ],
     build: {
-      rolldownOptions: { input: ['index.html', 'admin.html', 'server-map.html'] },
+      modulePreload: { polyfill: false },
+      rolldownOptions: { input: ['index.html', 'admin.html', 'server-map.html', 'ethos.html'] },
     },
     server: {
       port: 5173,
       strictPort: true,
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js'] },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js', '**/api/lab/ethos/rewrite.js'] },
       proxy: { '/api': 'http://127.0.0.1:8081' },
     },
   }
