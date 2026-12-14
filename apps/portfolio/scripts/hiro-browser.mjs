@@ -96,6 +96,15 @@ async function desktop() {
     assert.equal(await resume.evaluate((field) => field.value.slice(field.selectionStart, field.selectionEnd)), await quote.innerText());
     await page.locator("summary").filter({ hasText: "Kubernetes rollout" }).click();
     await page.getByText("No related excerpt found", { exact: true }).waitFor();
+
+    const distantSource = `Owned a PostgreSQL migration for ${marker}.`;
+    await resume.fill(`${"Project notes for the review.\n".repeat(50)}${distantSource}`);
+    await compare.click();
+    await resume.evaluate((field) => { field.scrollTop = 0; });
+    await page.getByRole("button", { name: "View source line 51" }).click();
+    assert.ok(await resume.evaluate((field) => field.scrollTop > 0), "the source textarea must scroll to the selected passage");
+    assert.equal(await resume.evaluate((field) => field.value.slice(field.selectionStart, field.selectionEnd)), distantSource);
+
     await context.setOffline(false);
     assert.equal(traffic.length, requestCount);
 

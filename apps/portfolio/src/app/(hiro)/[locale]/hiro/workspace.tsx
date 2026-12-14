@@ -209,9 +209,37 @@ export function HiroWorkspace({ language }: { language: Language }) {
 
   function viewSource({ start, end }: Passage) {
     const field = resumeField.current;
-    field?.focus({ preventScroll: true });
-    field?.setSelectionRange(start, end);
-    field?.scrollIntoView({ block: "center" });
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(start, end);
+
+    if (field.scrollHeight > field.clientHeight) {
+      // Selection alone does not scroll a textarea. Measure the wrapped source above the excerpt.
+      const computed = window.getComputedStyle(field);
+      const mirror = document.createElement("div");
+      const target = document.createElement("span");
+      mirror.setAttribute("aria-hidden", "true");
+      Object.assign(mirror.style, {
+        position: "fixed",
+        inset: "0 auto auto 0",
+        visibility: "hidden",
+        boxSizing: "border-box",
+        width: `${field.clientWidth}px`,
+        padding: computed.padding,
+        font: computed.font,
+        lineHeight: computed.lineHeight,
+        whiteSpace: computed.whiteSpace,
+        overflowWrap: computed.overflowWrap,
+      });
+      target.textContent = field.value.slice(start, end);
+      mirror.append(field.value.slice(0, start), target);
+      field.parentElement?.append(mirror);
+      const offset = target.getBoundingClientRect().top - mirror.getBoundingClientRect().top;
+      mirror.remove();
+      field.scrollTop = Math.max(0, offset - field.clientHeight / 2);
+    }
+
+    field.scrollIntoView({ block: "center" });
   }
 
   const modelRunning = model?.status === "loading" || model?.status === "comparing";
