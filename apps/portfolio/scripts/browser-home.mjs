@@ -9,6 +9,7 @@ import { chromium } from "playwright";
 const APP_DIR = fileURLToPath(new URL("../", import.meta.url));
 const BASE_URL_ENV = process.env.PORTFOLIO_BASE_URL?.trim();
 const CAPTURE_DIR = process.env.CAPTURE_DIR?.trim();
+const EXPECT_HIRO_LIVE = process.env.EXPECT_HIRO_LIVE === "1";
 
 const EXPECTED = {
   ko: {
@@ -372,6 +373,26 @@ async function verifyLocale(browser, baseUrl, locale) {
     [],
     `Failed requests on /${locale}: ${failedRequests.join("; ")}`
   );
+
+  // 7. Verify clicking the HIRO link actually navigates to the locale-scoped route
+  await page.goto(`${baseUrl}/${locale}`, { waitUntil: "networkidle" });
+  const [hiroResponse] = await Promise.all([
+    page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+    page.locator(`#services > div.grid > a[href="${spec.hiroHref}"]`).click(),
+  ]);
+  assert.equal(
+    new URL(page.url()).pathname,
+    spec.hiroHref,
+    `Expected HIRO link on /${locale} to navigate to ${spec.hiroHref}`
+  );
+  if (EXPECT_HIRO_LIVE) {
+    assert.ok(hiroResponse, `Expected HTTP response for ${spec.hiroHref}`);
+    assert.equal(
+      hiroResponse.status(),
+      200,
+      `Expected HTTP 200 on live HIRO route ${spec.hiroHref}`
+    );
+  }
 
   await context.close();
 }

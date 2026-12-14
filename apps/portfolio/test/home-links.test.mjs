@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import {
   HOME_SERVICE_LINKS,
@@ -12,6 +12,15 @@ test("home service and server map simulation links match confirmed destinations"
   assert.equal(HOME_SERVICE_LINKS.devhub, "https://devhub.youngwon.me/");
   assert.equal(HOME_SERVICE_LINKS.hiro.ko, "/ko/hiro");
   assert.equal(HOME_SERVICE_LINKS.hiro.en, "/en/hiro");
+
+  assert.equal(
+    new URL(HOME_SERVICE_LINKS.hiro.ko, "https://youngwon.me").href,
+    "https://youngwon.me/ko/hiro"
+  );
+  assert.equal(
+    new URL(HOME_SERVICE_LINKS.hiro.en, "https://youngwon.me").href,
+    "https://youngwon.me/en/hiro"
+  );
 
   assert.equal(
     SERVER_MAP_SIMULATION_LINKS.concertReservation,
@@ -56,7 +65,7 @@ test("formatServiceDestination formats external domains and locale-scoped paths"
   );
 });
 
-test("KO and EN content files wire HIRO and DevHub server map shortcuts without creating placeholder routes", async () => {
+test("KO and EN content files wire Blog, DevHub, HIRO, and DevHub server map shortcuts", async () => {
   const koSource = await readFile(
     new URL("../src/content/portfolio.ko.tsx", import.meta.url),
     "utf8"
@@ -75,9 +84,4 @@ test("KO and EN content files wire HIRO and DevHub server map shortcuts without 
     assert.ok(source.includes("SERVER_MAP_SIMULATION_LINKS.concertReservation"));
     assert.ok(source.includes("SERVER_MAP_SIMULATION_LINKS.danjine"));
   }
-
-  await assert.rejects(
-    () => access(new URL("../src/app/[locale]/hiro/page.tsx", import.meta.url)),
-    "Placeholder /hiro route should not be created in this branch"
-  );
 });

@@ -30,13 +30,14 @@ export const portfolioEn = {
     experience: "Experience",
     strength: "Strength",
     services: "Services I run",
-    servicesDescription: "Explore my technical writing, public development work, and resume review.",
+    servicesDescription:
+      "Read technical articles, explore public development work, and prepare for interviews with my resume.",
     visitService: "Visit home",
     serverMapSimulationsTitle: "DevHub Server Map · Past projects",
     serverMapSimulationsBadge: "Simulation",
     serverMapSimulationsDescription:
-      "Explore two past projects as interactive simulations in DevHub Server Map — not live services.",
-    openSimulation: "Simulate",
+      "Past projects explored as simulations in Server Map rather than live services.",
+    openSimulation: "Open map",
     readArticle: "Read article (Korean)",
     writing: "Selected articles",
     writingDescription: "Real project challenges and how I approached, designed, and verified their solutions.",
@@ -144,13 +145,13 @@ export const portfolioEn = {
       id: "concert-reservation",
       title: "Concert Reservation",
       href: SERVER_MAP_SIMULATION_LINKS.concertReservation,
-      description: "Explore this past booking project's request flow in a Server Map simulation.",
+      description: "Queue entry, temporary seat hold, and payment confirmation flow",
     },
     {
       id: "danjine",
       title: "Danjine",
       href: SERVER_MAP_SIMULATION_LINKS.danjine,
-      description: "Explore this past smart-apartment project in a Server Map simulation.",
+      description: "Resident verification, visitor vehicle registration, and fee payment flow",
     },
   ],
   writing: [
