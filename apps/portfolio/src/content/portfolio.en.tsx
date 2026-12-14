@@ -1,7 +1,9 @@
 import { Icons } from "@/components/icons";
+import { HOME_SERVICE_LINKS, SERVER_MAP_SIMULATION_LINKS } from "@/lib/home-links";
 import type { PortfolioData } from "./schema";
 import {
   BookOpenIcon,
+  FileSearchIcon,
   HomeIcon,
   MailIcon,
   TerminalIcon,
@@ -28,8 +30,13 @@ export const portfolioEn = {
     experience: "Experience",
     strength: "Strength",
     services: "Services I run",
-    servicesDescription: "Explore my technical writing and public development work.",
+    servicesDescription: "Explore my technical writing, public development work, and resume review.",
     visitService: "Visit home",
+    serverMapSimulationsTitle: "DevHub Server Map · Past projects",
+    serverMapSimulationsBadge: "Simulation",
+    serverMapSimulationsDescription:
+      "Explore two past projects as interactive simulations in DevHub Server Map — not live services.",
+    openSimulation: "Simulate",
     readArticle: "Read article (Korean)",
     writing: "Selected articles",
     writingDescription: "Real project challenges and how I approached, designed, and verified their solutions.",
@@ -114,15 +121,36 @@ export const portfolioEn = {
   services: [
     {
       title: "Blog",
-      href: "https://blog.youngwon.me/",
+      href: HOME_SERVICE_LINKS.blog,
       description: "Read technical articles on backend design, data consistency, operations, and performance, written in Korean.",
       icon: BookOpenIcon,
     },
     {
       title: "DevHub",
-      href: "https://devhub.youngwon.me/",
+      href: HOME_SERVICE_LINKS.devhub,
       description: "Explore public development work, the reasoning behind decisions, and the evidence used to verify results.",
       icon: TerminalIcon,
+    },
+    {
+      title: "HIRO",
+      href: HOME_SERVICE_LINKS.hiro.en,
+      description: "Compare my resume against job requirements and review supporting evidence and interview questions.",
+      icon: FileSearchIcon,
+      ctaLabel: "Open service",
+    },
+  ],
+  serverMapSimulations: [
+    {
+      id: "concert-reservation",
+      title: "Concert Reservation",
+      href: SERVER_MAP_SIMULATION_LINKS.concertReservation,
+      description: "Explore this past booking project's request flow in a Server Map simulation.",
+    },
+    {
+      id: "danjine",
+      title: "Danjine",
+      href: SERVER_MAP_SIMULATION_LINKS.danjine,
+      description: "Explore this past smart-apartment project in a Server Map simulation.",
     },
   ],
   writing: [

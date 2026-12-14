@@ -1,7 +1,9 @@
 import { Icons } from "@/components/icons";
+import { HOME_SERVICE_LINKS, SERVER_MAP_SIMULATION_LINKS } from "@/lib/home-links";
 import type { PortfolioData } from "./schema";
 import {
   BookOpenIcon,
+  FileSearchIcon,
   HomeIcon,
   MailIcon,
   TerminalIcon,
@@ -28,8 +30,13 @@ export const portfolioKo = {
     experience: "경력",
     strength: "강점",
     services: "운영 중인 서비스",
-    servicesDescription: "직접 운영하는 서비스에서 기술 글과 개발 기록을 만나보세요.",
+    servicesDescription: "직접 운영하는 서비스에서 기술 글, 개발 기록, 이력서 대조를 만나보세요.",
     visitService: "홈 바로가기",
+    serverMapSimulationsTitle: "DevHub 서버 지도 · 과거 프로젝트",
+    serverMapSimulationsBadge: "모의 체험",
+    serverMapSimulationsDescription:
+      "운영 서비스가 아닌 과거 프로젝트 두 곳은 DevHub 서버 지도의 모의 체험으로 둘러볼 수 있습니다.",
+    openSimulation: "모의 체험",
     readArticle: "글 읽기",
     writing: "대표 기술 글",
     writingDescription: "실제 프로젝트에서 마주한 문제와 설계·검증 과정을 담은 글입니다.",
@@ -114,15 +121,36 @@ export const portfolioKo = {
   services: [
     {
       title: "Blog",
-      href: "https://blog.youngwon.me/",
+      href: HOME_SERVICE_LINKS.blog,
       description: "백엔드 설계, 데이터 일관성, 운영과 성능을 다루는 기술 글을 읽을 수 있습니다.",
       icon: BookOpenIcon,
     },
     {
       title: "DevHub",
-      href: "https://devhub.youngwon.me/",
+      href: HOME_SERVICE_LINKS.devhub,
       description: "공개 개발 작업에서 발견한 문제, 결정한 이유와 검증 결과를 둘러볼 수 있습니다.",
       icon: TerminalIcon,
+    },
+    {
+      title: "HIRO",
+      href: HOME_SERVICE_LINKS.hiro.ko,
+      description: "이력서와 채용 요건을 대조하고, 판단 근거와 예상 면접 질문을 확인할 수 있습니다.",
+      icon: FileSearchIcon,
+      ctaLabel: "서비스 열기",
+    },
+  ],
+  serverMapSimulations: [
+    {
+      id: "concert-reservation",
+      title: "콘서트 예약",
+      href: SERVER_MAP_SIMULATION_LINKS.concertReservation,
+      description: "과거 콘서트 예약 프로젝트의 요청 흐름을 서버 지도에서 모의 체험합니다.",
+    },
+    {
+      id: "danjine",
+      title: "단지네",
+      href: SERVER_MAP_SIMULATION_LINKS.danjine,
+      description: "과거 스마트 아파트 프로젝트 구성을 서버 지도에서 모의 체험합니다.",
     },
   ],
   writing: [
