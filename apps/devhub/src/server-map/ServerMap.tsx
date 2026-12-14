@@ -9,7 +9,7 @@ import { nodes } from './topology'
 import type { NodeId } from './topology'
 import { projects } from './archives'
 import { Starter } from '../server-map-starter/Starter'
-import { scopeForSelection } from '../server-map-starter/catalog'
+import { scopeForSelection } from '../server-map-starter/catalog.js'
 import './server-map.css'
 
 const speeds = [1, 2, 0.5]

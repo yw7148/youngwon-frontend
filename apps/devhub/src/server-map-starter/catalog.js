@@ -1,3 +1,4 @@
+// @ts-check
 export const catalogVersion = '1.0.0'
 export const mcpPath = '/api/server-map-mcp'
 export const mapSource = 'https://devhub.youngwon.me/lab/server-map'
@@ -11,29 +12,42 @@ const evidence = {
   model: '공개 지도의 설명용 모형. 상태와 경로는 실측이나 실제 운영 접근 결과가 아닙니다.',
   practice: '공개 실습 문서에 근거한 합성 재생. 운영 트래픽, 좌석, 결제 데이터는 사용하지 않습니다.',
   synthetic: '공개 지도에 표시된 기능 범위를 모델링한 합성 예시. 원본 구현, API, 인프라를 추정하지 않습니다.',
-} as const
+}
 
+/**
+ * @param {string} name
+ * @param {keyof typeof evidence} kind
+ * @param {string | null} path
+ * @param {string[]} route
+ * @param {string[]} dependencies
+ * @param {string} decision
+ * @param {string} verification
+ * @param {string[]} [sources]
+ * @param {string | null} [observation]
+ */
 function flow(
-  name: string,
-  kind: keyof typeof evidence,
-  path: string | null,
-  route: string[],
-  dependencies: string[],
-  decision: string,
-  verification: string,
+  name,
+  kind,
+  path,
+  route,
+  dependencies,
+  decision,
+  verification,
   sources = publicEvidence,
+  observation = null,
 ) {
-  return { name, kind, evidence: evidence[kind], path, route, dependencies, decision, verification, sources }
+  return { name, kind, evidence: evidence[kind], observation, path, route, dependencies, decision, verification, sources }
 }
 
 const flows = {
   devhub: flow('공개 메모 조회', 'public', 'HEAD https://devhub-api.youngwon.me/api/public/notes', [
-    '브라우저가 공개 목록 응답 헤더를 확인합니다. 운영 지도는 직접, 다른 출처의 지도는 고정 읽기 중계를 경유합니다.',
-    '설명용 경로는 Cloudflare Tunnel → 홈 k3s DevHub Gateway → DevHub API입니다.',
-    '응답 헤더가 브라우저에 돌아옵니다.',
+    '운영 지도는 브라우저에서 공개 목록에 직접 요청합니다. 로컬과 프리뷰 지도는 고정 읽기 중계를 경유합니다.',
+    '내부 경로 모형은 Cloudflare Tunnel → 홈 k3s DevHub Gateway → DevHub API를 설명합니다.',
+    '브라우저에 응답 헤더가 돌아옵니다.',
   ], ['공개 메모 읽기 모델', '공개와 보호 경로를 분리하는 접근 경계'],
   '공개 목록은 익명으로 제공하고 공개 필드만 투영합니다. 지도는 본문 대신 응답 헤더를 관찰합니다.',
-  '익명 HEAD가 2xx와 JSON Content-Type을 반환하는지 확인합니다. 별도 합성 GET에서 공개 필드만 노출되고 빈 목록도 정상인지 확인합니다. 측정 시간은 내부 홉의 증거로 사용하지 않습니다.'),
+  '익명 HEAD가 2xx와 JSON Content-Type을 반환하는지 확인합니다. 별도 합성 GET에서 공개 필드만 노출되고 빈 목록도 정상인지 확인합니다.',
+  publicEvidence, '공개 검증에서 익명 HEAD의 HTTP 200과 JSON Content-Type을 관찰했습니다. 실측은 공개 주소의 응답 헤더까지이며, 내부 홉과 저장소는 관찰 범위 밖입니다.'),
   blocked: flow('비로그인 작업실 접근', 'model', null, [
     '비로그인 브라우저 → 공개 진입점 → DevHub Gateway에서 거절 → 브라우저 (예시 401)',
   ], ['접근 경계'], '보호된 요청을 데이터 처리 전에 거절합니다.',
@@ -87,15 +101,24 @@ const flows = {
   '합성 결제 성공은 완료로 표시하고 실패 또는 미완료는 완료 상태로 바꾸지 않습니다.', [mapSource + '?project=danjine']),
 }
 
-type RequestId = keyof typeof flows
+/** @typedef {keyof typeof flows} RequestId */
 
+/**
+ * @param {string} name
+ * @param {string} recordedRole
+ * @param {string[]} dependencies
+ * @param {RequestId[]} requestIds
+ * @param {string} rationale
+ * @param {string} check
+ * @param {string[]} [sources]
+ */
 function service(
-  name: string,
-  recordedRole: string,
-  dependencies: string[],
-  requestIds: RequestId[],
-  rationale: string,
-  check: string,
+  name,
+  recordedRole,
+  dependencies,
+  requestIds,
+  rationale,
+  check,
   sources = publicEvidence,
 ) {
   return { name, recordedRole, dependencies, requestIds, rationale, check, sources }
@@ -128,11 +151,13 @@ const services = {
     '합성 입주민의 확인·미확인과 등록·납부 성공·실패를 확인합니다.', [mapSource + '?project=danjine']),
 }
 
-type ServiceId = keyof typeof services
-export type ScopeId = typeof operationsId | `service:${ServiceId}` | `request:${RequestId}`
-const operatingIds = ['devhub', 'portfolio', 'blog', 'auth'] as const
-export const serviceIds = Object.keys(services) as ServiceId[]
-export const requestIds = Object.keys(flows) as RequestId[]
+/** @typedef {keyof typeof services} ServiceId */
+/** @typedef {typeof operationsId | `service:${ServiceId}` | `request:${RequestId}`} ScopeId */
+
+/** @type {ServiceId[]} */
+const operatingIds = ['devhub', 'portfolio', 'blog', 'auth']
+export const serviceIds = /** @type {ServiceId[]} */ (Object.keys(services))
+export const requestIds = /** @type {RequestId[]} */ (Object.keys(flows))
 
 const architecture = {
   id: operationsId,
@@ -147,43 +172,55 @@ export function getArchitecture() {
   return { catalogVersion, ...architecture, services: operatingIds.map(getService) }
 }
 
-export function getService(id: ServiceId) {
+/** @param {ServiceId} id */
+export function getService(id) {
   return { catalogVersion, id, ...services[id] }
 }
 
-export function getRequestFlow(id: RequestId) {
-  const serviceId = serviceIds.find(key => services[key].requestIds.includes(id))!
+/** @param {RequestId} id */
+export function getRequestFlow(id) {
+  const serviceId = serviceIds.find(key => services[key].requestIds.includes(id))
+  if (serviceId === undefined) throw new Error('Request missing a catalog service')
   return { catalogVersion, id, serviceId, ...flows[id] }
 }
 
-export const scopeOptions: { id: ScopeId; name: string; group?: string }[] = [
+/** @type {{ id: ScopeId, name: string, group?: string }[]} */
+export const scopeOptions = [
   { id: operationsId, name: architecture.name },
-  ...serviceIds.map(id => ({ id: `service:${id}` as const, name: services[id].name })),
+  ...serviceIds.map(id => ({ id: /** @type {const} */ (`service:${id}`), name: services[id].name })),
   ...requestIds.map(id => ({
-    id: `request:${id}` as const, name: flows[id].name, group: services[getRequestFlow(id).serviceId].name,
+    id: /** @type {const} */ (`request:${id}`), name: flows[id].name, group: services[getRequestFlow(id).serviceId].name,
   })),
 ]
-export const scopeIds: ScopeId[] = scopeOptions.map(item => item.id)
+export const scopeIds = scopeOptions.map(item => item.id)
 
-export function scopeForSelection(serviceId: string | null, requestId: string | null): ScopeId {
+/**
+ * @param {string | null} serviceId
+ * @param {string | null} requestId
+ */
+export function scopeForSelection(serviceId, requestId) {
   return scopeOptions.find(item => item.id === (requestId ? 'request:' + requestId : 'service:' + serviceId))?.id ?? operationsId
 }
 
-export function getScope(scopeId: ScopeId) {
-  const selected = scopeOptions.find(item => item.id === scopeId)!
+/** @param {ScopeId} scopeId */
+export function getScope(scopeId) {
+  const selected = scopeOptions.find(item => item.id === scopeId)
+  if (!selected) throw new Error('Unknown catalog scope')
   const service = serviceIds.find(id => scopeId === 'service:' + id)
   const requests = scopeId === operationsId
     ? operatingIds.flatMap(id => services[id].requestIds)
-    : service ? services[service].requestIds : [scopeId.slice('request:'.length) as RequestId]
+    : service ? services[service].requestIds : [/** @type {RequestId} */ (scopeId.slice('request:'.length))]
   return { scopeId, name: selected.name, overview: scopeId === operationsId ? getArchitecture() : service ? getService(service) : null, flows: requests.map(getRequestFlow) }
 }
 
-export function getOverviewServices(scopeId: ScopeId) {
+/** @param {ScopeId} scopeId */
+export function getOverviewServices(scopeId) {
   const { overview } = getScope(scopeId)
   return !overview ? [] : 'services' in overview ? overview.services : [overview]
 }
 
-export function getDecisions(scopeId: ScopeId) {
+/** @param {ScopeId} scopeId */
+export function getDecisions(scopeId) {
   return {
     catalogVersion, scopeId,
     overview: getOverviewServices(scopeId).map(({ id, rationale, sources }) => ({ serviceId: id, decision: rationale, sources })),
@@ -191,7 +228,8 @@ export function getDecisions(scopeId: ScopeId) {
   }
 }
 
-export function getVerification(scopeId: ScopeId) {
+/** @param {ScopeId} scopeId */
+export function getVerification(scopeId) {
   return {
     catalogVersion, scopeId,
     overview: getOverviewServices(scopeId).map(({ id, check }) => ({ serviceId: id, verification: check })),
@@ -199,9 +237,10 @@ export function getVerification(scopeId: ScopeId) {
   }
 }
 
-export const toolNames = ['get_architecture', 'get_service', 'get_request_flow', 'get_decisions', 'get_verification'] as const
+export const toolNames = /** @type {const} */ (['get_architecture', 'get_service', 'get_request_flow', 'get_decisions', 'get_verification'])
 
-export function callsForScope(scopeId: ScopeId) {
+/** @param {ScopeId} scopeId */
+export function callsForScope(scopeId) {
   const scope = getScope(scopeId)
   const routeCalls = scope.flows.map(({ id }) => ({ name: 'get_request_flow', arguments: { requestId: id } }))
   const overviewCall = scopeId === operationsId

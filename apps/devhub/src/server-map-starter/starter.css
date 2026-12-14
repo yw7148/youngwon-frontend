@@ -1,4 +1,5 @@
 .server-map-header .starter-trigger {
+  -webkit-tap-highlight-color: transparent;
   display: inline-flex;
   gap: 6px;
   align-items: center;

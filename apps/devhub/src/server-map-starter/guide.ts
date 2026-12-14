@@ -1,5 +1,5 @@
-import { callsForScope, catalogVersion, getOverviewServices, getScope, mcpPath } from './catalog.ts'
-import type { ScopeId } from './catalog.ts'
+import { callsForScope, catalogVersion, getOverviewServices, getScope, mcpPath } from './catalog.js'
+import type { ScopeId } from './catalog.js'
 
 export const clouds = {
   oci: 'OCI', aws: 'AWS', gcp: 'GCP', home: '홈 서버', local: '로컬',
@@ -32,6 +32,9 @@ export function connectionFor(location: Pick<Location, 'origin' | 'hostname'>) {
   return {
     environment, url,
     command: 'claude mcp add --transport http devhub-server-map ' + url,
+    access: environment === '프리뷰'
+      ? '보호된 프리뷰에서는 클라이언트도 접근 권한이 필요합니다. 브라우저 로그인은 외부 클라이언트에 전달되지 않으므로 연결할 수 없다면 Markdown 전체를 사용하세요.'
+      : 'Streamable HTTP를 지원하는 클라이언트에 이 주소를 등록하세요.',
   }
 }
 
@@ -46,13 +49,19 @@ const cloudPlans = {
     network: 'AWS 리전 하나의 VPC에서 공개 TLS 진입점과 앱/데이터 경계를 분리합니다. 구현 대상의 외부 진입점을 하나로 둡니다.',
     deploy: { kubernetes: 'Ingress 하나와 내부 서비스로 시작합니다. 관리형 EKS와 단일 EC2의 k3s를 가용성·운영 인력 기준으로 비교합니다.', compose: 'EC2 한 대와 HTTPS 프록시 하나로 시작하고 데이터 볼륨을 컨테이너와 분리합니다.' },
     operation: '서비스 상태·5xx를 관찰하고, 선택 범위에 상태 데이터가 있으면 볼륨 또는 데이터베이스 복구를 리허설합니다.',
-    cost: 'EKS 제어 영역, 로드밸런서, NAT, 저장 공간과 외부 전송량을 별도로 견적 냅니다. 개인 실습은 단일 호스트를 비교합니다.',
+    cost: {
+      kubernetes: '노드와 저장 공간, 전송량을 계산합니다. EKS를 선택하면 제어 영역을, 외부 로드밸런서나 NAT를 사용하면 해당 비용을 별도로 계산합니다.',
+      compose: 'EC2 한 대와 EBS 볼륨, 공인 IPv4를 쓰는 경우의 주소 비용, 외부 전송량을 계산합니다. 프록시는 같은 VM에서 시작합니다.',
+    },
   },
   gcp: {
     network: '한 리전의 VPC에서 HTTPS 진입점과 서비스 간 네트워크를 분리합니다.',
     deploy: { kubernetes: 'GKE와 단일 Compute Engine의 k3s를 비교하고 Ingress에서 TLS를 종료합니다.', compose: 'Compute Engine VM에서 Compose를 돌리고 공개 HTTPS 프록시에서 앱 포트를 숨깁니다.' },
     operation: '오류율과 지연을 관찰하고 상태가 있는 경우 복구 시점과 디스크 복원 방법을 정합니다.',
-    cost: '클러스터 관리, VM, 글로벌 로드밸런서, 디스크, 로그 보관과 전송량을 견적 냅니다.',
+    cost: {
+      kubernetes: '노드와 디스크, 로그 보관, 전송량을 계산합니다. GKE나 관리형 로드밸런서를 선택하면 해당 비용을 별도로 계산합니다.',
+      compose: 'Compute Engine VM 한 대와 영구 디스크를 계산합니다. 공인 주소나 외부 전송량은 사용할 경우에만 견적에 넣습니다.',
+    },
   },
   home: {
     network: '먼저 LAN에서만 확인합니다. 외부 공개 요건이 있으면 기존 HTTPS 터널 또는 라우터 진입점 하나를 검토합니다.',
@@ -109,7 +118,7 @@ export function buildGuide(settings: GuideSettings, mcpUrl: string) {
   const scopedAdvice = scopeAdvice(scopeId)
   const proposal = [
     ['선택 범위', scopedAdvice], ['네트워크', cloudPlan.network], ['배포', cloudPlan.deploy[runtime]],
-    ['백엔드와 테스트', backendPlan], ['운영', cloudPlan.operation], ['환경 검증', runtimeTests[runtime]], ['비용', cloudPlan.cost],
+    ['백엔드와 테스트', backendPlan], ['운영', cloudPlan.operation], ['환경 검증', runtimeTests[runtime]], ['비용', typeof cloudPlan.cost === 'string' ? cloudPlan.cost : cloudPlan.cost[runtime]],
   ]
   const sectionLines = scope.overview ? [
     scope.overview.recordedRole,
@@ -134,6 +143,8 @@ export function buildGuide(settings: GuideSettings, mcpUrl: string) {
     ...scope.flows.flatMap(flow => [
       `### ${flow.name} (\`${flow.id}\`)`, '', flow.evidence, `서비스 ID ${flow.serviceId}`, '',
       ...(flow.path ? [`공개 경로 \`${flow.path}\``, ''] : []),
+      ...(flow.observation ? [`공개 실측 — ${flow.observation}`, ''] : []),
+      flow.kind === 'public' ? '설명용 경로' : '모의 경로', '',
       ...flow.route.map(step => `- ${step}`), '',
       `필수 의존성 — ${flow.dependencies.join(' · ')}`, '',
       `설계 근거 — ${flow.decision}`, '',

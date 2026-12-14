@@ -139,6 +139,13 @@ async function verifyDesktop(browser) {
   }
 }
 
+async function captureSettledTouch(page, filename) {
+  if (!capture) return
+  // Browsers can still paint a tap highlight for a few frames after the tap resolves.
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: join(capture, filename) })
+}
+
 async function verifyMobile(browser) {
   const context = await browser.newContext({
     ...devices['iPhone SE'], browserName: 'chromium', viewport: { width: 320, height: 568 }, colorScheme: 'dark',
@@ -154,7 +161,8 @@ async function verifyMobile(browser) {
     const panel = dialog(page)
     assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth))
     assert.equal(await panel.evaluate(el => getComputedStyle(el).colorScheme), 'dark')
-    if (capture) await page.screenshot({ path: join(capture, 'starter-mobile-dark.png') })
+    assert.equal(await launch(page).evaluate(el => getComputedStyle(el).webkitTapHighlightColor), 'rgba(0, 0, 0, 0)')
+    await captureSettledTouch(page, 'starter-mobile-dark.png')
     await button(panel, 'Markdown').tap()
     const markdown = await copy(page, 'Markdown 미리보기', 'Markdown 복사')
     assert.match(markdown, /request:residentCheck/)
@@ -172,9 +180,7 @@ async function verifyMobile(browser) {
       focused: el === document.activeElement, start: el.selectionStart, end: el.selectionEnd, length: el.value.length,
     }))
     assert.deepEqual(offered, { focused: true, start: 0, end: offered.length, length: offered.length })
-    if (capture) {
-      await page.screenshot({ path: join(capture, 'starter-mobile-copy-fallback.png') })
-    }
+    await captureSettledTouch(page, 'starter-mobile-copy-fallback.png')
     await close(page)
     assert.equal(await button(page, '입주민 인증 모의').getAttribute('aria-pressed'), 'true')
     assert.equal(new URL(page.url()).searchParams.get('project'), 'danjine')

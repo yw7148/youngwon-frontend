@@ -3,9 +3,9 @@ import { Server, createMcpHandler } from '@modelcontextprotocol/server'
 import {
   catalogVersion, getArchitecture, getDecisions, getRequestFlow, getService, getVerification,
   mcpPath, requestIds, scopeIds, serviceIds, toolNames,
-} from '../src/server-map-starter/catalog.ts'
+} from '../src/server-map-starter/catalog.js'
 
-const legacyVersions = ['2025-11-25', '2025-06-18', '2025-03-26']
+const legacyVersions = ['2025-11-25', '2025-06-18']
 const modernVersion = '2026-07-28'
 const protocolVersions = [modernVersion, ...legacyVersions]
 const maxRequestBytes = 8 * 1024
@@ -119,14 +119,41 @@ function validateMessage(data) {
   return null
 }
 
+function validatedVersion(header, declared) {
+  if (header !== declared || typeof header !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(header)) return null
+  const date = new Date(header + 'T00:00:00Z')
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === header ? header : null
+}
+
+function protocolVersionError(data, header) {
+  const declared = data.params?._meta?.['io.modelcontextprotocol/protocolVersion']
+  const requested = validatedVersion(header, declared)
+  const id = data.id ?? null
+  if (requested && !protocolVersions.includes(requested)) {
+    return Response.json({
+      jsonrpc: '2.0', id,
+      error: {
+        code: -32022,
+        message: 'Unsupported protocol version',
+        data: { requested, supported: protocolVersions },
+      },
+    }, { status: 400, headers: privateHeaders })
+  }
+  // The legacy SDK would otherwise default to the batch-capable 2025-03-26 revision.
+  if (header === null ? !['initialize', 'server/discover'].includes(data.method) && declared === undefined
+    : !protocolVersions.includes(header)) {
+    return Response.json({ ...jsonError(-32602, 'Invalid protocol version'), id }, { status: 400, headers: privateHeaders })
+  }
+  return null
+}
+
 async function safeResponse(response) {
   if (response.status === 400) {
     // Modern SDK errors can include client-supplied header values in diagnostic text.
-    // Retain the protocol code and stable version list without reflecting those values.
+    // Keep transport codes and fixed messages for these SDK validation errors.
     const { error, id } = await response.json()
     const messages = {
       [-32020]: 'MCP headers do not match the request',
-      [-32022]: 'Unsupported protocol version',
       [-32602]: 'Invalid parameters',
       [-32600]: 'Invalid request',
       [-32700]: 'Invalid JSON',
@@ -135,7 +162,7 @@ async function safeResponse(response) {
     return Response.json({
       jsonrpc: '2.0',
       id: rpcId(id) ? id : null,
-      error: { code, message: messages[code], ...(code === -32022 ? { data: { supported: protocolVersions } } : {}) },
+      error: { code, message: messages[code] },
     }, { status: 400, headers: privateHeaders })
   }
   return new Response(response.body, {
@@ -197,6 +224,8 @@ export function createPublicMapMcp({ origins = [], allowLoopback = false, client
       if (error) return error
       const invalid = validateMessage(data)
       if (invalid) return invalid
+      const versionError = protocolVersionError(data, request.headers.get('mcp-protocol-version'))
+      if (versionError) return versionError
       // Pass transport headers only. The catalog and SDK never receive cookies or credentials.
       const headers = new Headers()
       for (const name of ['accept', 'content-type', 'mcp-protocol-version', 'mcp-method', 'mcp-name']) {

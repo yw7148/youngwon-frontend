@@ -9,7 +9,7 @@ import { createPublicMapMcp, vercelClientAddress } from '../server/server-map-mc
 import {
   callsForScope, getArchitecture, getDecisions, getRequestFlow, getScope, getService, getVerification,
   mcpPath, requestIds, scopeForSelection, scopeIds, serviceIds, toolNames,
-} from '../src/server-map-starter/catalog.ts'
+} from '../src/server-map-starter/catalog.js'
 import { buildGuide, connectionFor, validBackendLabel } from '../src/server-map-starter/guide.ts'
 
 const site = 'https://devhub.youngwon.me'
@@ -26,7 +26,7 @@ const invoke = {
 function post(body = { jsonrpc: '2.0', id: 1, method: 'ping' }, extra = {}, url = site + mcpPath) {
   return new Request(url, {
     method: 'POST',
-    headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json', ...extra },
+    headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json', 'mcp-protocol-version': '2025-11-25', ...extra },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   })
 }
@@ -46,6 +46,7 @@ test('map selections, MCP plans, catalog decisions and Markdown have identical b
     for (const flow of scope.flows) {
       assert.ok(markdown.includes(flow.decision))
       assert.ok(markdown.includes(flow.verification))
+      if (flow.observation) assert.ok(markdown.includes('공개 실측 — ' + flow.observation))
       for (const source of flow.sources) assert.ok(markdown.includes(source))
     }
     assert.deepEqual(prompt.split('\n').filter(line => line.startsWith('- get_')), callsForScope(scopeId)
@@ -72,8 +73,25 @@ test('AWS and local guides share public case and differ in actionable deployment
     assert.equal(buildGuide({ ...settings, backend: 'custom', customBackend: invalid }, site + mcpPath), null)
   }
   assert.equal(connectionFor(new URL(site)).environment, '운영')
-  assert.equal(connectionFor(new URL('https://example.vercel.app')).environment, '프리뷰')
+  const preview = connectionFor(new URL('https://example.vercel.app'))
+  assert.equal(preview.environment, '프리뷰')
+  assert.match(preview.access, /클라이언트도 접근 권한[\s\S]*Markdown/)
   assert.equal(connectionFor(new URL('http://127.0.0.1:5173')).environment, '로컬')
+})
+
+test('AWS and GCP Compose budget only single-VM resources while Kubernetes prices selected managed services separately', () => {
+  for (const [cloud, managed, vm] of [['aws', 'EKS', 'EC2'], ['gcp', 'GKE', 'Compute Engine']]) {
+    const expense = (runtime) => buildGuide({ ...settings, cloud, runtime }, site + mcpPath).markdown
+      .split('\n').find(line => line.startsWith('- **비용**'))
+    assert.match(expense('compose'), new RegExp(vm))
+    assert.doesNotMatch(expense('compose'), /EKS|GKE|NAT|로드밸런서|제어 영역/)
+    assert.match(expense('kubernetes'), new RegExp(managed + '.*선택하면'))
+  }
+  const flow = getRequestFlow('devhub')
+  assert.match(flow.observation, /HEAD의 HTTP 200과 JSON Content-Type[\s\S]*내부 홉과 저장소는 관찰 범위 밖/)
+  assert.match(flow.route.join(' '), /내부 경로 모형/)
+  assert.equal(getRequestFlow('seatConflict').observation, null)
+  assert.equal(getRequestFlow('residentCheck').observation, null)
 })
 
 test('public function validates origin, route, methods, encoding, body size and RPC methods', async () => {
@@ -133,7 +151,39 @@ test('modern header and envelope errors keep MCP error codes without reflecting 
   assert.equal(unsupported.status, 400)
   const { error } = await unsupported.json()
   assert.equal(error.code, -32022)
-  assert.deepEqual(error.data.supported, ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'])
+  assert.deepEqual(error.data, { requested: '2030-01-01', supported: ['2026-07-28', '2025-11-25', '2025-06-18'] })
+  for (const value of [marker, '2030-02-30']) {
+    const response = await handler(post({ ...message, params: { ...message.params, _meta: {
+      ...meta, 'io.modelcontextprotocol/protocolVersion': value,
+    } } }, { ...headers, 'mcp-protocol-version': value }))
+    assert.equal(response.status, 400)
+    const body = await response.text()
+    assert.equal(JSON.parse(body).error.code, -32602)
+    assert.ok(!body.includes(value))
+  }
+})
+
+test('legacy initialize negotiates away from the batch-capable revision and batches remain rejected', async () => {
+  const handler = createPublicMapMcp()
+  const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+    protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'legacy-fixture', version: '1' },
+  } }
+  const initialized = await handler(new Request(site + mcpPath, {
+    method: 'POST', headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+    body: JSON.stringify(init),
+  }))
+  assert.equal(initialized.status, 200)
+  assert.match(await initialized.text(), /"protocolVersion":"2025-11-25"/)
+  const ping = { jsonrpc: '2.0', id: 2, method: 'ping' }
+  const obsolete = await handler(post(ping, { 'mcp-protocol-version': '2025-03-26' }))
+  assert.equal(obsolete.status, 400)
+  const batch = await handler(post([ping, { jsonrpc: '2.0', id: 3, method: 'tools/list' }]))
+  assert.equal(batch.status, 400)
+  assert.equal((await batch.json()).error.code, -32600)
+  const missingVersion = new Request(site + mcpPath, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ping),
+  })
+  assert.equal((await handler(missingVersion)).status, 400)
 })
 
 test('address, warm-instance and simultaneous-body limits bound work and reset', async () => {

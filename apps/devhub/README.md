@@ -258,6 +258,9 @@ development-only key gate; actual OIDC rollout remains a separate smoke check.
 MCP 주소는 현재 페이지 출처의 `/api/server-map-mcp`입니다. 배포 후 운영
 주소는 `https://devhub.youngwon.me/api/server-map-mcp`입니다. 로컬은
 `npm run dev:devhub`의 URL을, 프리뷰에서는 해당 배포 URL을 사용합니다.
+보호된 프리뷰는 MCP 클라이언트에도 접근 권한이 필요합니다. 브라우저
+로그인은 클라이언트에 전달되지 않으므로 접속할 수 없으면 Markdown
+전체를 AI 대화에 붙여 넣으세요.
 
 ```sh
 claude mcp add --transport http devhub-server-map http://127.0.0.1:5173/api/server-map-mcp
@@ -266,9 +269,10 @@ claude mcp add --transport http devhub-server-map http://127.0.0.1:5173/api/serv
 공개 카탈로그의 다섯 읽기 도구만 제공하며 앱의 로그인, 실측 중계, 보호
 데이터를 사용하지 않습니다. 공식 TypeScript 서버 SDK 2.5.0으로
 [2026-07-28 Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)의
-`server/discover` 및 요청별 버전과 2025 초기화 방식을 지원합니다.
-구형 Streamable HTTP의 SSE 응답은 단일 POST 응답으로 끝납니다.
-서버 세션과 구형 GET SSE 엔드포인트는 지원 대상에서 제외합니다.
+`server/discover` 및 요청별 버전과 2025-11-25 및 2025-06-18 초기화 방식을
+지원합니다. 구형 Streamable HTTP의 SSE는 단일 POST 응답으로 끝나며,
+초기화 이후 각 호출에 협상된 버전 헤더가 필요합니다. 2025-03-26 리비전,
+JSON-RPC 배치, 서버 세션 및 구형 GET SSE 엔드포인트는 비활성화합니다.
 공식 SDK의 자세한 호환성은 [버전 안내](https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions)를 참고하세요.
 
 동일한 DevHub [Vercel Node.js 함수](https://vercel.com/docs/functions/runtimes/node-js)에서
@@ -282,3 +286,18 @@ claude mcp add --transport http devhub-server-map http://127.0.0.1:5173/api/serv
 [Hobby WAF의 프로젝트당 속도 제한 규칙 한 개](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)를
 운영 공개 검토 때 함께 확인하세요. 이 변경은 프리뷰 보호와 방화벽 설정을
 유지합니다.
+
+배포 함수 회귀 검사는 Node 24에서 실행합니다.
+
+```sh
+npm run test:server-map-function --workspace=devhub-frontend
+npm run test:server-map-function --workspace=devhub-frontend -- /path/to/output/functions/api/server-map-mcp.func
+```
+
+첫 명령은 커밋된 HEAD를 임시 디렉터리에 추출한 뒤 Vercel CLI 68.9.0으로
+standalone 결과물을 생성합니다. 기존 프로젝트 로그인이나 환경 변수를
+사용하지 않습니다. 두 번째 명령은 기존 산출물을 검사합니다. 둘 다 .func
+파일을 소스 트리 밖에 복사해 실제 Node 엔트리를 로드하고, 공식 SDK로
+루프백에서 세 지원 버전의 발견 또는 초기화, 도구 목록과 다섯 도구
+호출을 확인합니다. 별도 설치한 공식 SDK 1.32.2도 실행하려면 해당 설치
+디렉터리를 `DEVHUB_MAP_LEGACY_SDK_ROOT`로 지정하세요.

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Download, Rocket, X } from 'lucide-react'
-import { scopeOptions } from './catalog'
-import type { ScopeId } from './catalog'
+import { scopeOptions } from './catalog.js'
+import type { ScopeId } from './catalog.js'
 import { backends, buildGuide, clouds, connectionFor, customLimit, runtimes, validBackendLabel } from './guide'
 import type { GuideSettings } from './guide'
 import './starter.css'
@@ -125,7 +125,7 @@ function GuideForm({ initialScope }: { initialScope: ScopeId }) {
     </section>
     <section className="starter-connect" aria-labelledby="starter-connect-title">
       <h3 id="starter-connect-title">공개 MCP 연결</h3>
-      <p>{connection.environment} 주소 · 로그인 없이 Streamable HTTP를 지원하는 클라이언트에 등록하세요.</p>
+      <p>{connection.environment} 주소 · {connection.access}</p>
       <div className="starter-copy-row">
         <textarea aria-label="MCP 주소" ref={addressRef} value={connection.url} rows={2} readOnly spellCheck={false} />
         <button type="button" onClick={() => copy('address', connection.url)}>주소 복사</button>
@@ -134,7 +134,7 @@ function GuideForm({ initialScope }: { initialScope: ScopeId }) {
         <textarea aria-label="Claude Code 연결 예" ref={connectionRef} value={connection.command} rows={2} readOnly spellCheck={false} />
         <button type="button" onClick={() => copy('connection', connection.command)}>연결 예 복사</button>
       </div>
-      <p>Claude Code 예시를 터미널에서 실행하고 AI 대화에 프롬프트를 붙여 넣으세요. MCP를 사용할 수 없다면 Markdown 전체를 붙여 넣으세요.</p>
+      <p>연결할 수 있다면 Claude Code 예시를 실행하고 프롬프트를 붙여 넣으세요. 연결할 수 없으면 Markdown 전체를 AI 대화에 붙여 넣으세요.</p>
       <p role="status" className="starter-status">{copiedConnection ? copyMessage : ''}</p>
     </section>
   </>
