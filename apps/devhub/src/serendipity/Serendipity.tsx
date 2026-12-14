@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, Bookmark, CircleHelp, Pin, Search, Shuffle, Sparkles, Undo2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bloom, Doodle, IdeaArt } from './Artwork'
-import { cachedIdea, getTrends, makeIdea, readIdea, type Idea } from './api'
+import { cachedIdea, getTrends, IdeaRequestError, makeIdea, readIdea, type Idea } from './api'
 import {
   autoTrio, cloudWithSources, comboKey, emptyFeed, generalCloud, generalWords, readSavedWord, sameWord,
   seedWords, type Keyword, type Trio,
@@ -17,7 +17,7 @@ const panelTitles = {
 
 type Selection = { words: Trio; locks: Trio<boolean>; cloud: Keyword[]; idea?: Idea }
 type Board = { selection: Selection; previous: Selection[]; recent: Trio[]; round: number; ready: boolean }
-type Generation = { key: string; idea: Idea } | { key: string; error: string }
+type Generation = { key: string; idea: Idea } | { key: string; error: string; retryAt: number }
 
 function readShelf(): Saved[] {
   try {
@@ -42,6 +42,7 @@ export function Serendipity() {
   const [feedsLoading, setFeedsLoading] = useState(true)
   const [generation, setGeneration] = useState<Generation | null>(null)
   const [retry, setRetry] = useState(0)
+  const [releasedRetryAt, setReleasedRetryAt] = useState(0)
   const [saved, setSaved] = useState(readShelf)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [notice, setNotice] = useState('')
@@ -53,7 +54,8 @@ export function Serendipity() {
   const key = comboKey(words)
   const currentResult = generation?.key === key ? generation : null
   const idea = selection.idea ?? cachedIdea(words) ?? (currentResult && 'idea' in currentResult ? currentResult.idea : undefined)
-  const error = currentResult && 'error' in currentResult ? currentResult.error : null
+  const failure = currentResult && 'error' in currentResult ? currentResult : null
+  const retryAt = failure?.retryAt ?? 0
   const isSaved = saved.some(item => comboKey(item.words) === key)
   const cloud = cloudWithSources(selection.cloud, words, feeds, round)
 
@@ -107,6 +109,7 @@ export function Serendipity() {
         reason => {
           if (!controller.signal.aborted) setGeneration({
             key, error: reason instanceof Error ? reason.message : '아이디어를 만들지 못했어요.',
+            retryAt: reason instanceof IdeaRequestError ? reason.retryAt : 0,
           })
         },
       )
@@ -116,6 +119,12 @@ export function Serendipity() {
       controller.abort()
     }
   }, [ready, key, words, selection.idea, retry])
+
+  useEffect(() => {
+    if (!retryAt) return
+    const timer = window.setTimeout(() => setReleasedRetryAt(retryAt), Math.max(0, retryAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [retryAt])
 
   useLayoutEffect(() => {
     if (!panel || !dialog.current) return
@@ -263,7 +272,7 @@ export function Serendipity() {
       <section className="ser-idea" aria-live="polite" aria-label="생성된 아이디어">
         <div className="ser-art"><IdeaArt icons={words.map(word => word.icon)} /></div>
         <div className="ser-idea-copy">
-          <h2>{idea?.title ?? (error ? '아이디어를 만들지 못했어요' : '아이디어를 만드는 중…')}</h2>
+          <h2>{idea?.title ?? (failure ? '아이디어를 만들지 못했어요' : '아이디어를 만드는 중…')}</h2>
           {idea ? <>
             <p>{idea.description}</p>
             <div className="ser-meta">
@@ -273,9 +282,10 @@ export function Serendipity() {
               </button>
               <small>모델 · {idea.model}</small>
             </div>
-          </> : error ? <>
-            <p>{error}</p>
-            <button type="button" className="ser-next" onClick={() => { setGeneration(null); setRetry(value => value + 1) }}>다시 시도 <ArrowRight size={15} aria-hidden="true" /></button>
+          </> : failure ? <>
+            <p>{retryAt && retryAt <= releasedRetryAt ? '이제 다시 시도할 수 있어요.' : failure.error}</p>
+            <button type="button" className="ser-next" disabled={retryAt > releasedRetryAt}
+              onClick={() => { setGeneration(null); setRetry(value => value + 1) }}>다시 시도 <ArrowRight size={15} aria-hidden="true" /></button>
           </> : <p>{words.map(word => word.label).join(' × ')}</p>}
           <div className="ser-related">{words.filter(word => word.source).map(word => <SourceLink key={word.label} word={word} compact />)}</div>
         </div>
