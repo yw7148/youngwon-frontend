@@ -1,6 +1,7 @@
+import { safeFeedText, validKeyword } from '../src/serendipity/keyword-policy.js'
+
 const freshFor = 30 * 60_000
 const retryAfter = 2 * 60_000
-const keywordPattern = /^[가-힣A-Za-z0-9]+(?:[ -][가-힣A-Za-z0-9]+)*$/
 
 // A label is added only when its pattern matches a current source entry.
 const concepts = [
@@ -39,8 +40,9 @@ function xmlText(value = '') {
   const plain = cdata ? cdata[1] : value.replace(/<[^>]+>/g, '').replace(
     /&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi,
     (original, entity) => {
-      if (!entity.startsWith('#')) return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[entity] ?? original
-      const number = entity.startsWith('#x') ? parseInt(entity.slice(2), 16) : Number(entity.slice(1))
+      const key = entity.toLowerCase()
+      if (!key.startsWith('#')) return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[key] ?? original
+      const number = key.startsWith('#x') ? parseInt(key.slice(2), 16) : Number(key.slice(1))
       return number > 0 && number <= 0x10ffff && !(number >= 0xd800 && number <= 0xdfff) ? String.fromCodePoint(number) : ''
     },
   )
@@ -48,9 +50,10 @@ function xmlText(value = '') {
 }
 
 function label(evidence, fallback) {
-  const value = (concepts.find(([, pattern]) => pattern.test(evidence))?.[0] ?? fallback)
-    .normalize('NFC').replace(/[._]+/g, '-').replace(/[ -]+/g, ' ').trim()
-  return value.length <= 28 && keywordPattern.test(value) ? value : null
+  const candidate = concepts.find(([, pattern]) => pattern.test(evidence))?.[0] ?? fallback
+  if (!safeFeedText(candidate)) return null
+  const value = candidate.normalize('NFC').replace(/[._]+/g, '-').replace(/[ -]+/g, ' ').trim()
+  return validKeyword(value) ? value : null
 }
 
 function distinctKeywords(entries) {
@@ -66,7 +69,7 @@ export function parseGithubTrending(html) {
   for (const [, row] of html.matchAll(/<article\b[^>]*class="[^"]*\bBox-row\b[^"]*"[^>]*>([\s\S]*?)<\/article>/gi)) {
     const heading = row.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/i)?.[1]
     const repo = heading?.match(/\bhref="\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9_.-]{1,100})"/)
-    if (!repo || /^\.+$/.test(repo[2])) continue
+    if (!repo || /^\.+$/.test(repo[2]) || !safeFeedText(repo[1] + '/' + repo[2])) continue
     const description = xmlText(row.match(/<p\b[^>]*class="[^"]*\bcol-9\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i)?.[1])
     entries.push({
       keyword: label(repo[2] + ' ' + description, repo[2]),
@@ -81,8 +84,9 @@ export function parseGeekNews(xml) {
   const entries = []
   for (const [, entry] of xml.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi)) {
     const id = entry.match(/<id>https:\/\/news\.hada\.io\/topic\?id=(\d{1,12})<\/id>/)?.[1]
-    const title = xmlText(entry.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]).slice(0, 180)
-    if (!id || !title) continue
+    const headline = xmlText(entry.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1])
+    if (!id || !headline || headline.length > 512 || !safeFeedText(headline)) continue
+    const title = headline.slice(0, 180)
     // Accept a recognizable product name at the start of a headline as a fallback.
     const product = title.match(/^(?:Show GN:\s*)?([A-Z][A-Za-z0-9.-]+)\s*(?=[-–—:]\s)/)?.[1] ?? ''
     entries.push({ keyword: label(title, product), title, url: 'https://news.hada.io/topic?id=' + id })

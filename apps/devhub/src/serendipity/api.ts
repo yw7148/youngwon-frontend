@@ -29,60 +29,98 @@ export async function getTrends(signal: AbortSignal) {
 }
 
 const results = new Map<string, Idea>()
-let pending: { key: string; promise: Promise<Idea> } | undefined
+type PendingIdea = { controller: AbortController; promise: Promise<Idea>; subscribers: number }
+const pending = new Map<string, PendingIdea>()
 let retryAt = 0
 
+function retryDeadline(header: string | null, now: number) {
+  if (header && /^\d+$/.test(header)) {
+    return Math.min(8.64e15, now + Number(header) * 1000)
+  }
+  const date = header ? Date.parse(header) : NaN
+  return Number.isFinite(date) ? Math.max(now, date) : now + 3000
+}
+
 function limited() {
-  const seconds = Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))
-  return new IdeaRequestError(`요청이 몰렸어요. ${seconds}초 후 다시 시도해 주세요.`, retryAt)
+  return new IdeaRequestError('요청이 몰렸어요.', retryAt)
 }
 
 export function cachedIdea(words: Trio) {
   return results.get(comboKey(words))
 }
 
-function requestIdea(words: Trio) {
-  return fetch(new URL('/api/devhub/lab/serendipity/ideas', gateway), {
-    method: 'POST',
-    credentials: 'omit',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ keywords: words.map(word => word.label) }),
-    signal: AbortSignal.timeout(35_000),
-  }).then(async response => {
-    if (response.status === 429) {
-      const retryAfter = Number(response.headers.get('Retry-After'))
-      const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(120, retryAfter) : 3
-      retryAt = Date.now() + seconds * 1000
-      throw limited()
-    }
-    if (response.status === 503) throw Error('지금은 아이디어를 완성하지 못했어요.')
-    if (response.status === 400) throw new IdeaRequestError('이 조합을 처리하지 못했어요. 단어를 바꿔 다시 시도해 주세요.', 0, false)
-    if (!response.ok) throw Error('아이디어 생성 서버에 연결하지 못했어요.')
-    const idea = readIdea(await response.json())
-    if (!idea) throw Error('아이디어 응답을 확인하지 못했어요.')
-    return idea
-  }, () => { throw Error('아이디어 생성 서버에 연결하지 못했어요.') })
+async function requestIdea(words: Trio, signal: AbortSignal) {
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(35_000)])
+  let response
+  try {
+    response = await fetch(new URL('/api/devhub/lab/serendipity/ideas', gateway), {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keywords: words.map(word => word.label) }),
+      signal: requestSignal,
+    })
+  } catch {
+    signal.throwIfAborted()
+    throw Error('아이디어 생성 서버에 연결하지 못했어요.')
+  }
+  requestSignal.throwIfAborted()
+  if (response.status === 429) {
+    // The public response does not distinguish a busy model from a request quota.
+    retryAt = Math.max(retryAt, retryDeadline(response.headers.get('Retry-After'), Date.now()))
+    throw limited()
+  }
+  if (response.status === 503) throw Error('지금은 아이디어를 완성하지 못했어요.')
+  if (response.status === 400) throw new IdeaRequestError('이 조합을 처리하지 못했어요. 단어를 바꿔 다시 시도해 주세요.', 0, false)
+  if (!response.ok) throw Error('아이디어 생성 서버에 연결하지 못했어요.')
+  const idea = readIdea(await response.json())
+  requestSignal.throwIfAborted()
+  if (!idea) throw Error('아이디어 응답을 확인하지 못했어요.')
+  return idea
 }
 
-// Keep one request active per tab. Superseded selections can still populate the
-// cache for undo, while aborted waiters never queue additional model calls.
 export async function makeIdea(words: Trio, signal: AbortSignal): Promise<Idea> {
-  const key = comboKey(words)
-  while (pending && pending.key !== key) {
-    await pending.promise.catch(() => {})
-    signal.throwIfAborted()
-  }
   signal.throwIfAborted()
+  const key = comboKey(words)
   const cached = results.get(key)
   if (cached) return cached
-  if (!pending && Date.now() < retryAt) throw limited()
-  pending ??= {
-    key,
-    promise: requestIdea(words).then(idea => {
+
+  let request = pending.get(key)
+  if (!request) {
+    if (Date.now() < retryAt) throw limited()
+    const controller = new AbortController()
+    const promise = requestIdea(words, controller.signal).then(idea => {
+      controller.signal.throwIfAborted()
       results.set(key, idea)
       if (results.size > 128) results.delete(results.keys().next().value!)
       return idea
-    }).finally(() => { pending = undefined }),
+    }).finally(() => {
+      if (pending.get(key)?.controller === controller) pending.delete(key)
+    })
+    request = { controller, promise, subscribers: 0 }
+    pending.set(key, request)
   }
-  return pending.promise
+
+  // Each selection owns its subscription. An orphaned fetch closes immediately,
+  // allowing the server to free its model slot without waiting for the old idea.
+  const shared = request
+  shared.subscribers++
+  return new Promise((resolve, reject) => {
+    function release() {
+      signal.removeEventListener('abort', cancel)
+      if (--shared.subscribers === 0 && pending.get(key) === shared) {
+        pending.delete(key)
+        shared.controller.abort()
+      }
+    }
+    function cancel() {
+      release()
+      reject(signal.reason)
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    shared.promise.then(
+      idea => { if (!signal.aborted) { release(); resolve(idea) } },
+      error => { if (!signal.aborted) { release(); reject(error) } },
+    )
+  })
 }

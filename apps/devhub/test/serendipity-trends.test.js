@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   createTrendReader, parseGeekNews, parseGithubTrending,
 } from '../server/serendipity-trends.js'
+import { validKeyword } from '../src/serendipity/keyword-policy.js'
 import groups from '../src/serendipity/words.json' with { type: 'json' }
 
 const github = `<h2><a href="/outside/not-trending">Ignore</a></h2>
@@ -24,7 +25,7 @@ test('preserves all approved general terms and the public API format', () => {
   assert.equal(new Set(groups.map(group => group.category)).size, 82)
   assert.equal(words.length, 2822)
   assert.equal(new Set(words.map(word => word.toLowerCase())).size, words.length)
-  assert.ok(words.every(word => word.length <= 28 && /^[가-힣A-Za-z0-9]+(?:[ -][가-힣A-Za-z0-9]+)*$/.test(word)))
+  assert.ok(words.every(validKeyword))
 })
 
 test('extracts current source entries and only forms links to known hosts', () => {
@@ -33,6 +34,36 @@ test('extracts current source entries and only forms links to known hosts', () =
   ])
   assert.deepEqual(parseGeekNews(geeknews), [
     { keyword: '셀 편집', title: 'Show GN: 셀 편집 & 변경 관리', url: 'https://news.hada.io/topic?id=123' },
+  ])
+})
+
+test('drops sensitive feed entries before normalization or display', () => {
+  const repo = (name, description = '') =>
+    `<article class="Box-row"><h2><a href="/example/${name}">Repo</a></h2><p class="col-9">${description}</p></article>`
+  const entry = (id, title) => `<entry><id>https://news.hada.io/topic?id=${id}</id><title>${title}</title></entry>`
+  assert.deepEqual(parseGithubTrending([
+    repo('localhost', 'video editor'), repo('010-0000-0000'), repo('sk-demo000000000000'),
+    repo('normal-tool'),
+  ].join('')).map(entry => entry.keyword), ['normal tool'])
+  assert.deepEqual(parseGeekNews([
+    entry(1, '셀 편집 + demo&#X40;example.invalid'), entry(2, '민사소송 010 0000 0000'),
+    entry(3, '에이전트 &#X6C;ocalhost'), entry(4, '에이전트 000000-1000000'),
+    entry(5, '영상 편집 010.0000.0000'), entry(6, 'Node.js 셀 편집'),
+  ].join('')).map(entry => entry.title), ['Node.js 셀 편집'])
+  assert.ok(validKeyword('API key'))
+  assert.ok(!validKeyword('localhost'))
+  assert.ok(!validKeyword('010 0000 0000'))
+})
+
+test('decodes entities once while leaving CDATA literal', () => {
+  const titles = [
+    '셀 편집 &AMP; &#X27;도구&#39; &amp;#39; &#X110000; &#xD800;',
+    '<![CDATA[민사소송 &AMP; &#X27;]]>',
+  ]
+  const xml = titles.map((title, index) =>
+    `<entry><id>https://news.hada.io/topic?id=${index + 1}</id><title>${title}</title></entry>`).join('')
+  assert.deepEqual(parseGeekNews(xml).map(entry => entry.title), [
+    "셀 편집 & '도구' &#39;", '민사소송 &AMP; &#X27;',
   ])
 })
 

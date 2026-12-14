@@ -1,4 +1,5 @@
 import groups from './words.json'
+import { safeFeedText, validKeyword } from './keyword-policy.js'
 
 export const feedInfo = {
   github: { label: 'GitHub Trending', url: 'https://github.com/trending' },
@@ -45,10 +46,6 @@ function requiredWord(label: string) {
   return word
 }
 
-export function validKeyword(label: unknown): label is string {
-  return typeof label === 'string' && label.length <= 28 && /^[가-힣A-Za-z0-9]+(?:[ -][가-힣A-Za-z0-9]+)*$/.test(label)
-}
-
 export function sameWord(a: Keyword, b: Keyword) {
   return a.label.toLowerCase() === b.label.toLowerCase()
 }
@@ -66,11 +63,12 @@ function isRecord(input: unknown): input is Record<string, unknown> {
 }
 
 function trendWord(id: FeedId, label: unknown, title: unknown, url: unknown): Keyword | null {
-  if (!validKeyword(label) || typeof title !== 'string' || !title.trim() || title.length > 180 || typeof url !== 'string') return null
+  if (!validKeyword(label) || typeof title !== 'string' || !title.trim() || title.length > 180 || typeof url !== 'string'
+    || !safeFeedText(title)) return null
   const validUrl = id === 'github'
     ? /^https:\/\/github\.com\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(url)
     : /^https:\/\/news\.hada\.io\/topic\?id=\d{1,12}$/.test(url)
-  return validUrl ? {
+  return validUrl && safeFeedText(url) ? {
     label, icon: id === 'github' ? 'star' : 'book', kind: 'trend',
     category: feedInfo[id].label, source: { feed: id, title, url },
   } : null
@@ -162,6 +160,12 @@ export function cloudWithSources(general: Keyword[], words: Trio, feeds: Feed[],
     used.add(word.label.toLowerCase())
     return word
   })
-  const ordinary = general.filter(word => !used.has(word.label.toLowerCase()))
-  return Array.from({ length: general.length }, (_, index) => preferred[index] ?? ordinary.shift()!)
+  const ordinary = general.filter(word => {
+    const label = word.label.toLowerCase()
+    if (used.has(label)) return false
+    used.add(label)
+    return true
+  })
+  return Array.from({ length: general.length }, (_, index) => preferred[index] ?? ordinary.shift())
+    .filter((word): word is Keyword => Boolean(word))
 }

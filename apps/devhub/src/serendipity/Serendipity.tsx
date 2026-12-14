@@ -42,7 +42,7 @@ export function Serendipity() {
   const [feedsLoading, setFeedsLoading] = useState(true)
   const [generation, setGeneration] = useState<Generation | null>(null)
   const [retry, setRetry] = useState(0)
-  const [releasedRetryAt, setReleasedRetryAt] = useState(0)
+  const [retryClock, setRetryClock] = useState(0)
   const [saved, setSaved] = useState(readShelf)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [notice, setNotice] = useState('')
@@ -56,6 +56,7 @@ export function Serendipity() {
   const idea = selection.idea ?? cachedIdea(words) ?? (currentResult && 'idea' in currentResult ? currentResult.idea : undefined)
   const failure = currentResult && 'error' in currentResult ? currentResult : null
   const retryAt = failure?.retryAt ?? 0
+  const retrySeconds = Math.max(0, Math.ceil((retryAt - retryClock) / 1000))
   const isSaved = saved.some(item => comboKey(item.words) === key)
   const cloud = cloudWithSources(selection.cloud, words, feeds, round)
 
@@ -75,7 +76,7 @@ export function Serendipity() {
           if (current.ready) return current
           const trend = next.flatMap(feed => feed.words).find(word => !seedWords.some(other => sameWord(word, other)))
           const initial: Trio = trend ? [seedWords[0], seedWords[1], trend] : seedWords
-          return { ...current, ready: true, selection: { ...current.selection, words: initial } }
+          return { ...current, ready: true, selection: { ...current.selection, words: initial, cloud: generalCloud(initial) } }
         })
       }).catch(() => {
         if (request.signal.aborted) return
@@ -107,7 +108,9 @@ export function Serendipity() {
       makeIdea(words, controller.signal).then(
         value => { if (!controller.signal.aborted) setGeneration({ key, idea: value }) },
         reason => {
-          if (!controller.signal.aborted) setGeneration({
+          if (controller.signal.aborted) return
+          setRetryClock(Date.now())
+          setGeneration({
             key, error: reason instanceof Error ? reason.message : '아이디어를 만들지 못했어요.',
             retryAt: reason instanceof IdeaRequestError ? reason.retryAt : 0,
             retryable: !(reason instanceof IdeaRequestError) || reason.retryable,
@@ -123,7 +126,13 @@ export function Serendipity() {
 
   useEffect(() => {
     if (!retryAt) return
-    const timer = window.setTimeout(() => setReleasedRetryAt(retryAt), Math.max(0, retryAt - Date.now()))
+    let timer: number
+    function tick() {
+      const now = Date.now()
+      setRetryClock(now)
+      if (now < retryAt) timer = window.setTimeout(tick, Math.min(1000, retryAt - now))
+    }
+    timer = window.setTimeout(tick, Math.min(1000, Math.max(0, retryAt - Date.now())))
     return () => window.clearTimeout(timer)
   }, [retryAt])
 
@@ -284,8 +293,9 @@ export function Serendipity() {
               <small>모델 · {idea.model}</small>
             </div>
           </> : failure ? <>
-            <p>{retryAt && retryAt <= releasedRetryAt ? '이제 다시 시도할 수 있어요.' : failure.error}</p>
-            {failure.retryable && <button type="button" className="ser-next" disabled={retryAt > releasedRetryAt}
+            <p>{retryAt && !retrySeconds ? '이제 다시 시도할 수 있어요.' : failure.error}
+              {retrySeconds > 0 && <span aria-live="off"> {retrySeconds}초 후 다시 시도해 주세요.</span>}</p>
+            {failure.retryable && <button type="button" className="ser-next" disabled={retrySeconds > 0}
               onClick={() => { setGeneration(null); setRetry(value => value + 1) }}>다시 시도 <ArrowRight size={15} aria-hidden="true" /></button>}
           </> : <p>{words.map(word => word.label).join(' × ')}</p>}
           <div className="ser-related">{words.filter(word => word.source).map(word => <SourceLink key={word.label} word={word} compact />)}</div>
