@@ -33,12 +33,6 @@ export function RouteDiagram({ route, step, positionRef, drawRef }: {
   const pathRefs = useRef(new Map<string, SVGPathElement>())
   const nodeRefs = useRef(new Map<NodeId, SVGGElement>())
   const dot = useRef<SVGGElement>(null)
-  const details = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (compact && selected) details.current?.scrollIntoView({ block: 'nearest' })
-  }, [compact, selected])
-
   useImperativeHandle(drawRef, () => {
     const paths = route.slice(1).map((to, index) => pathRefs.current.get(edgeKey(route[index], to)))
     const segments = paths.flatMap(path => path ? [{ path, length: path.getTotalLength() }] : [])
@@ -73,7 +67,7 @@ export function RouteDiagram({ route, step, positionRef, drawRef }: {
   }, [compact, positionRef, quiet, route])
 
   function closeDetails() {
-    if (selected) nodeRefs.current.get(selected)?.focus()
+    if (selected) nodeRefs.current.get(selected)?.focus({ preventScroll: true })
     select(null)
   }
 
@@ -140,12 +134,12 @@ export function RouteDiagram({ route, step, positionRef, drawRef }: {
         <circle r="6.5" strokeWidth="2.5" stroke="#fff" />
       </g>
     </svg>
-    <div className="map-node-details" id="map-node-details" ref={details} aria-live="polite">
+    <div className="map-node-details" id="map-node-details" aria-live="polite">
       {node ? <>
         <div><small>{node.layer}</small><h2>{node.name}</h2></div>
         <p>{node.about} {'source' in node && <a href={node.source}>공개 자료 <ArrowUpRight size={13} aria-hidden="true" /></a>}</p>
         <button type="button" aria-label="역할 설명 닫기" onClick={closeDetails}><X size={18} aria-hidden="true" /></button>
-      </> : <p><MousePointer2 size={16} aria-hidden="true" /> 장치를 선택하면 서비스의 역할과 공개 자료를 볼 수 있어요.</p>}
+      </> : <p><MousePointer2 size={16} aria-hidden="true" /> 장치를 선택하면 이곳에서 역할과 공개 자료를 볼 수 있어요.</p>}
     </div>
   </div>
 }

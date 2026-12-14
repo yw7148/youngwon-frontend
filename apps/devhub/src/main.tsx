@@ -18,7 +18,7 @@ if (window.self !== window.top && isAdmin) {
 } else createRoot(root).render(
   <StrictMode>
     <ThemeProvider attribute="class" defaultTheme="light" enableColorScheme={false}>
-      <div className={`public-shell${isAdmin ? ' admin-shell' : ''}`}>
+      <div className={`public-shell${isAdmin ? ' admin-shell' : isServerMap ? ' map-shell' : ''}`}>
         <a className="skip-link" href="#main">본문 바로가기</a>
         <PublicDock admin={isAdmin} home={!isServerMap && !isAdmin} />
         {isAdmin ? (

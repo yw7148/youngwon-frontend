@@ -1,13 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ChevronDown, Clock3, FlaskConical, Layers3, Pause, Play, RotateCcw, Send } from 'lucide-react'
 import { RouteDiagram } from './RouteDiagram'
+import { MapModels } from './MapModels'
 import { measure, usesBrowser } from './measurement'
 import type { Observation, Service } from './measurement'
 import { examples, makePlan, services, stepNames } from './scenarios'
 import type { Example, Scenario } from './scenarios'
+import { nodes } from './topology'
+import type { NodeId } from './topology'
 import './server-map.css'
 
 const speeds = [1, 2, 0.5]
+const shortStepNames: Partial<Record<NodeId, string>> = {
+  homeGateway: '홈 GW',
+  portfolioGateway: 'OCI GW',
+  portfolioApi: '프로젝트 API',
+}
 const checkedTime = new Intl.DateTimeFormat('ko-KR', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
   hourCycle: 'h23', timeZone: 'Asia/Seoul',
@@ -52,8 +60,20 @@ export function ServerMap() {
   const [speedIndex, setSpeedIndex] = useState(0)
   const position = useRef(0)
   const draw = useRef<((position: number) => void) | null>(null)
+  const tracePacket = useRef<HTMLSpanElement>(null)
   const inflight = useRef<AbortController | null>(null)
   const end = plan.route.length
+
+  const paint = useCallback((progress: number) => {
+    draw.current?.(progress)
+    const packet = tracePacket.current
+    if (!packet) return
+    const returning = progress >= end - 1
+    const offset = returning ? (end - progress) * (end - 1) : progress
+    packet.style.left = `${(offset + 0.5) / (end + 1) * 100}%`
+    packet.dataset.direction = returning ? 'response' : 'request'
+    packet.hidden = progress === 0 || progress >= end
+  }, [end])
 
   useEffect(() => () => inflight.current?.abort(), [])
   useEffect(() => {
@@ -67,19 +87,19 @@ export function ServerMap() {
       last = now
       const next = Math.floor(position.current)
       if (next !== previous) setStage(next)
-      draw.current?.(position.current)
+      paint(position.current)
       if (next === end) setPlaying(false)
       else frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [end, playing, speedIndex])
+  }, [end, paint, playing, speedIndex])
 
   function seek(step: number) {
     position.current = step
     setStage(step)
     setHasStarted(step > 0)
-    draw.current?.(step)
+    paint(step)
   }
 
   function choose(next: Scenario) {
@@ -141,7 +161,7 @@ export function ServerMap() {
       <RouteDiagram route={plan.route} step={stage} positionRef={position} drawRef={draw} />
     </section>
 
-    <section className="map-trace" id="request-flow" aria-labelledby="map-trace-title">
+    <section className="map-trace" id="request-flow" tabIndex={-1} aria-labelledby="map-trace-title">
       <div className="map-trace-top">
         <h2 id="map-trace-title">요청 흐름</h2>
         <div className="map-modes" role="group" aria-label="요청 모드">
@@ -186,14 +206,24 @@ export function ServerMap() {
           </button>}
         </div>
       </div>
-      <ol className="map-steps" aria-label="요청 단계">
-        {[...plan.route, 'response' as const].map((id, index) => <li key={id}>
-          <button type="button" aria-current={stage === index ? 'step' : undefined} data-passed={stage > index}
-            onClick={() => { setPlaying(false); seek(index) }}>
-            <span className="map-step-dot" aria-hidden="true" />{stepNames[id]}
-          </button>
-        </li>)}
-      </ol>
+      <div className="map-timeline">
+        <ol className="map-steps" aria-label="요청 단계">
+          {[...plan.route, 'response' as const].map((id, index) => {
+            const short = id === 'response' ? undefined : shortStepNames[id]
+            return <li key={id}>
+              <button type="button" aria-label={stepNames[id]} aria-current={stage === index ? 'step' : undefined}
+                data-passed={stage > index} onClick={() => { setPlaying(false); seek(index) }}>
+                <svg className="map-step-model" viewBox="-45 -53 90 83" aria-hidden="true">
+                  <MapModels art={nodes[id === 'response' ? 'browser' : id].art} />
+                </svg>
+                <span className="map-step-dot" aria-hidden="true" />
+                {short ? <><span className="map-step-wide">{stepNames[id]}</span><span className="map-step-short">{short}</span></> : stepNames[id]}
+              </button>
+            </li>
+          })}
+        </ol>
+        <span className="map-trace-packet" ref={tracePacket} hidden aria-hidden="true" />
+      </div>
       <div className="map-step-detail">
         <b>{stepNames[step]}</b><p>{plan.explanation[step]}</p>
         <span className="map-step-class">{plan.service ? '설명용 단계' : '모의 단계'}</span>
