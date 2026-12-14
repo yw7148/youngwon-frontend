@@ -29,7 +29,16 @@
 .dark .starter-dialog { color-scheme: dark; }
 .starter-dialog::backdrop { background: #101a2caa; }
 .starter-dialog :is(h2, h3, p) { margin: 0; }
-.starter-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.starter-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--map-surface);
+}
 .starter-heading h2 { font-size: 1.2rem; font-weight: 750; }
 .server-map-page .starter-dialog button {
   display: inline-flex;
@@ -70,13 +79,16 @@
 .starter-dialog section { margin-top: 13px; padding-top: 9px; border-top: 1px solid var(--map-line); }
 .starter-dialog h3 { font-size: .95rem; font-weight: 750; }
 .starter-copy-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 5px 0; }
-.starter-dialog :is(.starter-copy-row input, textarea) { font: .79rem/1.55 ui-monospace, Consolas, monospace; }
+.starter-dialog textarea { font: .79rem/1.55 ui-monospace, Consolas, monospace; }
 .starter-dialog textarea { resize: vertical; overflow-wrap: anywhere; }
 .starter-output-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; margin: 5px 0; }
 .starter-mode, .starter-download { display: flex; gap: 4px; }
-.starter-dialog .starter-status { min-height: 1.45em; margin-top: 4px; }
+.starter-dialog .starter-copy-row textarea { resize: none; }
+.starter-dialog .starter-status:not(:empty) { margin-top: 4px; }
 @media (max-width: 480px) {
   .starter-dialog { font-size: .83rem; }
+  .starter-settings { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .starter-settings > :is(:first-child, :nth-child(4)) { grid-column: 1 / -1; }
   .starter-dialog :is(select, .starter-custom input) { font-size: 16px; }
   .starter-dialog button, .server-map-header .starter-trigger { min-height: 44px; }
   .starter-dialog button { min-width: 44px; }

@@ -15,8 +15,8 @@ function GuideForm({ initialScope }: { initialScope: ScopeId }) {
   })
   const [output, setOutput] = useState<'prompt' | 'markdown'>('prompt')
   const [copyResult, setCopyResult] = useState<CopyResult | null>(null)
-  const addressRef = useRef<HTMLInputElement>(null)
-  const connectionRef = useRef<HTMLInputElement>(null)
+  const addressRef = useRef<HTMLTextAreaElement>(null)
+  const connectionRef = useRef<HTMLTextAreaElement>(null)
   const previewRef = useRef<HTMLTextAreaElement>(null)
   const connection = connectionFor(location)
   const guide = buildGuide(settings, connection.url)
@@ -51,6 +51,13 @@ function GuideForm({ initialScope }: { initialScope: ScopeId }) {
   }
 
   const entries = Object.entries
+  const copyMessage = copyResult
+    ? copyResult.ok ? ({
+      address: 'MCP 주소', connection: '연결 예', prompt: '프롬프트', markdown: 'Markdown',
+    }[copyResult.field]) + ' 복사 완료'
+      : '자동 복사를 사용할 수 없습니다. 선택된 내용을 직접 복사하세요.'
+    : ''
+  const copiedConnection = copyResult?.field === 'address' || copyResult?.field === 'connection'
   return <>
     <p className="starter-intro">공개 지도에서 시작할 범위를 정하고, 내 환경에 맞는 설계 안내를 가져가세요. 설정은 이 화면에서만 사용합니다.</p>
     <div className="starter-settings">
@@ -95,19 +102,6 @@ function GuideForm({ initialScope }: { initialScope: ScopeId }) {
         <small id="starter-name-hint">이름 1–40자. 글자, 숫자, 공백, 점, +, #, -를 쓸 수 있습니다.</small>
       </div>}
     </div>
-    <section className="starter-connect" aria-labelledby="starter-connect-title">
-      <h3 id="starter-connect-title">공개 MCP 연결</h3>
-      <p>{connection.environment} 주소 · 로그인 없이 Streamable HTTP를 지원하는 클라이언트에 등록하세요.</p>
-      <div className="starter-copy-row">
-        <input aria-label="MCP 주소" ref={addressRef} value={connection.url} readOnly spellCheck={false} />
-        <button type="button" onClick={() => copy('address', connection.url)}>주소 복사</button>
-      </div>
-      <div className="starter-copy-row">
-        <input aria-label="Claude Code 연결 예" ref={connectionRef} value={connection.command} readOnly spellCheck={false} />
-        <button type="button" onClick={() => copy('connection', connection.command)}>연결 예 복사</button>
-      </div>
-      <p>Claude Code 예시를 터미널에서 실행하고 AI 대화에 프롬프트를 붙여 넣으세요. MCP를 사용할 수 없다면 Markdown 전체를 붙여 넣으세요.</p>
-    </section>
     <section className="starter-output" aria-labelledby="starter-output-title">
       <h3 id="starter-output-title">미리보기</h3>
       <div className="starter-output-actions">
@@ -127,13 +121,22 @@ function GuideForm({ initialScope }: { initialScope: ScopeId }) {
       <textarea aria-label={output === 'prompt' ? '프롬프트 미리보기' : 'Markdown 미리보기'}
         ref={previewRef} value={area} readOnly spellCheck={false} rows={7}
         placeholder={invalidLabel ? '백엔드 이름을 입력하면 미리보기를 만들 수 있습니다.' : undefined} />
+      <p role="status" className="starter-status">{copiedConnection ? '' : copyMessage}</p>
     </section>
-    <p role="status" className="starter-status">{copyResult
-      ? copyResult.ok ? ({
-        address: 'MCP 주소', connection: '연결 예', prompt: '프롬프트', markdown: 'Markdown',
-      }[copyResult.field]) + ' 복사 완료'
-        : '자동 복사를 사용할 수 없습니다. 선택된 내용을 직접 복사하세요.'
-      : ''}</p>
+    <section className="starter-connect" aria-labelledby="starter-connect-title">
+      <h3 id="starter-connect-title">공개 MCP 연결</h3>
+      <p>{connection.environment} 주소 · 로그인 없이 Streamable HTTP를 지원하는 클라이언트에 등록하세요.</p>
+      <div className="starter-copy-row">
+        <textarea aria-label="MCP 주소" ref={addressRef} value={connection.url} rows={2} readOnly spellCheck={false} />
+        <button type="button" onClick={() => copy('address', connection.url)}>주소 복사</button>
+      </div>
+      <div className="starter-copy-row">
+        <textarea aria-label="Claude Code 연결 예" ref={connectionRef} value={connection.command} rows={2} readOnly spellCheck={false} />
+        <button type="button" onClick={() => copy('connection', connection.command)}>연결 예 복사</button>
+      </div>
+      <p>Claude Code 예시를 터미널에서 실행하고 AI 대화에 프롬프트를 붙여 넣으세요. MCP를 사용할 수 없다면 Markdown 전체를 붙여 넣으세요.</p>
+      <p role="status" className="starter-status">{copiedConnection ? copyMessage : ''}</p>
+    </section>
   </>
 }
 
