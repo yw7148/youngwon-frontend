@@ -35,9 +35,8 @@ const concepts = [
   ['리눅스', /linux|리눅스/i],
 ]
 
-function xmlText(value = '') {
-  const cdata = value.trim().match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/)
-  const plain = cdata ? cdata[1] : value.replace(/<[^>]+>/g, '').replace(
+function decodeText(text) {
+  return text.replace(/<[^>]+>/g, '').replace(
     /&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi,
     (original, entity) => {
       const key = entity.toLowerCase()
@@ -46,6 +45,11 @@ function xmlText(value = '') {
       return number > 0 && number <= 0x10ffff && !(number >= 0xd800 && number <= 0xdfff) ? String.fromCodePoint(number) : ''
     },
   )
+}
+
+function xmlText(value = '') {
+  const plain = value.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/)
+    .map((part, index) => index % 2 ? part.slice(9, -3) : decodeText(part)).join('')
   return plain.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()
 }
 

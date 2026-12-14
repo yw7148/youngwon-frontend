@@ -27,19 +27,24 @@ process.env.VITE_DEVHUB_SERENDIPITY_GATEWAY_ORIGIN = 'http://127.0.0.1:' + api.a
 const app = await createVite({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
 await app.listen()
 const browser = await chromium.launch()
+let resumeTrends
 try {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
-  await page.route('**/api/serendipity-trends', route => route.fulfill({ json: {
-    sources: [
-      { id: 'github', status: 'unavailable' },
-      { id: 'geeknews', status: 'fresh', updatedAt: new Date().toISOString(), entries: [
-        { keyword: '셀 편집', title: '셀 편집 도구', url: 'https://news.hada.io/topic?id=1' },
-        { keyword: '허용하지_않는_단어', title: '잘못된 키워드', url: 'https://news.hada.io/topic?id=2' },
-        { keyword: 'localhost', title: '로컬 호스트', url: 'https://news.hada.io/topic?id=3' },
-        { keyword: '숨겨진 연락처', title: '문의 010-0000-0000', url: 'https://news.hada.io/topic?id=4' },
-      ] },
-    ],
-  } }))
+  let heldTrends
+  await page.route('**/api/serendipity-trends', async route => {
+    if (heldTrends) await heldTrends
+    await route.fulfill({ json: {
+      sources: [
+        { id: 'github', status: 'unavailable' },
+        { id: 'geeknews', status: 'fresh', updatedAt: new Date().toISOString(), entries: [
+          { keyword: '셀 편집', title: '셀 편집 도구', url: 'https://news.hada.io/topic?id=1' },
+          { keyword: '허용하지_않는_단어', title: '잘못된 키워드', url: 'https://news.hada.io/topic?id=2' },
+          { keyword: 'localhost', title: '로컬 호스트', url: 'https://news.hada.io/topic?id=3' },
+          { keyword: '숨겨진 연락처', title: '문의 010-0000-0000', url: 'https://news.hada.io/topic?id=4' },
+        ] },
+      ],
+    } })
+  })
 
   async function waitUntil(predicate, message) {
     for (let attempt = 0; attempt < 200 && !predicate(); attempt++) await wait(20)
@@ -61,6 +66,17 @@ try {
 
   const idea = page.getByRole('region', { name: '생성된 아이디어' })
   const origin = app.resolvedUrls.local[0]
+  async function cardSnapshot() {
+    const source = idea.getByRole('link', { name: 'GeekNews · 셀 편집', exact: true })
+    return {
+      keywords: await page.locator('.ser-sticker > span').allTextContents(),
+      title: await idea.getByRole('heading').textContent(),
+      description: await idea.locator('p').textContent(),
+      model: await idea.locator('.ser-meta small').textContent(),
+      source: { url: await source.getAttribute('href'), title: await source.getAttribute('title') },
+    }
+  }
+
   const previous = { title: '이전 아이디어', description: '부동산, 철새, 셀 편집으로 만든 첫 장면이에요.', model: 'fixture' }
   const current = { title: '선택한 아이디어', description: '바뀐 단어를 현재 장면에 적용했어요.', model: 'fixture' }
   await page.goto(new URL('/lab/serendipity', origin).href)
@@ -68,6 +84,9 @@ try {
   assert.deepEqual(first.keywords, ['부동산', '철새', '셀 편집'])
   reply(first, 200, previous)
   await idea.getByRole('heading', { name: previous.title }).waitFor()
+  const savedSnapshot = await cardSnapshot()
+  assert.deepEqual(savedSnapshot.source, { url: 'https://news.hada.io/topic?id=1', title: '셀 편집 도구' })
+  await button('아이디어 보관').click()
 
   await page.getByRole('button', { name: /트렌드.*공개 작업/ }).click()
   await page.getByText('현재 목록을 불러올 수 없어요.').waitFor()
@@ -166,8 +185,20 @@ try {
     return cloudWithSources([seedWords[0]], [seedWords[0], ...workWords], [], 0)
   })
   assert.deepEqual(shortCloud, [])
+
+  // Restore from browser storage before feeds return on the new page.
+  heldTrends = new Promise(resolve => { resumeTrends = resolve })
+  await page.reload()
+  await button('보관함 열기').click()
+  await page.getByRole('dialog').getByRole('button', { name: /^이전 아이디어/ }).first().click()
+  await idea.getByRole('heading', { name: previous.title }).waitFor()
+  resumeTrends()
+  await wait(500)
+  assert.deepEqual(await cardSnapshot(), savedSnapshot)
+  assert.equal(calls.length, 7)
   console.log('Serendipity browser regression checks passed')
 } finally {
+  resumeTrends?.()
   await browser.close()
   await app.close()
   api.closeAllConnections()

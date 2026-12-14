@@ -43,8 +43,9 @@ test('drops sensitive feed entries before normalization or display', () => {
   const entry = (id, title) => `<entry><id>https://news.hada.io/topic?id=${id}</id><title>${title}</title></entry>`
   assert.deepEqual(parseGithubTrending([
     repo('localhost', 'video editor'), repo('010-0000-0000'), repo('sk-demo000000000000'),
+    repo('010_0000_0000', 'video editor'), repo('team_010_0000_0000_tool', 'video editor'),
     repo('normal-tool'),
-  ].join('')).map(entry => entry.keyword), ['normal tool'])
+  ].join('')), [{ keyword: 'normal tool', title: 'example/normal-tool', url: 'https://github.com/example/normal-tool' }])
   assert.deepEqual(parseGeekNews([
     entry(1, '셀 편집 + demo&#X40;example.invalid'), entry(2, '민사소송 010 0000 0000'),
     entry(3, '에이전트 &#X6C;ocalhost'), entry(4, '에이전트 000000-1000000'),
@@ -59,11 +60,12 @@ test('decodes entities once while leaving CDATA literal', () => {
   const titles = [
     '셀 편집 &AMP; &#X27;도구&#39; &amp;#39; &#X110000; &#xD800;',
     '<![CDATA[민사소송 &AMP; &#X27;]]>',
+    '새 도구 &AMP; <![CDATA[운영체제 &AMP;]]> 기능 &#X27;모음&#39;',
   ]
   const xml = titles.map((title, index) =>
     `<entry><id>https://news.hada.io/topic?id=${index + 1}</id><title>${title}</title></entry>`).join('')
   assert.deepEqual(parseGeekNews(xml).map(entry => entry.title), [
-    "셀 편집 & '도구' &#39;", '민사소송 &AMP; &#X27;',
+    "셀 편집 & '도구' &#39;", '민사소송 &AMP; &#X27;', "새 도구 & 운영체제 &AMP; 기능 '모음'",
   ])
 })
 
