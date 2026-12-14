@@ -11,6 +11,6 @@
     "smoke": "node smoke-projects.mjs"
   },
   "dependencies": {
-    "@youngwon/portfolio-sdk": "file:.release/youngwon-portfolio-sdk-0.1.0.tgz"
+    "@youngwon/portfolio-sdk": "0.1.0"
   }
 }
