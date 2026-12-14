@@ -262,7 +262,7 @@ export function ServerMap() {
                 <select aria-label="요청 단계" value={stage} onChange={event => { setPlaying(false); seek(Number(event.target.value)) }}>
                   {[...route, 'response' as const].map((id, index) => <option key={id} value={index}>{stepNames[id]}</option>)}
                 </select>
-                <p>{plan.explanation[step]}</p>
+                <p role={stage === end && plan.outcomes ? 'status' : undefined}>{plan.explanation[step]}</p>
               </div>
               {plan.service ? <div className="map-result" role="status">
                 {reading ? <Outcome reading={reading} /> : pending ? <p>공개 응답을 확인하는 중입니다.</p> : <code>{plan.endpoint}</code>}
@@ -270,8 +270,8 @@ export function ServerMap() {
                 {plan.outcomes && <ul className="map-comparison" aria-label="예시 성공과 거절" data-complete={stage === end}>
                   <li>{plan.outcomes[0]}</li><li>{plan.outcomes[1]}</li>
                 </ul>}
-                {stage === end && <p className="map-result" role="status">
-                  {plan.exampleStatus ? <>예시 응답 · <strong className="map-mono">{plan.exampleStatus}</strong></> : plan.explanation.response}
+                {stage === end && plan.exampleStatus && <p className="map-result" role="status">
+                  예시 응답 · <strong className="map-mono">{plan.exampleStatus}</strong>
                 </p>}
                 {plan.source && <a className="map-source" href={plan.source}>공개 설계 문서 <ArrowUpRight size={12} aria-hidden="true" /></a>}
               </>}
