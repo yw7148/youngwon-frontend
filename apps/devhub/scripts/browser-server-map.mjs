@@ -69,6 +69,21 @@ async function playExample(page, name, outcome) {
   assert.equal(await packet(page).getAttribute('visibility'), 'hidden')
 }
 
+async function verifyFinalStep(page, { label, requester, message, outcomes }) {
+  const announcement = page.locator('.map-current').getByRole('status')
+  await announcement.filter({ hasText: message }).waitFor()
+  assert.equal(await announcement.innerText(), message)
+  assert.deepEqual(await diagram(page).locator('[data-node]:has(.map-device-ping)').evaluateAll(elements =>
+    elements.map(el => el.dataset.node)), [requester])
+  assert.deepEqual(await step(page).evaluate(el => ({
+    last: el.selectedIndex === el.options.length - 1,
+    label: el.selectedOptions[0].text,
+  })), { last: true, label })
+  const comparison = page.getByRole('list', { name: '예시 성공과 거절' })
+  assert.equal(await comparison.getAttribute('data-complete'), 'true')
+  assert.deepEqual(await comparison.getByRole('listitem').allTextContents(), outcomes)
+}
+
 async function verify(browser, name, settings) {
   const context = await browser.newContext(settings)
   const page = await context.newPage()
@@ -238,7 +253,27 @@ async function verify(browser, name, settings) {
     assert.equal(await step(page).inputValue(), '0')
     await button(page, '재생 속도 1배, 변경').click()
     await playExample(page, '대기열 입장', '활성 상태가 된')
-    await playExample(page, '좌석 임시 선점', '임시 선점됩니다')
+
+    const browserResponse = {
+      label: '브라우저에 응답', requester: 'browser',
+      message: 'A-07이 임시 선점됩니다. 예약을 확정하려면 결제가 필요합니다.',
+      outcomes: ['임시 선점 · 결제 전 좌석 확보', '선점 거절 · 이미 사용 중인 좌석'],
+    }
+    await option(page, '좌석 임시 선점').click()
+    await revealMapAndControls(page)
+    await button(page, '모의 재생').click()
+    await verifyFinalStep(page, browserResponse)
+    await saveViewport(page, 'concert-browser-result', settings)
+    await button(page, '처음으로').click()
+    await step(page).selectOption({ label: browserResponse.label })
+    await verifyFinalStep(page, browserResponse)
+    await saveViewport(page, 'concert-browser-selected', settings)
+
+    const conflictResponse = {
+      label: '예매자 A에게 응답', requester: 'entrantA',
+      message: '예매자 A가 A-07을 임시 선점했고, 예매자 B는 거절됐습니다.',
+      outcomes: ['예매자 A · A-07 임시 선점', '예매자 B · 잠금 획득 실패로 거절'],
+    }
 
     await option(page, '같은 좌석 동시 시도').click()
     assert.deepEqual(await geometry(page), concertGeometry)
@@ -249,11 +284,13 @@ async function verify(browser, name, settings) {
     await button(page, '모의 재생').click()
     await page.locator('.map-packet-rival[visibility="visible"]').waitFor()
     await saveViewport(page, 'concert', settings)
-    await page.getByRole('status').filter({ hasText: '예매자 A가 A-07을 임시 선점했고' }).waitFor()
-    assert.equal(await collisions.getAttribute('data-complete'), 'true')
+    await verifyFinalStep(page, conflictResponse)
     await saveViewport(page, 'concert-result', settings)
     await button(page, '처음으로').click()
     assert.equal(await page.locator('.map-packet-rival').getAttribute('visibility'), 'hidden')
+    await step(page).selectOption({ label: conflictResponse.label })
+    await verifyFinalStep(page, conflictResponse)
+    await saveViewport(page, 'concert-selected', settings)
     await playExample(page, '결제로 예약 확정', '결제와 예약 확정이 완료')
 
     await opened(page, '단지네')

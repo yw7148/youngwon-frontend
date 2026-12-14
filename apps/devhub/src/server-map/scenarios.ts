@@ -39,11 +39,11 @@ export type TracePlan = {
   explanation: Partial<Record<NodeId | 'response', string>>
 }
 
-export const stepNames: Record<NodeId | 'response', string> = {
+export const stepNames: Record<NodeId, string> = {
   browser: '브라우저', probe: '실험실 중계', edge: 'Cloudflare', homeGateway: 'DevHub Gateway', devhubApi: 'DevHub API',
   traefik: 'Traefik', portfolioGateway: 'Portfolio Gateway', portfolioApi: 'Portfolio API', devhubWeb: 'DevHub 웹',
   portfolioWeb: 'Portfolio 웹', blogWeb: 'Blog 웹', rss: 'Blog RSS', hermes: 'Hermes',
-  sqlite: 'SQLite', auth: 'Auth Server', oracle: 'Oracle DB', storage: 'Object Storage', response: '브라우저에 응답',
+  sqlite: 'SQLite', auth: 'Auth Server', oracle: 'Oracle DB', storage: 'Object Storage',
   entrantA: '예매자 A · B', entrantB: '예매자 B', concertApp: '콘서트 앱', concertQueue: '대기열', seatLock: '좌석 잠금',
   concertSeat: '예매 좌석', concertPayment: '예약 결제', danjineApp: '단지네', residentCheck: '입주민 확인',
   visitorRegistration: '방문 차량', maintenancePayment: '관리비',

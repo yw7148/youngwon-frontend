@@ -5,6 +5,7 @@ import { measure, requests, usesBrowser } from './measurement'
 import type { Observation } from './measurement'
 import { makePlan, requestName, services, stepNames } from './scenarios'
 import type { Scenario } from './scenarios'
+import { nodes } from './topology'
 import type { NodeId } from './topology'
 import { projects } from './archives'
 import type { Project } from './archives'
@@ -260,7 +261,8 @@ export function ServerMap() {
               </div>
               <div className="map-current">
                 <select aria-label="요청 단계" value={stage} onChange={event => { setPlaying(false); seek(Number(event.target.value)) }}>
-                  {[...route, 'response' as const].map((id, index) => <option key={id} value={index}>{stepNames[id]}</option>)}
+                  {route.map((id, index) => <option key={id} value={index}>{stepNames[id]}</option>)}
+                  <option value={end}>{route[0] === 'browser' ? '브라우저에 응답' : `${nodes[route[0]].name}에게 응답`}</option>
                 </select>
                 <p role={stage === end && plan.outcomes ? 'status' : undefined}>{plan.explanation[step]}</p>
               </div>

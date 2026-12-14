@@ -104,6 +104,7 @@ export function RouteDiagram({ route, step, positionRef, drawRef, project, secon
         { label: 'OCI · Oracle Cloud · k3s', x: 331, y: 352, w: 799, h: 138, color: 'oci' },
       ]
   const node = selected ? nodes[selected] : null
+  const activeNode = route[step] ?? route[0]
 
   return <div className="server-map-visual" onKeyDown={event => {
     if (event.key === 'Escape' && selected) closeDetails()
@@ -133,7 +134,6 @@ export function RouteDiagram({ route, step, positionRef, drawRef, project, secon
         const point = layout[id]
         if (!point) return null
         const [x, y] = point
-        const activeNode = route.length ? route[step] ?? 'browser' : null
         return <g key={id} data-node={id} role="button" tabIndex={0}
           ref={element => { if (element) nodeRefs.current.set(id, element) }}
           className={`map-device${route.includes(id) || id === secondEntrant ? ' map-device-route' : route.length ? ' map-device-dim' : ''}`}
