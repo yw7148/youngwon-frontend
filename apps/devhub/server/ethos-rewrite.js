@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto'
 import { isIP } from 'node:net'
 import { rewriteInput, rewriteResult } from '../src/ethos/contract.mjs'
 
+const gatewayRewriteUrl = 'https://devhub-api.youngwon.me/api/devhub/lab/ethos/rewrite'
 const json = /^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i
 const hexKey = /^[a-f0-9]{64}$/
 const requestLimit = 2048
@@ -17,12 +18,10 @@ function parseJson(bytes) {
 
 function settings(env) {
   const { ETHOS_REWRITE_URL, ETHOS_SERVICE_TOKEN, ETHOS_CLIENT_HMAC_KEY } = env
-  if (!hexKey.test(ETHOS_SERVICE_TOKEN ?? '') || !hexKey.test(ETHOS_CLIENT_HMAC_KEY ?? '') ||
+  if (ETHOS_REWRITE_URL !== gatewayRewriteUrl ||
+      !hexKey.test(ETHOS_SERVICE_TOKEN ?? '') || !hexKey.test(ETHOS_CLIENT_HMAC_KEY ?? '') ||
       ETHOS_SERVICE_TOKEN === ETHOS_CLIENT_HMAC_KEY) return null
-  const url = URL.parse(ETHOS_REWRITE_URL ?? '')
-  if (!url || url.href !== ETHOS_REWRITE_URL || url.protocol !== 'https:' ||
-      url.pathname !== '/api/rewrite' || url.href !== url.origin + '/api/rewrite') return null
-  return { url, token: ETHOS_SERVICE_TOKEN, key: Buffer.from(ETHOS_CLIENT_HMAC_KEY, 'hex') }
+  return { token: ETHOS_SERVICE_TOKEN, key: Buffer.from(ETHOS_CLIENT_HMAC_KEY, 'hex') }
 }
 
 function clientId(ip, key) {
@@ -99,9 +98,10 @@ export async function rewriteEthos(request, { origin, ip, env = process.env, fet
     return send(status, payload)
   }
   try {
-    const response = await fetchUpstream(config.url, {
+    const response = await fetchUpstream(gatewayRewriteUrl, {
       method: 'POST',
       cache: 'no-store',
+      credentials: 'omit',
       redirect: 'error',
       signal,
       headers: {
@@ -115,8 +115,10 @@ export async function rewriteEthos(request, { origin, ip, env = process.env, fet
     })
     if (request.signal.aborted) return send(499)
     if (publicUpstreamErrors.has(response.status)) {
-      const retry = response.headers.get('retry-after') ?? ''
-      if (/^\d{1,4}$/.test(retry) && Number(retry) <= 3600) headers.set('Retry-After', retry)
+      if (response.status === 429 || response.status === 503) {
+        const retry = response.headers.get('retry-after') ?? ''
+        if (/^\d{1,4}$/.test(retry) && Number(retry) <= 3600) headers.set('Retry-After', retry)
+      }
       return finish(response.status)
     }
     if (response.status !== 200 || !json.test(response.headers.get('content-type') ?? '')) return finish(502)

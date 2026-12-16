@@ -91,14 +91,17 @@ A separate tab starts from the synthetic map.
 
 The DevHub Vercel function reads the body through the Node runtime's Web
 Request interface. It validates the request origin, JSON shape, 2 KiB body,
-24-code-point keyword and 180-UTF-16-unit input. It rejects redirects and checks
-the JSON and result from one fixed HTTPS `POST /api/rewrite` before returning
-a success. All responses have `Cache-Control: no-store`. Public upstream
-errors 400, 408, 413, 415, 422, 429, 503 and 504 retain their status and any
-numeric `Retry-After` of up to one hour supplied by Ethos. Service
-authentication failures return 502 with the same safe message as other
-gateway failures. A server timer covers 31 seconds of upstream work, within the 40-second
-Vercel function budget and the browser's 35-second deadline. Cancellation
+24-code-point keyword and 180-UTF-16-unit input. It sends one request to
+`POST https://devhub-api.youngwon.me/api/devhub/lab/ethos/rewrite`, refuses
+redirects, and validates the JSON result within 1 KiB. The Gateway forwards
+to the existing DevHub backend at `POST /internal/ethos/rewrite` with its own
+internal service credential. All responses have `Cache-Control: no-store`.
+Public upstream errors 400, 408, 413, 415, 422, 429, 503 and 504 retain their
+status. For 429 and 503 the function also passes through a numeric
+`Retry-After` of up to 3,600 seconds. Service credential failures return a
+generic 502. DevHub returns 503 without queueing when its inference slot is
+busy. The model, Gateway, Vercel upstream call and browser deadlines are
+25, 28, 31 and 35 seconds respectively. Cancellation
 propagates through the function's per-route Vercel cancellation setting and
 outbound request signal.
 
@@ -106,19 +109,20 @@ Configure the function separately in each intended environment.
 
 | Server variable | Purpose |
 | --- | --- |
-| `ETHOS_REWRITE_URL` | Fixed HTTPS URL with the exact `/api/rewrite` path |
-| `ETHOS_SERVICE_TOKEN` | Bearer token, 32 random bytes as 64 lowercase hex characters |
+| `ETHOS_REWRITE_URL` | Exact string `https://devhub-api.youngwon.me/api/devhub/lab/ethos/rewrite` |
+| `ETHOS_SERVICE_TOKEN` | Gateway bearer credential, 32 random bytes as 64 lowercase hex characters |
 | `ETHOS_CLIENT_HMAC_KEY` | Separate key in the same format for HMAC-SHA256 |
 
 The function relies on the [Vercel edge's request headers](https://vercel.com/docs/headers/request-headers)
-for a single `x-vercel-forwarded-for` IP. It forwards only the server-generated
-Bearer token and `X-Ethos-Client` HMAC for authentication and per-client limiting.
+for a single `x-vercel-forwarded-for` IP. It constructs a new request with
+JSON headers, `no-store`, the Gateway bearer token and an `X-Ethos-Client`
+HMAC for per-client limiting.
 A missing or invalid source IP or server configuration returns 503. Verify
 the trusted ingress again if a proxy is added in front of DevHub. The Ethos
 backend owns global and per-client rate limits, the single inference slot and
 actual model cancellation. Request text, results and identity headers stay out
-of logs. `Server-Timing: ethos-upstream` measures the round trip from DevHub to
-Ethos. Actual inference count and duration require backend evidence.
+of logs. `Server-Timing: ethos-upstream` measures the round trip from Vercel
+through the Gateway. Actual inference count and duration require backend evidence.
 
 ```sh
 npm run build --workspace=devhub-frontend
