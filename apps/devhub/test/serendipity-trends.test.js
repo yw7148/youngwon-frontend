@@ -37,6 +37,17 @@ test('extracts current source entries and only forms links to known hosts', () =
   ])
 })
 
+test('maps feed terms from the headline without treating Agent Orange as AI agents', () => {
+  const titles = ['Agent Orange 노출 연구', '바이브 코딩 도구', '빠른 메모리 할당기', 'AI 에이전트 개발']
+  const xml = titles.map((title, index) =>
+    `<entry><id>https://news.hada.io/topic?id=${index + 1}</id><title>${title}</title></entry>`).join('')
+  assert.deepEqual(parseGeekNews(xml).map(entry => [entry.keyword, entry.url]), [
+    ['바이브 코딩', 'https://news.hada.io/topic?id=2'],
+    ['메모리 할당', 'https://news.hada.io/topic?id=3'],
+    ['에이전트', 'https://news.hada.io/topic?id=4'],
+  ])
+})
+
 test('drops sensitive feed entries before normalization or display', () => {
   const repo = (name, description = '') =>
     `<article class="Box-row"><h2><a href="/example/${name}">Repo</a></h2><p class="col-9">${description}</p></article>`

@@ -1,5 +1,6 @@
 import groups from './words.json'
 import { safeFeedText, validKeyword } from './keyword-policy.js'
+import { directTerms, isTimestamp, publicWork } from './prepared-format.js'
 
 export const feedInfo = {
   github: { label: 'GitHub Trending', url: 'https://github.com/trending' },
@@ -12,7 +13,7 @@ export type Keyword = {
   category: string
   icon: string
   kind: 'general' | 'trend' | 'work'
-  source?: { feed?: FeedId; title: string; url: string }
+  source?: { feed?: FeedId; title: string; url: string; observedAt?: string }
 }
 
 export type Feed = {
@@ -28,26 +29,24 @@ export const categories = groups.map(group => group.category)
 const wordsByCategory: Keyword[][] = groups.map(({ category, icon, entries }) =>
   entries.map(label => ({ label, category, icon, kind: 'general' })))
 export const generalWords = wordsByCategory.flat()
-const generalByLabel = new Map(generalWords.map(word => [word.label.toLowerCase(), word]))
+export const selectableWords: Keyword[] = [...generalWords, ...directTerms.map(word => ({ ...word, kind: 'general' as const }))]
+const generalByLabel = new Map(selectableWords.map(word => [word.label.toLowerCase(), word]))
 
-const publicWork = [
-  { label: '사용자 약속', icon: 'book', title: '사용자에게 뭘 제공할까?', url: 'https://github.com/yw7148/youngwon-frontend/pull/36' },
-  { label: 'PR 리뷰', icon: 'mail', title: '이 PR, 어디까지 볼까?', url: 'https://github.com/yw7148/pr-risk-lens/pull/1' },
-]
 export const workWords: Keyword[] = publicWork.map(({ label, icon, title, url }) => ({
   label, icon, kind: 'work', category: '공개 작업', source: { title, url },
 }))
 
-export const seedWords: Trio = [requiredWord('부동산'), requiredWord('철새'), requiredWord('나침반')]
-
-function requiredWord(label: string) {
-  const word = generalByLabel.get(label)
-  if (!word) throw new Error('Missing Serendipity seed: ' + label)
-  return word
-}
-
 export function sameWord(a: Keyword, b: Keyword) {
   return a.label.toLowerCase() === b.label.toLowerCase()
+}
+
+export function sameWordSource(a: Keyword, b: Keyword) {
+  return sameWord(a, b) && a.source?.feed === b.source?.feed && a.source?.url === b.source?.url
+    && a.source?.title === b.source?.title && a.source?.observedAt === b.source?.observedAt
+}
+
+export function canReplace(words: Trio, index: number, next: Keyword) {
+  return !sameWordSource(words[index], next) && !words.some((word, slot) => slot !== index && sameWord(word, next))
 }
 
 export function comboKey(words: Trio) {
@@ -62,7 +61,7 @@ function isRecord(input: unknown): input is Record<string, unknown> {
   return typeof input === 'object' && input !== null && !Array.isArray(input)
 }
 
-function trendWord(id: FeedId, label: unknown, title: unknown, url: unknown): Keyword | null {
+function trendWord(id: FeedId, label: unknown, title: unknown, url: unknown, observedAt: unknown): Keyword | null {
   if (!validKeyword(label) || typeof title !== 'string' || !title.trim() || title.length > 180 || typeof url !== 'string'
     || !safeFeedText(title)) return null
   const validUrl = id === 'github'
@@ -70,7 +69,7 @@ function trendWord(id: FeedId, label: unknown, title: unknown, url: unknown): Ke
     : /^https:\/\/news\.hada\.io\/topic\?id=\d{1,12}$/.test(url)
   return validUrl && safeFeedText(url) ? {
     label, icon: id === 'github' ? 'star' : 'book', kind: 'trend',
-    category: feedInfo[id].label, source: { feed: id, title, url },
+    category: feedInfo[id].label, source: { feed: id, title, url, ...(isTimestamp(observedAt) && { observedAt }) },
   } : null
 }
 
@@ -88,7 +87,7 @@ export function readFeeds(input: unknown): Feed[] {
     const words: Keyword[] = []
     for (const value of source.entries.slice(0, 18)) {
       if (!isRecord(value)) continue
-      const word = trendWord(id, value.keyword, value.title, value.url)
+      const word = trendWord(id, value.keyword, value.title, value.url, new Date(source.updatedAt).toISOString())
       if (word && !words.some(other => sameWord(other, word))) words.push(word)
     }
     return words.length ? { id, status: source.status, updatedAt: source.updatedAt, words } : emptyFeed(id)
@@ -100,7 +99,7 @@ export function readSavedWord(input: unknown): Keyword | null {
   if (input.kind === 'general') return generalByLabel.get(input.label.toLowerCase()) ?? null
   if (input.kind === 'work') return workWords.find(word => word.label === input.label) ?? null
   if (input.kind === 'trend' && isRecord(input.source) && (input.source.feed === 'github' || input.source.feed === 'geeknews')) {
-    return trendWord(input.source.feed, input.label, input.source.title, input.source.url)
+    return trendWord(input.source.feed, input.label, input.source.title, input.source.url, input.source.observedAt)
   }
   return null
 }

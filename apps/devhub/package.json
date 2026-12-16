@@ -16,7 +16,8 @@
     "test:pwa": "node scripts/browser-pwa.mjs",
     "test:server-map": "npm run test:server-map-function && node scripts/browser-server-map.mjs && node scripts/browser-server-map-starter.mjs",
     "test:server-map-function": "node scripts/verify-server-map-function.mjs",
-    "test:serendipity": "node scripts/browser-serendipity.mjs"
+    "test:serendipity": "npm run test:serendipity-release && node scripts/browser-serendipity.mjs",
+    "test:serendipity-release": "node scripts/browser-serendipity-release.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",

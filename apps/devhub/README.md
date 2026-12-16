@@ -310,6 +310,12 @@ Open `/lab/serendipity` from the public laboratory. The approved general
 vocabulary contains 2,822 distinct terms in 82 categories. A separate group
 links to experiments already listed on the public homepage. The browser shelf
 stores only the chosen keywords, their public source links and generated idea.
+The first card and shuffles with no pinned words use the bundled prepared
+library. Feed refreshes update suggestions and keep the selected card and its
+source links intact. Supplementary terms from the prepared library also appear
+in keyword search. A shuffle with pinned words or a sticker replacement can
+request an idea if the combination is new. Undo, browser history and shelf
+restoration reuse the card associated with that selection.
 
 The same-origin `GET /api/serendipity-trends` runs as a Vercel function or
 Vite middleware. It extracts keywords from GitHub Trending and the GeekNews
@@ -319,17 +325,103 @@ that instance's last successful result. The frontend refreshes while the tab is
 visible and displays each source's last successful retrieval time. If neither
 source has data, general words and the public work links remain available.
 
-Idea generation uses the public DevHub Gateway
+Production and preview builds default to exploring prepared and saved cards.
+They continue to offer both feeds, keyword selection and conversation prompts.
+Selecting a combination without a prepared or locally available idea displays
+the current generation availability. The default build sends zero generation
+requests. Set the public build flag
+`VITE_DEVHUB_SERENDIPITY_GENERATION_ENABLED=true` only after the Gateway, DevHub
+and the approved provider are ready. Development builds default to enabling
+generation with a loopback Gateway.
+
+When enabled, idea generation uses the public DevHub Gateway
 `POST /api/devhub/lab/serendipity/ideas` with JSON `{"keywords":["부동산","철새","나침반"]}`
-and no credentials. It expects `title`, `description` and `model` on success.
-The Gateway and DevHub backend own CORS, shared admission controls, validation,
-caching and access to the private model. The frontend only sends the three
-selected labels. For a coordinated local run, use
-`VITE_DEVHUB_SERENDIPITY_GATEWAY_ORIGIN=http://127.0.0.1:18780 npm run dev:devhub -- --host localhost`
-and configure that local Gateway to allow `http://localhost:5173`. A remote
-preview needs its own allowed frontend origin and a Gateway deployment that
-implements the endpoint. The public route uses its own model integration.
+and receives `title`, `description` and `model` on success. This request
+includes the service's anonymous cookie. Gateway issues and validates the
+host-only HttpOnly, SameSite=Strict cookie and handles the exact allowed
+frontend Origin with credentialed CORS. Prepared cards and the browser's
+saved and cached results remain available while a generation is limited.
+New results display the public model name returned by DevHub. Prepared cards
+keep the provenance and model label of their recorded source.
+When a first explicit selection reaches the server during a limit, DevHub can
+still return a server cache hit. A 428 asks the visitor to continue manually
+so the Gateway can confirm its cookie. A Gateway without the public route,
+or DevHub's fixed `serendipity_disabled` response, keeps browsing available
+and displays the unavailable state without a sign-in or retry prompt.
+A 429 uses the exposed `Retry-After`
+to display the deadline in Korean time and a countdown. Subsequent retries
+require a user action.
+
+`VITE_DEVHUB_SERENDIPITY_GATEWAY_ORIGIN` is a public build-time override for
+this experiment. The fallback order is `VITE_DEVHUB_API_ORIGIN` and then the
+default Gateway origin. For a coordinated local run, use
+`VITE_DEVHUB_SERENDIPITY_GATEWAY_ORIGIN=http://localhost:18780 npm run dev:devhub -- --host localhost`
+with a Gateway that allows `http://localhost:5173`. Both local URLs use
+`localhost` so the browser treats them as the same site. In the Vercel frontend
+project, set the experiment override for each applicable build environment.
+Production and Preview each need an HTTPS frontend origin allowed by their
+Gateway, and the frontend and Gateway must share a site with the Strict cookie.
+Use a dedicated same-site preview domain to verify anonymous generation.
+
+### Refresh the prepared library locally
+
+Start DevHub in its approved `local-qwen` mode, then run the commands below
+from the repository root. Use separate local files for the plan, candidate
+and review. The plan is an array of three-term arrays. Use strings for
+general terms and objects such as `{"feed":"github","label":"영상 편집"}` for a
+term from a current feed. The command reads both feeds and records the original
+title, URL and retrieval timestamp for each selected feed term.
+
+```sh
+node apps/devhub/scripts/prepare-serendipity.mjs collect --plan "$plan" --candidate "$candidate" --max-requests 16
+shasum -a 256 "$candidate"
+node apps/devhub/scripts/prepare-serendipity.mjs apply --review "$review"
+node apps/devhub/scripts/prepare-serendipity.mjs verify
+node apps/devhub/scripts/prepare-serendipity.mjs export-keywords --output "$keyword_review"
+```
+
+Collection sends sequential anonymous requests to
+`http://127.0.0.1:18781/internal/serendipity/prepare` with the CLI header
+`X-Devhub-Serendipity-Prepare: local-qwen`. Browser generation continues
+through its public Gateway route. The command limits each run to at most 16
+attempts and five starts per 61 seconds. Coordinate separate runs within the
+shared server limit. A rate-limit response ends collection and records
+`Retry-After`. Failed or interrupted batches leave the installed library
+available for the next complete review.
+
+The review JSON contains `candidate` (the path relative to the review file),
+`candidateDigest` (the SHA-256 of the exact bytes reviewed), and `accept`
+(one-based rows approved for the role of each keyword and the user's action).
+Apply verifies the candidate digest, the library digest recorded at collection,
+and strictly newer generation and source timestamps while holding the
+publication lock. It also checks both feeds, variety, duplicates and age before
+atomically replacing the library. Reapplying identical content is idempotent.
+An interrupted writer can leave a `.lock` file. Verify the writer has exited
+before removing its lock and retrying publication.
+
+The keyword export creates a separate review file with `version: 1` and
+`keywords`. It contains the approved general vocabulary, public work terms
+and keywords from the current reviewed library. A file with either feed snapshot older than 24 hours
+cannot be exported. A browser feed refresh updates suggestions only. For a
+server list refresh, collect and review both new feed samples, apply the library,
+and export to a fresh path. The operator reviews the UTF-8 list before
+designating its absolute path as `SERENDIPITY_OPENAI_KEYWORDS_FILE` and restarting
+the server within the approved operating procedure. If the server list can
+no longer be reviewed against current sources, disable the dedicated external
+model until a fresh list is approved. The static cards display the recorded
+source date and identify copy edited after model generation.
+
+For the operator's feed review, capture `GET /api/serendipity-trends` from the
+local frontend. Record each feed's status and retrieval time. For a fresh feed,
+compare each entry's `keyword` normalized to NFC and lowercase with the exported
+`keywords` array. Save the matches and the remaining terms separately by feed.
+The remaining terms stay outside the approved file until a later preparation
+and review explicitly approves their public source and use. A stale or
+unavailable feed remains pending until a fresh read succeeds.
 
 Run `npm run test:serendipity --workspace=devhub-frontend` for the browser
-regression covering an unavailable feed, rapid shuffles, a late reply, a 429
-retry, undo and restoring a saved idea.
+regression covering an unavailable feed, rapid shuffles, a late reply, 429
+and 503 recovery, browser history and restoring a saved idea.
+Run `npm run test:serendipity-release --workspace=devhub-frontend` for the
+production-build checks on desktop Chromium and mobile WebKit, including
+generation disabled by default and an explicitly enabled but unavailable API.

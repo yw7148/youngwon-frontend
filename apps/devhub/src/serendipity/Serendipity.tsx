@@ -1,23 +1,29 @@
 import { ArrowLeft, ArrowRight, Bookmark, CircleHelp, Pin, Search, Shuffle, Sparkles, Undo2, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Bloom, Doodle, IdeaArt } from './Artwork'
-import { cachedIdea, getTrends, IdeaRequestError, makeIdea, readIdea, type Idea } from './api'
 import {
-  autoTrio, cloudWithSources, comboKey, emptyFeed, generalCloud, generalWords, readSavedWord, sameWord,
-  seedWords, type Keyword, type Trio,
+  cachedIdea, getIdeaRetryAt, getTrends, ideaGenerationEnabled, IdeaRequestError, ideaUnavailableMessage,
+  makeIdea, readIdea, subscribeIdeaRetry, type Idea,
+} from './api'
+import {
+  autoTrio, canReplace, cloudWithSources, comboKey, emptyFeed, generalCloud, generalWords, readSavedWord, sameWord, sameWordSource,
+  type Keyword, type Trio,
 } from './keywords'
 import { ContinuePanel, Finder, ReplacePanel, Shelf, SourceLink, SourcePanel, type Panel, type Saved } from './Panels'
+import { drawPrepared, preparedIdea, readRecentCards, rememberCards } from './prepared'
 import './serendipity.css'
 
 const storageKey = 'devhub.serendipity.shelf.v1'
+const attemptsKey = 'devhub.serendipity.attempts.v1'
 const panelTitles = {
   finder: '키워드 찾기', sources: '트렌드와 공개 작업', shelf: '보관함',
-  help: '세 단어로 아이디어 만들기', continue: 'AI와 이어가기', replace: '스티커 바꾸기',
+  help: '아이디어 탐색 방법', continue: 'AI와 이어가기', replace: '스티커 바꾸기',
 }
 
-type Selection = { words: Trio; locks: Trio<boolean>; cloud: Keyword[]; idea?: Idea }
-type Board = { selection: Selection; previous: Selection[]; recent: Trio[]; round: number; ready: boolean }
-type Generation = { key: string; idea: Idea } | { key: string; error: string; retryAt: number; retryable: boolean }
+type Failure = { error: string; retryAt: number; retryable: boolean; kind?: IdeaRequestError['kind']; cookieRepeated?: boolean }
+const unavailable: Failure = { error: ideaUnavailableMessage, retryAt: 0, retryable: false, kind: 'disabled' }
+type Selection = { words: Trio; locks: Trio<boolean>; cloud: Keyword[]; idea?: Idea; pending?: boolean; failure?: Failure }
+type Board = { selection: Selection; entry: number; recent: Trio[]; round: number }
 
 function readShelf(): Saved[] {
   try {
@@ -26,45 +32,75 @@ function readShelf(): Saved[] {
     return stored.slice(0, 30).flatMap(value => {
       if (!value || !Array.isArray(value.words) || value.words.length !== 3) return []
       const words: Array<Keyword | null> = value.words.map(readSavedWord)
-      const idea = readIdea(value.idea)
+      const idea = readIdea(value.idea, true)
       return idea && words.every((word): word is Keyword => Boolean(word))
         && new Set(words.map(word => word.label.toLowerCase())).size === 3 ? [{ words: words as Trio, idea }] : []
     })
   } catch { return [] }
 }
 
+function readAttempts(): Set<string> {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(attemptsKey) ?? '[]')
+    return new Set(Array.isArray(value) ? value.filter(key => typeof key === 'string').slice(-128) : [])
+  } catch { return new Set() }
+}
+
+const retryFormat = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+const shuffleHint = '고정을 모두 풀고 다시 섞기를 누르면 준비한 아이디어를 볼 수 있어요.'
+
+function remainingTime(seconds: number) {
+  return ([[86_400, '일'], [3600, '시간'], [60, '분'], [1, '초']] as const)
+    .flatMap(([unit, label], index) => {
+      const count = Math.floor(seconds / unit)
+      seconds %= unit
+      return count || index === 3 ? [count + label] : []
+    }).join(' ')
+}
+
 export function Serendipity() {
-  const [board, setBoard] = useState<Board>(() => ({
-    selection: { words: seedWords, locks: [false, false, false], cloud: generalCloud(seedWords) },
-    previous: [], recent: [], round: 0, ready: false,
-  }))
+  const [board, setBoard] = useState<Board>(() => {
+    const card = drawPrepared(readRecentCards())
+    return { selection: { ...card, locks: [false, false, false], cloud: generalCloud(card.words) }, entry: 0, recent: [], round: 0 }
+  })
+  const snapshots = useRef(new Map<number, Selection>([[0, board.selection]]))
+  const activeEntry = useRef(0)
+  const entryCount = useRef(0)
+  const historySession = useRef(crypto.randomUUID())
+  const request = useRef<AbortController | null>(null)
   const [feeds, setFeeds] = useState(() => [emptyFeed('github'), emptyFeed('geeknews')])
   const [feedsLoading, setFeedsLoading] = useState(true)
-  const [generation, setGeneration] = useState<Generation | null>(null)
-  const [retry, setRetry] = useState(0)
-  const [retryClock, setRetryClock] = useState(0)
+  const [sourceClock, setSourceClock] = useState(Date.now)
+  const [retryClock, setRetryClock] = useState(Date.now)
+  const retryAt = useSyncExternalStore(subscribeIdeaRetry, getIdeaRetryAt)
+  const cookieConfirmationSeen = useRef(false)
+  const attempts = useRef<Set<string> | null>(null)
+  const failedAttempts = useRef(new Map<string, Failure>())
   const [saved, setSaved] = useState(readShelf)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [notice, setNotice] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLElement | null>(null)
   const stickers = useRef<Array<HTMLButtonElement | null>>([])
-  const { selection, ready, round } = board
-  const { words, locks } = selection
+  const { selection, round } = board
+  const { words, locks, idea, pending } = selection
+  const failure = !idea && !ideaGenerationEnabled ? unavailable : selection.failure
   const key = comboKey(words)
-  const currentResult = generation?.key === key ? generation : null
-  const idea = selection.idea ?? cachedIdea(words) ?? (currentResult && 'idea' in currentResult ? currentResult.idea : undefined)
-  const failure = currentResult && 'error' in currentResult ? currentResult : null
-  const retryAt = failure?.retryAt ?? 0
   const retrySeconds = Math.max(0, Math.ceil((retryAt - retryClock) / 1000))
   const isSaved = saved.some(item => comboKey(item.words) === key)
   const cloud = cloudWithSources(selection.cloud, words, feeds, round)
+  const selectedSources = words.filter(word => word.source)
+  const originalSources = idea?.sources?.filter(word => !selectedSources.some(other => sameWordSource(word, other))) ?? []
 
   useEffect(() => {
     document.title = 'Serendipity · DevHub 실험실'
     let controller: AbortController | undefined
     function refresh() {
       if (controller) return
+      setSourceClock(Date.now())
       const request = new AbortController()
       controller = request
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(9_000)])
@@ -72,16 +108,9 @@ export function Serendipity() {
         if (request.signal.aborted) return
         setFeeds(previous => next.map((feed, index) =>
           feed.status === 'unavailable' && previous[index].words.length ? { ...previous[index], status: 'stale' } : feed))
-        setBoard(current => {
-          if (current.ready) return current
-          const trend = next.flatMap(feed => feed.words).find(word => !seedWords.some(other => sameWord(word, other)))
-          const initial: Trio = trend ? [seedWords[0], seedWords[1], trend] : seedWords
-          return { ...current, ready: true, selection: { ...current.selection, words: initial, cloud: generalCloud(initial) } }
-        })
       }).catch(() => {
         if (request.signal.aborted) return
         setFeeds(previous => previous.map(feed => feed.words.length ? { ...feed, status: 'stale' } : feed))
-        setBoard(current => current.ready ? current : { ...current, ready: true })
       }).finally(() => {
         if (request.signal.aborted) return
         controller = undefined
@@ -102,27 +131,46 @@ export function Serendipity() {
   }, [])
 
   useEffect(() => {
-    if (!ready || selection.idea || cachedIdea(words)) return
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      makeIdea(words, controller.signal).then(
-        value => { if (!controller.signal.aborted) setGeneration({ key, idea: value }) },
-        reason => {
-          if (controller.signal.aborted) return
-          setRetryClock(Date.now())
-          setGeneration({
-            key, error: reason instanceof Error ? reason.message : '아이디어를 만들지 못했어요.',
-            retryAt: reason instanceof IdeaRequestError ? reason.retryAt : 0,
-            retryable: !(reason instanceof IdeaRequestError) || reason.retryable,
-          })
-        },
-      )
-    }, 350)
-    return () => {
-      window.clearTimeout(timer)
-      controller.abort()
+    window.history.replaceState({ ...window.history.state, serendipity: historySession.current, entry: activeEntry.current }, '')
+    function restore(event: PopStateEvent) {
+      if (event.state?.serendipity !== historySession.current) return
+      const snapshot = snapshots.current.get(event.state.entry)
+      if (!snapshot) return
+      request.current?.abort()
+      activeEntry.current = event.state.entry
+      const idea = snapshot.idea ?? cachedIdea(snapshot.words)
+      const failure = idea ? undefined : failedAttempts.current.get(comboKey(snapshot.words)) ?? snapshot.failure
+      const selection = { ...snapshot, idea, pending: false, failure }
+      snapshots.current.set(event.state.entry, selection)
+      setBoard(current => ({ ...current, entry: event.state.entry, selection }))
+      dialog.current?.close()
+      setPanel(null)
+      setNotice('')
+      setRetryClock(Date.now())
     }
-  }, [ready, key, words, selection.idea, retry])
+    function cancelOnLeave() {
+      request.current?.abort()
+      const snapshot = snapshots.current.get(activeEntry.current)
+      if (snapshot?.pending) {
+        const selection = { ...snapshot, pending: false }
+        snapshots.current.set(activeEntry.current, selection)
+        setBoard(current => ({ ...current, selection }))
+      }
+    }
+    window.addEventListener('popstate', restore)
+    window.addEventListener('pagehide', cancelOnLeave)
+    return () => {
+      request.current?.abort()
+      window.removeEventListener('pagehide', cancelOnLeave)
+      window.removeEventListener('popstate', restore)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!idea?.origin) return
+    const recent = readRecentCards()
+    rememberCards([...recent.filter(previous => previous !== key), key].slice(-11))
+  }, [idea, key])
 
   useEffect(() => {
     if (!retryAt) return
@@ -132,7 +180,7 @@ export function Serendipity() {
       setRetryClock(now)
       if (now < retryAt) timer = window.setTimeout(tick, Math.min(1000, retryAt - now))
     }
-    timer = window.setTimeout(tick, Math.min(1000, Math.max(0, retryAt - Date.now())))
+    timer = window.setTimeout(tick, 0)
     return () => window.clearTimeout(timer)
   }, [retryAt])
 
@@ -158,45 +206,107 @@ export function Serendipity() {
     if (target?.isConnected) target.focus({ preventScroll: true })
   }
 
-  function commit(next: Selection) {
-    setNotice('')
-    setGeneration(null)
-    setBoard(current => {
-      const previous = { ...current.selection, idea: current.selection.idea ?? cachedIdea(current.selection.words) }
-      return {
-        selection: next, previous: [...current.previous.slice(-31), previous],
-        ready: true, round: current.round + 1,
-        recent: [...current.recent.slice(-17), current.selection.words],
+  function updateSelection(update: (current: Selection) => Selection) {
+    const entry = activeEntry.current
+    const selection = update(snapshots.current.get(entry)!)
+    snapshots.current.set(entry, selection)
+    setBoard(current => current.entry === entry ? { ...current, selection } : current)
+  }
+
+  function generate(words: Trio, newSelection = false) {
+    if (!ideaGenerationEnabled) return
+    if (!newSelection && (retrySeconds > 0 || request.current && !request.current.signal.aborted)) return
+    request.current?.abort()
+    const key = comboKey(words)
+    const visited = attempts.current ??= readAttempts()
+    visited.delete(key)
+    visited.add(key)
+    failedAttempts.current.delete(key)
+    if (visited.size > 128) {
+      const oldest = visited.values().next().value!
+      visited.delete(oldest)
+      failedAttempts.current.delete(oldest)
+    }
+    try { sessionStorage.setItem(attemptsKey, JSON.stringify([...visited])) } catch { /* Keep in-memory history. */ }
+    const controller = new AbortController()
+    request.current = controller
+    updateSelection(current => ({ ...current, pending: true, failure: undefined }))
+    const timer = window.setTimeout(async () => {
+      try {
+        const idea = await makeIdea(words, controller.signal, newSelection)
+        if (!controller.signal.aborted) updateSelection(current => ({ ...current, idea, pending: false }))
+      } catch (reason) {
+        if (controller.signal.aborted) return
+        setRetryClock(Date.now())
+        const kind = reason instanceof IdeaRequestError ? reason.kind : undefined
+        const failure: Failure = {
+          error: reason instanceof Error ? reason.message : '아이디어를 만들지 못했어요.',
+          retryAt: reason instanceof IdeaRequestError ? reason.retryAt : 0,
+          retryable: !(reason instanceof IdeaRequestError) || reason.retryable,
+          kind,
+          cookieRepeated: kind === 'cookie' && cookieConfirmationSeen.current,
+        }
+        if (kind === 'cookie') cookieConfirmationSeen.current = true
+        failedAttempts.current.set(key, failure)
+        updateSelection(current => ({ ...current, failure, pending: false }))
+      } finally {
+        if (request.current === controller) request.current = null
       }
-    })
+    }, 350)
+    controller.signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true })
+  }
+
+  function commit(next: Selection, create = false) {
+    const parent = activeEntry.current
+    const previous = snapshots.current.get(parent)!
+    const key = comboKey(next.words)
+    const sameCombination = create && comboKey(previous.words) === key
+    if (!sameCombination) request.current?.abort()
+    if (previous.pending) snapshots.current.set(parent, { ...previous, pending: false })
+    const idea = next.idea ?? (sameCombination ? previous.idea : undefined)
+      ?? preparedIdea(next.words) ?? saved.find(item => comboKey(item.words) === key)?.idea ?? cachedIdea(next.words)
+    const selection = {
+      ...next, idea,
+      pending: !idea && sameCombination && previous.pending,
+      failure: idea ? undefined : failedAttempts.current.get(key),
+    }
+    const entry = ++entryCount.current
+    activeEntry.current = entry
+    snapshots.current.set(entry, selection)
+    window.history.pushState({ ...window.history.state, serendipity: historySession.current, entry }, '')
+    setNotice('')
+    setBoard(current => ({
+      selection, entry, round: current.round + 1,
+      recent: [...current.recent.slice(-17), previous.words],
+    }))
+    if (create && !sameCombination && !idea && !(attempts.current ??= readAttempts()).has(key)) generate(selection.words, true)
   }
 
   function shuffle() {
-    const next = autoTrio(words, locks, board.recent, feeds, round + 1)
-    commit({ words: next, locks, cloud: generalCloud(next, cloud) })
-  }
-
-  function undo() {
-    const previous = board.previous.at(-1)
-    if (!previous) return
-    setNotice('')
-    setGeneration(null)
-    setBoard({ ...board, selection: previous, previous: board.previous.slice(0, -1) })
+    if (!locks.some(Boolean)) {
+      const card = drawPrepared(readRecentCards(), words)
+      commit({ ...card, locks, cloud: generalCloud(card.words, cloud) })
+      return
+    }
+    const next = autoTrio(words, locks, [...board.recent, words], feeds, round + 1)
+    commit({ words: next, locks, cloud: generalCloud(next, cloud) }, true)
   }
 
   function toggleLock(index: number) {
-    const next = [...locks] as Trio<boolean>
-    next[index] = !locks[index]
-    setBoard({ ...board, ready: true, selection: { ...selection, locks: next } })
+    updateSelection(current => {
+      const next = [...current.locks] as Trio<boolean>
+      next[index] = !next[index]
+      return { ...current, locks: next }
+    })
   }
 
   function replace(index: number, keyword: Keyword) {
-    if (words.some(word => sameWord(word, keyword))) return
+    if (!canReplace(words, index, keyword)) return
     const next = [...words] as Trio
     next[index] = keyword
     const nextLocks = [...locks] as Trio<boolean>
-    nextLocks[index] = true
-    commit({ words: next, locks: nextLocks, cloud: generalCloud(next, cloud) })
+    if (!sameWord(words[index], keyword)) nextLocks[index] = true
+    commit({ words: next, locks: nextLocks, cloud: generalCloud(next, cloud) }, true)
     closePanel(stickers.current[index])
   }
 
@@ -272,17 +382,23 @@ export function Serendipity() {
         </button>
       </div>
       <div className="ser-actions">
-        <button className="ser-circle" type="button" disabled={!board.previous.length}
-          aria-label="이전 조합" title="이전 조합" onClick={undo}><Undo2 size={20} aria-hidden="true" /></button>
+        <button className="ser-circle" type="button" disabled={board.entry === 0}
+          aria-label="이전 조합" title="이전 조합" onClick={() => window.history.back()}><Undo2 size={20} aria-hidden="true" /></button>
         <button className="ser-shuffle" type="button" disabled={locks.every(Boolean)}
           title={locks.every(Boolean) ? '스티커 고정을 하나 이상 풀어 주세요' : undefined}
           onClick={shuffle}><Shuffle size={19} aria-hidden="true" /> 다시 섞기</button>
       </div>
+      {retrySeconds > 0 && <p className="ser-limit" aria-label="새 아이디어 생성 제한">
+        새 아이디어는 <time dateTime={new Date(retryAt).toISOString()}>{retryFormat.format(retryAt)} 한국 시간</time>부터 다시 만들 수 있어요.
+        <span aria-live="off"> 남은 시간 {remainingTime(retrySeconds)}.</span> {shuffleHint}
+      </p>}
 
       <section className="ser-idea" aria-live="polite" aria-label="생성된 아이디어">
         <div className="ser-art"><IdeaArt icons={words.map(word => word.icon)} /></div>
         <div className="ser-idea-copy">
-          <h2>{idea?.title ?? (failure ? '아이디어를 만들지 못했어요' : '아이디어를 만드는 중…')}</h2>
+          <h2>{idea?.title ?? (failure?.kind === 'cookie' ? '쿠키 확인이 필요해요'
+            : failure?.kind === 'disabled' ? '준비한 아이디어를 둘러보세요'
+            : failure ? '아이디어를 만들지 못했어요' : pending ? '아이디어를 만드는 중…' : '생성이 중단됐어요')}</h2>
           {idea ? <>
             <p>{idea.description}</p>
             <div className="ser-meta">
@@ -290,15 +406,32 @@ export function Serendipity() {
                 onClick={event => openPanel({ kind: 'continue' }, event.currentTarget)}>
                 <Sparkles size={17} aria-hidden="true" /> AI와 이어가기 <ArrowRight size={14} aria-hidden="true" />
               </button>
-              <small>모델 · {idea.model}</small>
+              <small>{idea.origin === 'archive' ? '사전 선별 · ' : idea.origin === 'local' ? '사전 생성 · ' : '모델 · '}{idea.model}
+                {idea.edited && ' 초안 · 편집'}
+                {idea.generatedAt && <> · <time dateTime={idea.generatedAt}>{new Date(idea.generatedAt).toLocaleDateString('ko-KR')}</time></>}
+              </small>
             </div>
           </> : failure ? <>
-            <p>{retryAt && !retrySeconds ? '이제 다시 시도할 수 있어요.' : failure.error}
-              {retrySeconds > 0 && <span aria-live="off"> {retrySeconds}초 후 다시 시도해 주세요.</span>}</p>
+            <p>{failure.kind === 'rate-limit' && failure.retryAt && !retrySeconds ? '이제 다시 시도할 수 있어요.'
+              : failure.cookieRepeated ? '쿠키가 계속 확인되지 않아요. 브라우저에서 쿠키를 차단했거나 이 연결에서 익명 생성을 지원하지 않을 수 있어요.'
+              : failure.error}
+              {(failure.kind === 'cookie' || failure.kind === 'disabled' || failure.kind === 'rate-limit' && !failure.retryAt) && <> {shuffleHint}</>}</p>
             {failure.retryable && <button type="button" className="ser-next" disabled={retrySeconds > 0}
-              onClick={() => { setGeneration(null); setRetry(value => value + 1) }}>다시 시도 <ArrowRight size={15} aria-hidden="true" /></button>}
-          </> : <p>{words.map(word => word.label).join(' × ')}</p>}
-          <div className="ser-related">{words.filter(word => word.source).map(word => <SourceLink key={word.label} word={word} compact />)}</div>
+              onClick={() => generate(words)}>{failure.kind === 'cookie'
+                ? failure.cookieRepeated ? '쿠키 확인 후 다시 시도' : '생성 계속하기' : '다시 시도'} <ArrowRight size={15} aria-hidden="true" /></button>}
+          </> : <>
+            <p>{words.map(word => word.label).join(' × ')}</p>
+            {!pending && <button type="button" className="ser-next" disabled={retrySeconds > 0}
+              onClick={() => generate(words)}>다시 시도 <ArrowRight size={15} aria-hidden="true" /></button>}
+          </>}
+          {selectedSources.length > 0 && <div className="ser-related">
+            <small>선택한 단어 출처</small>
+            {selectedSources.map(word => <SourceLink key={word.label} word={word} compact now={sourceClock} />)}
+          </div>}
+          {originalSources.length > 0 && <div className="ser-related">
+            <small>아이디어 원래 출처</small>
+            {originalSources.map(word => <SourceLink key={word.label} word={word} compact now={sourceClock} />)}
+          </div>}
         </div>
         {idea && <button className="ser-save ser-circle" type="button" aria-label="아이디어 보관" aria-pressed={isSaved}
           onClick={saveIdea}><Bookmark size={20} fill={isSaved ? 'currentColor' : 'none'} aria-hidden="true" /></button>}
@@ -314,7 +447,8 @@ export function Serendipity() {
           <h2 id="ser-panel-title">{panelTitles[panel.kind]}</h2>
           <button type="button" className="ser-circle" aria-label="닫기" onClick={() => closePanel()}><X size={19} aria-hidden="true" /></button>
         </div>
-        {panel.kind === 'help' && <p>스티커를 누르면 단어가 고정돼요. 다른 단어를 누르면 고정 여부와 관계없이 바꿀 스티커를 직접 고를 수 있어요. 다시 섞기를 누르면 고정한 단어를 남겨 두고 나머지를 섞어요.</p>}
+        {panel.kind === 'help' && <p>마음에 드는 단어는 스티커를 눌러 고정할 수 있어요. 다른 단어를 선택하면 바꿀 스티커를 직접 고를 수 있어요. 고정 없이 다시 섞으면 준비한 아이디어를 둘러보고, 다른 조합을 고르면 이미 준비되거나 보관된 아이디어를 다시 열 수 있어요.
+          {ideaGenerationEnabled && ' 새로운 조합은 서버에서 아이디어를 만들 수 있어요.'}</p>}
         {panel.kind === 'sources' && <SourcePanel feeds={feeds} loading={feedsLoading} select={keyword => setPanel({ kind: 'replace', keyword })} />}
         {panel.kind === 'finder' && <Finder words={words} feeds={feeds} select={keyword => setPanel({ kind: 'replace', keyword })} />}
         {panel.kind === 'replace' && <ReplacePanel keyword={panel.keyword} words={words} locks={locks} replace={index => replace(index, panel.keyword)} />}

@@ -153,6 +153,7 @@
 .ser-legend .ser-pill { min-height: 32px; }
 .ser-feed-status { color: #934521; margin-left: 3px; font-size: .68rem; }
 .ser-actions { margin-bottom: 22px; }
+.ser-limit { color: var(--ser-muted); font-size: .86rem; margin: -8px auto 18px; max-width: 42rem; text-align: center; }
 .ser-actions .ser-circle { width: 46px; height: 46px; }
 .ser-paper .ser-shuffle, .ser-panel .ser-shuffle {
   min-height: 47px;
@@ -183,7 +184,7 @@
 .ser-idea .ser-save { position: absolute; top: 12px; right: 12px; border-color: transparent; }
 .ser-save[aria-pressed="true"] { color: var(--ser-red); }
 .ser-meta, .ser-related { display: flex; align-items: center; flex-wrap: wrap; column-gap: 14px; }
-.ser-meta small, .ser-notice { font-size: .76rem; color: var(--ser-muted); }
+.ser-meta small, .ser-related small, .ser-notice { font-size: .76rem; color: var(--ser-muted); }
 .ser-related a { min-height: 29px; color: #496253; font-size: .79rem; display: inline-flex; align-items: center; gap: 4px; }
 .ser-related:empty { display: none; }
 .ser-idea .ser-next { justify-content: flex-start; min-height: 34px; padding: 0; font-weight: 750; font-size: .875rem; }

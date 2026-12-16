@@ -24,7 +24,7 @@ const experiments: Experiment[] = [
     id: 'serendipity',
     title: 'Serendipity',
     status: 'Beta',
-    description: '낯선 키워드 세 개를 섞고 AI가 만든 아이디어를 살펴보세요.',
+    description: '낯선 키워드 사이에서 뜻밖의 연결을 발견하고, 마음에 든 아이디어를 이어가요.',
     demoUrl: '/lab/serendipity',
   },
   {
