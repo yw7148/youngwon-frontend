@@ -227,7 +227,7 @@ try {
     publicPage.on('request', request => { if (request.url().startsWith(process.env.VITE_DEVHUB_API_ORIGIN)) ownRequests.push(request) })
     const publicResponse = publicPage.waitForEvent('requestfinished', { predicate: request => request.url().endsWith('/api/public/notes') })
     await publicPage.goto(origin)
-    await publicPage.getByRole('button', { name: /사진은 그대로/ }).waitFor()
+    await publicPage.getByRole('heading', { name: '실험실', exact: true }).waitFor()
     const response = await (await publicResponse).response()
     assert.equal(response.status(), 200)
     const publicRecords = await response.json()

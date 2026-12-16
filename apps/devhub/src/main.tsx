@@ -29,7 +29,6 @@ if (window.self !== window.top && isAdmin) {
         <footer className="desk-footer">
           <span>DevHub · Youngwon</span>
           {isAdmin && <span>관리자 전용 공간</span>}
-          {!isAdmin && !isServerMap && <span>선별한 공개 작업 메모와 직접 게시한 메모입니다.</span>}
         </footer>
       </div>
     </ThemeProvider>
