@@ -3,7 +3,7 @@ import { serverMapPath } from './server-map/path'
 import './laboratory.css'
 
 type Experiment = {
-  id: 'server-map' | 'promise' | 'review' | 'browser'
+  id: 'server-map' | 'ethos' | 'promise' | 'review' | 'browser'
   title: string
   description: string
   source?: string
@@ -19,6 +19,13 @@ const experiments: Experiment[] = [
     status: 'Beta',
     demoUrl: serverMapPath,
     description: 'DevHub, Portfolio, Blog에 공개 요청을 보내고 서버가 연결되는 모습을 따라가요.',
+  },
+  {
+    id: 'ethos',
+    title: 'Ethos',
+    status: 'Beta',
+    demoUrl: '/lab/ethos',
+    description: '가치 구름에서 키워드를 고르고 Ethos AI와 이름을 바꿔 보는 실험.',
   },
   {
     id: 'promise',
@@ -43,6 +50,9 @@ const experiments: Experiment[] = [
 ]
 
 function Sketch({ id }: { id: Experiment['id'] }) {
+  if (id === 'ethos') return <div className="lab-ethos-cover">
+    <span>공개 선택권</span><span>결정의 이유</span><span>직접 경험</span>
+  </div>
   if (id === 'server-map') return <svg className="lab-map-cover" viewBox="0 0 204 112" fill="none">
     <path d="M32 57h49l43-38h37M81 57l41 39h43" stroke="#4265c7" strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" />
     <circle cx="82" cy="57" r="5" fill="#3456dd" stroke="white" strokeWidth="2" />
