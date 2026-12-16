@@ -37,7 +37,7 @@ SOFTWARE.
 
 ## Skill Icons
 
-The [Skill Icons MIT license](public/assets/img/skills/LICENSE) accompanies the
+The [Skill Icons MIT license](public/assets/img/skills/LICENSE.txt) accompanies the
 SVG collection in `public/assets/img/skills/`. Of the 324 SVGs, 316 match the
 current [upstream collection](https://github.com/tandpfun/skill-icons/tree/main/icons).
 Eight more match these upstream revisions, including files renamed locally.

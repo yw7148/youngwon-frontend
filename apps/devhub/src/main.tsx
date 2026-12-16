@@ -34,7 +34,6 @@ if (window.self !== window.top && isAdmin) {
           <span>DevHub · Youngwon</span>
           {isAdmin && <span>관리자 전용 공간</span>}
           {isSerendipity && <span>공개 실험실</span>}
-          {!isAdmin && !isServerMap && !isSerendipity && <span>선별한 공개 작업 메모와 직접 게시한 메모입니다.</span>}
         </footer>
       </div>
     </ThemeProvider>

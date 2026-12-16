@@ -1,7 +1,7 @@
 # Devhub
 
-Public editorial development journal and separately gated administrator workroom for DevHub tasks. The API and its deployment
-remain in the [Devhub backend repository](https://github.com/yw7148/devhub).
+DevHub shows owner-published notes and experiments on its public home. Its
+administrator workroom is gated. The API and its deployment remain in the [Devhub backend repository](https://github.com/yw7148/devhub).
 
 ## Source and API contract
 
@@ -58,7 +58,7 @@ npm run lint
 npm run build
 ```
 
-Open `http://localhost:5173/` for the public journal or
+Open `http://localhost:5173/` for the public workroom or
 `http://localhost:5173/admin` for the administrator gate. The legacy
 `/workspace` and `/auth/callback` URLs remain supported. The Vite development proxy
 forwards local `/api` calls to `http://127.0.0.1:8081`. An explicit
@@ -127,12 +127,9 @@ The Portfolio Vercel project continues to use `apps/portfolio`.
 
 ## Public and administrator boundary
 
-The public homepage is a worktable of manually selected notes in `src/notes.ts`
-and intentionally published notes fetched from the anonymous projection.
-Each curated note links directly to a public merged change or a published blog
-post; the public homepage is not a live task list. The CDN work is represented by a single note linked to
-[merged PR #31](https://github.com/yw7148/youngwon-frontend/pull/31).
-The page makes no task API calls and displays no private operational metadata.
+The public homepage displays the owner's published notes from the anonymous
+`GET /api/public/notes` projection. When the list is empty, the laboratory
+follows the introduction directly. A request failure gets its own status message.
 The administrator writes a separate public title, memo and optional HTTPS
 link, reviews the preview and explicitly commits publication; private text
 is never auto-populated. Update and unpublish are available in the source
@@ -219,6 +216,10 @@ npm run test:browser --workspace=devhub-frontend
 npm run test:pwa --workspace=devhub-frontend
 ```
 
+For the public homepage alone, run `node apps/devhub/scripts/browser-public-home.mjs`
+after the DevHub build. It intercepts the anonymous API with synthetic data
+and optionally writes desktop and mobile screenshots to `DEVHUB_CAPTURE_DIR`.
+
 The script launches an isolated, synthetic loopback API and Vite server with a
 fixture-only owner key. It tests login, opening an actual task response,
 follow-up and new task submission, polling, private note creation/search/edit/
@@ -246,6 +247,62 @@ Optional `DEVHUB_CAPTURE_DIR` writes **synthetic-only** desktop/mobile captures
 and public projection previews; `DEVHUB_CHROME` can specify an installed Chrome.
 Do not capture or publish operational conversations. The test uses the
 development-only key gate; actual OIDC rollout remains a separate smoke check.
+
+## 서버 지도에서 새 설계 시작하기
+
+`/lab/server-map`에서 **이 구조로 시작하기**를 열면 현재 지도 선택이
+복사 범위의 기본값이 됩니다. 범위와 환경을 바꾼 뒤 프롬프트를 복사하고
+공개 MCP를 등록하세요. 접속할 수 없는 경우 Markdown만으로 공개 근거,
+흐름, 설계 근거, 검증 기준과 환경별 제안을 전달할 수 있습니다.
+범위와 백엔드 이름은 열린 대화상자에서만 유지됩니다.
+
+MCP 주소는 현재 페이지 출처의 `/api/server-map-mcp`입니다. 배포 후 운영
+주소는 `https://devhub.youngwon.me/api/server-map-mcp`입니다. 로컬은
+`npm run dev:devhub`의 URL을, 프리뷰에서는 해당 배포 URL을 사용합니다.
+보호된 프리뷰는 MCP 클라이언트에도 접근 권한이 필요합니다. 브라우저
+로그인은 클라이언트에 전달되지 않으므로 접속할 수 없으면 Markdown
+전체를 AI 대화에 붙여 넣으세요.
+
+```sh
+claude mcp add --transport http devhub-server-map http://127.0.0.1:5173/api/server-map-mcp
+```
+
+공개 카탈로그의 다섯 읽기 도구만 제공하며 앱의 로그인, 실측 중계, 보호
+데이터를 사용하지 않습니다. 공식 TypeScript 서버 SDK 2.5.0으로
+[2026-07-28 Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)의
+`server/discover` 및 요청별 버전과 2025-11-25 및 2025-06-18 초기화 방식을
+지원합니다. 구형 Streamable HTTP의 SSE는 단일 POST 응답으로 끝나며,
+초기화 이후 각 호출에 협상된 버전 헤더가 필요합니다. 2025-03-26 리비전,
+JSON-RPC 배치, 서버 세션 및 구형 GET SSE 엔드포인트는 비활성화합니다.
+공식 SDK의 자세한 호환성은 [버전 안내](https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions)를 참고하세요.
+
+동일한 DevHub [Vercel Node.js 함수](https://vercel.com/docs/functions/runtimes/node-js)에서
+별도 서비스 없이 동작합니다. JSON POST당 입력 8 KiB, 도구 결과 32 KiB,
+본문 읽기 2.5초, 실행 5초로 제한합니다. 인스턴스당 동시 요청 8개,
+분당 요청 120개, Vercel이 전달한 IP당 분당 30개를 적용합니다.
+브라우저는 허용된 동일 출처를 사용하며, 네이티브 클라이언트는 Origin 없이
+연결할 수 있습니다. 요청 내용과 자격 증명을 앱 로그에 쓰지 않습니다.
+인스턴스 제한은 재시작과 수평 확장 사이에 공유되지 않으며 호출이
+플랫폼 한도를 소모할 수 있습니다. [Hobby 요금제 한도](https://vercel.com/docs/plans/hobby)와
+[Hobby WAF의 프로젝트당 속도 제한 규칙 한 개](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)를
+운영 공개 검토 때 함께 확인하세요. 이 변경은 프리뷰 보호와 방화벽 설정을
+유지합니다.
+
+표준 CI의 지도 회귀는 Node 24 배포 함수 검사를 먼저 실행합니다. 함수만
+검사하려면 다음 명령을 사용할 수 있습니다.
+
+```sh
+npm run test:server-map-function --workspace=devhub-frontend
+npm run test:server-map-function --workspace=devhub-frontend -- /path/to/output/functions/api/server-map-mcp.func
+```
+
+첫 명령은 커밋된 HEAD를 임시 디렉터리에 추출한 뒤 Vercel CLI 68.9.0으로
+standalone 결과물을 생성합니다. 기존 프로젝트 로그인이나 환경 변수를
+사용하지 않습니다. 두 번째 명령은 기존 산출물을 검사합니다. 둘 다 .func
+파일을 소스 트리 밖에 복사해 실제 Node 엔트리를 로드하고, 공식 SDK로
+루프백에서 세 지원 버전의 발견 또는 초기화, 도구 목록과 다섯 도구
+호출을 확인합니다. 별도 설치한 공식 SDK 1.32.2도 실행하려면 해당 설치
+디렉터리를 `DEVHUB_MAP_LEGACY_SDK_ROOT`로 지정하세요.
 
 ## Serendipity experiment
 
