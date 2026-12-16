@@ -1,7 +1,7 @@
 # Devhub
 
-Public editorial development journal and separately gated administrator workroom for DevHub tasks. The API and its deployment
-remain in the [Devhub backend repository](https://github.com/yw7148/devhub).
+DevHub shows owner-published notes and experiments on its public home. Its
+administrator workroom is gated. The API and its deployment remain in the [Devhub backend repository](https://github.com/yw7148/devhub).
 
 ## Source and API contract
 
@@ -58,7 +58,7 @@ npm run lint
 npm run build
 ```
 
-Open `http://localhost:5173/` for the public journal or
+Open `http://localhost:5173/` for the public workroom or
 `http://localhost:5173/admin` for the administrator gate. The legacy
 `/workspace` and `/auth/callback` URLs remain supported. The Vite development proxy
 forwards local `/api` calls to `http://127.0.0.1:8081`. An explicit
@@ -202,12 +202,9 @@ The Portfolio Vercel project continues to use `apps/portfolio`.
 
 ## Public and administrator boundary
 
-The public homepage is a worktable of manually selected notes in `src/notes.ts`
-and intentionally published notes fetched from the anonymous projection.
-Each curated note links directly to a public merged change or a published blog
-post; the public homepage is not a live task list. The CDN work is represented by a single note linked to
-[merged PR #31](https://github.com/yw7148/youngwon-frontend/pull/31).
-The page makes no task API calls and displays no private operational metadata.
+The public homepage displays the owner's published notes from the anonymous
+`GET /api/public/notes` projection. When the list is empty, the laboratory
+follows the introduction directly. A request failure gets its own status message.
 The administrator writes a separate public title, memo and optional HTTPS
 link, reviews the preview and explicitly commits publication; private text
 is never auto-populated. Update and unpublish are available in the source
@@ -293,6 +290,10 @@ npm run build
 npm run test:browser --workspace=devhub-frontend
 npm run test:pwa --workspace=devhub-frontend
 ```
+
+For the public homepage alone, run `node apps/devhub/scripts/browser-public-home.mjs`
+after the DevHub build. It intercepts the anonymous API with synthetic data
+and optionally writes desktop and mobile screenshots to `DEVHUB_CAPTURE_DIR`.
 
 The script launches an isolated, synthetic loopback API and Vite server with a
 fixture-only owner key. It tests login, opening an actual task response,
