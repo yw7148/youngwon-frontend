@@ -193,8 +193,12 @@ async function verifyDesktop(browser) {
 
     let releaseProbe
     const pausedProbe = new Promise(resolve => { releaseProbe = resolve })
-    await page.route(url => url.pathname === '/api/server-map', async route => {
+    const direct = origin === 'https://devhub.youngwon.me'
+    const endpoint = direct ? 'https://devhub-api.youngwon.me/api/public/notes' : origin + '/api/server-map?service=devhub'
+    await page.route(endpoint, async route => {
+      assert.equal(route.request().method(), direct ? 'HEAD' : 'GET')
       await pausedProbe
+      if (direct) return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': origin, 'Content-Type': 'application/json' } })
       await route.fulfill({ json: { outcome: 'ok', status: 200, durationMs: 20, checkedAt: '2026-12-14T00:00:00Z' } })
     })
     await button(page, '실측 보내기').click()
@@ -206,7 +210,7 @@ async function verifyDesktop(browser) {
     await close(page)
     await page.locator('[data-result="success"]').waitFor()
     assert.equal(await request.getAttribute('aria-pressed'), 'true')
-    assert.deepEqual(requests, [origin + '/api/server-map?service=devhub'])
+    assert.deepEqual(requests, [endpoint])
     assert.deepEqual(errors, [])
     console.log('Chromium desktop: Recast hover, keyboard, Escape and accessible description, selection defaults, real clipboard (four outputs), download and zero fetch/XHR')
   } finally {
@@ -237,6 +241,16 @@ async function verifyMobile(browser) {
     await scope(page, 'request:residentCheck')
     await verifyPanel(page)
     const panel = dialog(page)
+    await page.evaluate(() => document.fonts.ready)
+    const singleLine = await panel.locator('.starter-delivery summary').evaluateAll(summaries => summaries.map(summary => {
+      const range = document.createRange()
+      range.selectNodeContents(summary)
+      // Latin and Korean fonts may produce separate rectangles on the same line.
+      const boxes = Array.from(range.getClientRects())
+      return boxes.length > 0 && summary.scrollWidth <= summary.clientWidth &&
+        Math.max(...boxes.map(box => box.top)) < Math.min(...boxes.map(box => box.bottom))
+    }))
+    assert.deepEqual(singleLine, [true, true], 'Each delivery label fits on one line at 320px')
     assert.equal(await panel.evaluate(el => getComputedStyle(el).colorScheme), 'dark')
     assert.equal(await launch(page).evaluate(el => getComputedStyle(el).webkitTapHighlightColor), 'rgba(0, 0, 0, 0)')
     await captureSettledTouch(page, 'recast-mobile-first-tap.png')
