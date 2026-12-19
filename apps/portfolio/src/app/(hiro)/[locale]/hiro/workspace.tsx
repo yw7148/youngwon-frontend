@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ChevronDown, ClipboardList, FileText, Languages,
+  ArrowDown, ArrowLeft, ArrowRight, ChevronDown, ClipboardList, FileText,
   RotateCcw, ScanText, ShieldCheck, Sparkles, Upload, X,
 } from "lucide-react";
 import { flushSync } from "react-dom";
@@ -304,27 +304,12 @@ export function HiroWorkspace({ language }: { language: Language }) {
         : model?.status === "limit" ? t.modelLimit : "";
   const resumeInvalid = error === "resume" || error === "resumeLength";
   const requirementsInvalid = error === "requirements" || error === "lines" || error === "requirementLength";
-  const opposite = language === "ko" ? "en" : "ko";
-
   return (
     <div className={styles.shell} lang={language}>
-      <a href="#hiro-workspace" className={styles.skip}>{t.skip}</a>
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <span className={styles.wordmark}><span><ScanText size={18} aria-hidden="true" /></span> HIRO</span>
-          <nav className={styles.navigation}>
-            <a href={`/${language}`}><ArrowLeft size={15} aria-hidden="true" />{t.portfolio}</a>
-            <a href={`/${opposite}/hiro`} lang={opposite} hrefLang={opposite}>
-              <Languages size={16} aria-hidden="true" />{opposite === "en" ? "English" : "한국어"}
-            </a>
-          </nav>
-        </div>
-      </header>
-
-      <main id="hiro-workspace" className={styles.main}>
+      <main id="hiro-workspace" className={styles.main} tabIndex={-1}>
         <section className={styles.hero} aria-labelledby="hiro-heading">
           <div className={styles.heroCopy}>
-            <span className={styles.privacy}><ShieldCheck size={16} aria-hidden="true" />{t.local}</span>
+            <p className={styles.identity}><strong>HIRO</strong><span className={styles.privacy}><ShieldCheck size={16} aria-hidden="true" />{t.local}</span></p>
             <h1 id="hiro-heading">{t.hero}</h1>
             <p>{t.description}</p>
           </div>

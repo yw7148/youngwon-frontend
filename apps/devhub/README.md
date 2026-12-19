@@ -3,6 +3,10 @@
 DevHub shows owner-published notes and experiments on its public home. Its
 administrator workroom is gated. The API and its deployment remain in the [Devhub backend repository](https://github.com/yw7148/devhub).
 
+The public home, labs, and administrator entry share the
+[Youngwon navigation and design tokens](../../packages/site-dock/README.md).
+See the [route inventory](../../DESIGN.md) for the Portfolio and DevHub screens.
+
 ## Source and API contract
 
 The UI was imported from [devhub@a44bf69](https://github.com/yw7148/devhub/tree/a44bf690fe233cb0237646eb260580ac7d96e5fe/frontend).

@@ -63,3 +63,9 @@ lists Nanum Gothic and Nanum Gothic Light under the SIL Open Font License,
 Version 1.1. A copy of the Nanum font notice from the
 [Android distribution](https://android.googlesource.com/platform/external/naver-fonts/+/refs/tags/aml_uwb_341310300/NOTICE)
 accompanies the fonts in [`NanumGothic-OFL.txt`](public/assets/fonts/NanumGothic-OFL.txt).
+
+## Youngwon navigation and type
+
+[Pretendard, Fraunces, Lucide and the GitHub mark](../../packages/site-dock/README.md#licenses)
+are shared by Portfolio and DevHub. The linked directory contains the full license texts.
+The existing Wanted Sans font ships with its [SIL OFL 1.1 notice](public/assets/fonts/WantedSans-OFL.txt).

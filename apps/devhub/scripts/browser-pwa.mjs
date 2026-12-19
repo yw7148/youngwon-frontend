@@ -505,7 +505,8 @@ try {
 
   await go(account, '/ko')
   assert.equal(authorizationRequests.some(request => request.get('client_id').startsWith('portfolio-')), false)
-  assert.equal(await account.getByRole('link', { name: '블로그', exact: true }).getAttribute('href'), 'https://blog.youngwon.me')
+  await account.locator('.dock-more > summary').tap()
+  assert.equal(await account.getByRole('navigation', { name: '사이트 메뉴' }).getByRole('link', { name: 'Blog', exact: true }).getAttribute('href'), 'https://blog.youngwon.me/')
   await account.getByRole('link', { name: '내 계정', exact: true }).tap()
   await button('Google로 로그인', account).waitFor()
   assert.equal(authorizationRequests.at(-1).get('prompt'), 'none')

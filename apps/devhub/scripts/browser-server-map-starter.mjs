@@ -233,7 +233,12 @@ async function verifyMobile(browser) {
   try {
     const page = await context.newPage()
     await page.goto(pageUrl + '?project=danjine')
-    if (!await page.locator('html.dark').count()) await button(page, '테마 전환').tap()
+    if (!await page.locator('html.dark').count()) {
+      const more = page.locator('.dock-more > summary')
+      await more.tap()
+      await button(page, '테마 전환').tap()
+      await more.tap()
+    }
     await page.locator('html.dark').waitFor({ state: 'attached' })
     await verifyDescription(page)
     assert.equal(await tooltip(page).isVisible(), false)

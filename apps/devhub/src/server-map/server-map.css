@@ -1,12 +1,9 @@
-.map-shell > .site-header { position: relative; inset: auto; margin-top: 16px; }
-.map-shell .dock-item::after { inset: calc(100% + 10px) auto auto; }
-
 .server-map-page {
-  --map-ink: #17294a;
+  --map-ink: var(--yw-ink);
   --map-text: #334969;
-  --map-muted: #4d6482;
+  --map-muted: var(--yw-muted);
   --map-line: #cddbee;
-  --map-surface: #fdfdff;
+  --map-surface: var(--yw-paper);
   --map-soft: #edf3ff;
   --map-blue: #284bc8;
   --map-strong: #294cd0;
@@ -27,11 +24,11 @@
 }
 
 .dark .server-map-page {
-  --map-ink: #ecf1ff;
+  --map-ink: var(--yw-ink);
   --map-text: #d3def5;
-  --map-muted: #b0c1df;
+  --map-muted: var(--yw-muted);
   --map-line: #405374;
-  --map-surface: #22314a;
+  --map-surface: var(--yw-surface);
   --map-soft: #293d60;
   --map-blue: #b3c4ff;
   --map-strong: #405fcc;
@@ -47,14 +44,14 @@
 
 .server-map-page :is(button, select) { font: inherit; color: inherit; }
 .server-map-page button { border: 0; background: none; padding: 0; }
-.server-map-page :is(a, button, select):focus-visible { outline: 2px solid var(--map-blue); outline-offset: 2px; }
+.server-map-page :is(a, button, select):focus-visible { outline: 2px solid var(--yw-focus); outline-offset: 2px; }
 .server-map-page a { color: var(--map-blue); }
 .server-map-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px; margin-bottom: 15px; }
 .map-heading, .map-breadcrumb { display: flex; align-items: center; gap: 7px; }
 .map-heading > svg { flex: none; color: var(--map-blue); stroke-width: 1.8; }
 .map-heading h1 { font-size: clamp(1.2rem, 2.25vw, 1.65rem); line-height: 1.25; letter-spacing: -.055em; }
 .map-heading h1 span { font-size: .76rem; letter-spacing: 0; font-weight: 520; color: var(--map-muted); margin-left: 4px; }
-.map-breadcrumb { font-weight: 660; font-size: .76rem; min-height: 36px; text-decoration: none; }
+.map-breadcrumb { font-weight: 660; font-size: .76rem; min-height: 44px; text-decoration: none; }
 .map-space {
   display: grid;
   grid-template-columns: clamp(178px, 18vw, 226px) minmax(0, 1fr);
@@ -140,7 +137,8 @@ ul.map-menu-requests { margin: 1px 0 4px 11px; padding-inline-start: 4px; border
 .map-wire-active { opacity: 1; stroke: var(--service-accent, var(--map-blue)); stroke-width: 3.1; }
 .map-device { outline: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .map-device-hit { fill: transparent; stroke: transparent; stroke-width: 2; }
-.map-device:is(:focus-visible, [aria-controls]) .map-device-hit { stroke: var(--map-blue); }
+.map-device[aria-controls] .map-device-hit { stroke: var(--map-blue); }
+.map-device:focus-visible .map-device-hit { stroke: var(--yw-focus); }
 @media (hover: hover) {
   .map-device:hover .map-device-hit { fill: color-mix(in srgb, var(--map-soft) 62%, transparent); }
   .map-device:hover text { text-decoration: underline; }
@@ -207,7 +205,7 @@ ul.map-menu-requests { margin: 1px 0 4px 11px; padding-inline-start: 4px; border
 .map-device-dialog dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 8px 0 0; }
 .map-device-dialog dt { color: var(--map-muted); }
 .map-device-dialog dd { margin: 0; font-weight: 650; }
-.map-device-dialog a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin-top: 6px; }
+.map-device-dialog a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-top: 6px; }
 
 .map-trace { padding: 13px 15px 8px; scroll-margin-block-start: 8px; }
 .map-trace-heading { min-width: 0; }
@@ -229,7 +227,7 @@ ul.map-menu-requests { margin: 1px 0 4px 11px; padding-inline-start: 4px; border
   font-size: .76rem;
   font-weight: 680;
 }
-.map-step-options summary:focus-visible { outline: 2px solid var(--map-blue); outline-offset: 2px; }
+.map-step-options summary:focus-visible { outline: 2px solid var(--yw-focus); outline-offset: 2px; }
 .map-option-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 5px; }
 .map-step-options select, .server-map-page .map-option-controls button {
   display: inline-flex;

@@ -7,7 +7,7 @@ type Props = Pick<PortfolioData, "experience"> & {
 export default function ExperienceSection({ experience, title }: Props) {
   return (
     <section id="experience" aria-labelledby="experience-title" className="scroll-mt-24 space-y-3">
-      <h2 id="experience-title" className="text-base font-semibold">{title}</h2>
+      <h2 id="experience-title" className="section-heading">{title}</h2>
       <ol className="ml-1 space-y-3 border-l pl-4 lg:space-y-4">
         {experience.map((item, index) => (
           <li key={item.company} className="relative">

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 271 167">
+  <defs>
+    <linearGradient id="wing" x1="0%" x2="42%" y1="0%" y2="100%"><stop offset="0" stop-color="#f6ffff"/><stop offset="0.5" stop-color="#90d5f8"/><stop offset="1" stop-color="#4da5df"/></linearGradient>
+    <linearGradient id="fold" x1="0%" x2="42%" y1="0%" y2="100%"><stop offset="0" stop-color="#377bc1"/><stop offset="0.5" stop-color="#205493"/><stop offset="1" stop-color="#7ecae2"/></linearGradient>
+  </defs>
+  <g transform="translate(1 39) rotate(-8)">
+    <path d="M0 27L268 0 86 75Z" stroke="#f8ffff" stroke-width="2" fill="url(#wing)" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M86 75L268 0 102 142Z" stroke="#d1f0ff" stroke-width="1" fill="url(#fold)" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M102 142L119 88 268 0Z" stroke="#307aaa" stroke-width="1" fill="#2764a1" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M119 88L268 0 164 151Z" stroke="#ffffff" stroke-width="2" fill="url(#wing)" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M122 89L261 4 164 144Z" stroke="#d9fcff" stroke-width="0.8" fill="#baf1fe55" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M26 40L54 22 66 21 37 46Z" stroke="none" stroke-width="0" fill="#ff8459" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M150 132L174 114 183 120 156 141Z" stroke="none" stroke-width="0" fill="#ff8459" stroke-linejoin="round" stroke-linecap="round" />
+    <path d="M0 27L86 75 102 142" stroke="#fff" stroke-width="1.4" fill="none" stroke-linejoin="round" stroke-linecap="round" />
+  </g>
+</svg>

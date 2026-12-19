@@ -186,6 +186,7 @@ async function checkNavigationPrivacy(browser) {
       files.items.add(new File(["synthetic"], "LeavingHIROResume.pdf"));
       input.files = files.files;
     });
+    await page.locator(".dock-more > summary").click();
     await page.getByRole("link", { name: "English" }).click();
     await page.waitForURL("**/en/hiro");
     await page.goBack({ waitUntil: "commit" });
@@ -230,6 +231,7 @@ async function desktop() {
       return asset.origin === origin && (asset.pathname.startsWith("/_next/") || asset.pathname === "/hiro-korean-cmaps.json")
         && !asset.search && body === null && method === "GET";
     }));
+    await page.locator(".dock-more > summary").click();
     await page.getByRole("link", { name: "English" }).click();
     await page.waitForURL("**/en/hiro");
     await page.getByRole("heading", { name: "Review results" }).waitFor();
@@ -342,6 +344,7 @@ async function mobile() {
     await page.getByRole("button", { name: "Reset all" }).click();
     await page.getByRole("button", { name: "Compare evidence" }).click();
     await page.getByRole("alert").filter({ hasText: "Enter the résumé" }).waitFor();
+    await page.locator(".dock-more > summary").click();
     await page.getByRole("link", { name: "한국어" }).click();
     await page.waitForURL("**/ko/hiro");
     await page.locator("details[open] blockquote").filter({ hasText: "결제 승인 API" }).waitFor();

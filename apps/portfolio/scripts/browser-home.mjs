@@ -14,19 +14,23 @@ const EXPECT_HIRO_LIVE = process.env.EXPECT_HIRO_LIVE === "1";
 const EXPECTED = {
   ko: {
     hiroHref: "/ko/hiro",
-    hiroDisplay: "youngwon.me/ko/hiro",
     simulationsBadge: "모의 체험",
     concertLabel: "콘서트 예약",
     danjineLabel: "단지네",
     navLabel: "사이트 메뉴",
+    more: "더보기",
+    theme: "테마 전환",
+    language: "English",
   },
   en: {
     hiroHref: "/en/hiro",
-    hiroDisplay: "youngwon.me/en/hiro",
     simulationsBadge: "Simulation",
     concertLabel: "Concert Reservation",
     danjineLabel: "Danjine",
     navLabel: "Site navigation",
+    more: "More",
+    theme: "Toggle theme",
+    language: "한국어",
   },
 };
 
@@ -44,7 +48,8 @@ const EXPECTED_WRITING = [
 
 const VIEWPORTS = [
   { name: "desktop-1505", width: 1505, height: 900, desktop: true },
-  { name: "desktop-1280", width: 1280, height: 800, desktop: true },
+  { name: "desktop-1280", width: 1280, height: 900, desktop: true },
+  { name: "tablet-768", width: 768, height: 1024, desktop: true },
   { name: "mobile-390", width: 390, height: 844, desktop: false },
   { name: "mobile-320", width: 320, height: 568, desktop: false },
 ];
@@ -139,262 +144,141 @@ function boxesOverlap(a, b) {
 
 async function verifyLocale(browser, baseUrl, locale) {
   const spec = EXPECTED[locale];
-  const context = await browser.newContext({ viewport: { width: 1505, height: 900 } });
+  const context = await browser.newContext({
+    viewport: { width: 1505, height: 900 },
+    reducedMotion: "reduce",
+  });
   const page = await context.newPage();
-
-  const consoleErrors = [];
-  const pageErrors = [];
-  const failedRequests = [];
-
-  page.on("console", (msg) => {
-    if (msg.type() === "error") {
-      consoleErrors.push(msg.text());
-    }
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
   });
-  page.on("pageerror", (error) => {
-    pageErrors.push(error.message);
-  });
-  page.on("response", (response) => {
+  page.on("response", response => {
     if (response.url().startsWith(baseUrl) && response.status() >= 400) {
-      failedRequests.push(`${response.status()} ${response.url()}`);
+      errors.push(`${response.status()} ${response.url()}`);
     }
   });
 
-  const response = await page.goto(`${baseUrl}/${locale}`, { waitUntil: "networkidle" });
-  assert.ok(response, `Expected response for /${locale}`);
-  assert.equal(response.status(), 200, `Expected HTTP 200 for /${locale}`);
+  assert.equal((await page.goto(`${baseUrl}/${locale}`)).status(), 200);
+  await page.waitForFunction(locale => document.documentElement.lang === locale, locale);
+  await page.evaluate(() => document.fonts.ready);
+  const main = page.locator("main");
+  assert.equal(await main.getByRole("heading", { level: 1 }).textContent(), "youngwon");
+  const serviceLinks = main.locator("#services a");
+  const serviceHrefs = ["https://blog.youngwon.me/", "https://devhub.youngwon.me/", spec.hiroHref];
+  const experimentHref = "https://devhub.youngwon.me/lab/serendipity";
+  const hrefs = links => links.evaluateAll(elements => elements.map(link => link.getAttribute("href")));
+  assert.deepEqual(await hrefs(serviceLinks), serviceHrefs);
+  assert.equal(await main.getByText("Beta", { exact: true }).count(), 1);
+  assert.deepEqual(await hrefs(page.locator(".home-experiment a")), [experimentHref]);
+  assert.equal(await page.locator("#contact a[href^='mailto:']").getAttribute("href"), "mailto:youngwon@youngwon.me");
 
-  // 1. Verify 3 live services inside #services grid
-  const serviceLinks = page.locator("#services > div.grid > a");
-  assert.equal(await serviceLinks.count(), 3, `Expected 3 live services on /${locale}`);
+  const navigation = page.getByRole("navigation", { name: spec.navLabel });
+  const more = navigation.locator("summary");
+  const panel = navigation.locator(".dock-panel");
+  const targetLocale = locale === "ko" ? "en" : "ko";
+  assert.equal(await more.textContent(), spec.more);
+  assert.deepEqual(await hrefs(navigation.locator(":scope > a")),
+    [`/${locale}`, `/${locale}/about`, serviceHrefs[1], "https://github.com/yw7148"]);
+  assert.equal(await navigation.locator("[aria-current=page]").getAttribute("href"), `/${locale}`);
+  assert.equal(await navigation.locator('[href="https://github.com/yw7148"]').getAttribute("rel"), "noopener noreferrer");
+  assert.equal(await panel.isVisible(), false);
 
-  const serviceHrefs = await serviceLinks.evaluateAll((els) =>
-    els.map((el) => el.getAttribute("href"))
-  );
-  assert.deepEqual(serviceHrefs, [
-    "https://blog.youngwon.me/",
-    "https://devhub.youngwon.me/",
-    spec.hiroHref,
-  ]);
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(":focus").getAttribute("href"), "#main-content");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator(":focus").getAttribute("id"), "main-content");
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await panel.waitFor();
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(":focus").getAttribute("href"), serviceHrefs[0]);
+  await page.keyboard.press("Escape");
+  assert.equal(await panel.isVisible(), false);
+  assert.ok(await more.evaluate(element => element === document.activeElement));
 
-  const hiroText = await serviceLinks.nth(2).innerText();
-  assert.ok(hiroText.includes("HIRO"), `HIRO card missing title on /${locale}`);
-  assert.ok(
-    hiroText.includes(spec.hiroDisplay),
-    `HIRO card missing display path ${spec.hiroDisplay} on /${locale}`
-  );
-
-  // 2. Verify DevHub Server Map past-project shortcuts are separate and marked as simulations
-  const simulationRegion = page.locator(
-    '#services [aria-labelledby="server-map-simulations-title"]'
-  );
-  assert.equal(await simulationRegion.count(), 1, `Missing simulation tray on /${locale}`);
-  const simulationRegionText = await simulationRegion.innerText();
-  assert.ok(
-    simulationRegionText.includes(spec.simulationsBadge),
-    `Simulation tray missing badge ${spec.simulationsBadge} on /${locale}`
-  );
-
-  const simulationLinks = simulationRegion.locator("a");
-  assert.equal(await simulationLinks.count(), 2, `Expected 2 simulation shortcuts on /${locale}`);
-  const simulationHrefs = await simulationLinks.evaluateAll((els) =>
-    els.map((el) => el.getAttribute("href"))
-  );
-  assert.deepEqual(simulationHrefs, EXPECTED_SIMULATIONS);
-
-  const simulationTitles = await simulationLinks.evaluateAll((els) =>
-    els.map((el) => el.textContent ?? "")
-  );
-  assert.ok(simulationTitles[0].includes(spec.concertLabel));
-  assert.ok(simulationTitles[1].includes(spec.danjineLabel));
-
-  // Verify no nested anchors anywhere inside #services
-  const nestedAnchors = await page.locator("#services a a").count();
-  assert.equal(nestedAnchors, 0, "Nested anchors found inside #services");
-
-  // 3. Verify existing links & navbar preservation (no extra menu items)
-  const writingHrefs = await page
-    .locator("#writing a")
-    .evaluateAll((els) => els.map((el) => el.getAttribute("href")));
-  assert.deepEqual(writingHrefs, EXPECTED_WRITING);
-
-  const contactHref = await page.locator("#contact a[href^='mailto:']").getAttribute("href");
-  assert.equal(contactHref, "mailto:youngwon@youngwon.me");
-
-  const navHrefs = await page
-    .locator(`nav[aria-label="${spec.navLabel}"] a`)
-    .evaluateAll((els) => els.map((el) => el.getAttribute("href")));
-  assert.ok(navHrefs.includes(`/${locale}`), `Navbar missing /${locale}`);
-  assert.ok(navHrefs.includes("https://blog.youngwon.me"), "Navbar missing blog link");
-  assert.ok(navHrefs.includes("https://github.com/yw7148"), "Navbar missing GitHub link");
-  assert.ok(
-    !navHrefs.some((href) => href?.includes("hiro") || href?.includes("server-map")),
-    "Navbar should not add new HIRO or server-map menu items"
-  );
-
-  // 4. Keyboard navigation across #services links
-  const allServicesLinks = page.locator("#services a");
-  await allServicesLinks.first().focus();
-  const focusedHrefs = [];
-  for (let i = 0; i < 5; i += 1) {
-    const active = await page.evaluate(() => {
-      const el = document.activeElement;
-      if (!(el instanceof HTMLAnchorElement)) return null;
-      const style = window.getComputedStyle(el);
-      return {
-        href: el.getAttribute("href"),
-        hasFocusVisual:
-          style.boxShadow !== "none" ||
-          (style.outlineStyle !== "none" && style.outlineWidth !== "0px"),
-      };
-    });
-    assert.ok(active, `Expected focused anchor at step ${i} on /${locale}`);
-    focusedHrefs.push(active.href);
-    if (i > 0) {
-      assert.ok(
-        active.hasFocusVisual,
-        `Missing focus indicator on ${active.href} (/${locale})`
-      );
-    }
-    if (i < 4) {
-      await page.keyboard.press("Tab");
-    }
+  for (const [index, link] of (await serviceLinks.all()).entries()) {
+    if (index === 0) await link.focus();
+    else await page.keyboard.press("Tab");
+    assert.ok(await link.evaluate(element => {
+      const style = getComputedStyle(element);
+      return element === document.activeElement && style.outlineStyle !== "none";
+    }));
   }
-  assert.deepEqual(focusedHrefs, [
-    "https://blog.youngwon.me/",
-    "https://devhub.youngwon.me/",
-    spec.hiroHref,
-    ...EXPECTED_SIMULATIONS,
-  ]);
 
-  // Blur after keyboard test so subsequent screenshots show resting state.
-  await page.evaluate(() => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-  });
-
-  // 5. Layout verification across desktop & mobile viewports, light & dark themes
   for (const theme of ["light", "dark"]) {
-    await page.evaluate((nextTheme) => {
-      document.documentElement.classList.toggle("dark", nextTheme === "dark");
-    }, theme);
-
+    if (theme === "dark") {
+      await more.click();
+      await navigation.getByRole("button", { name: spec.theme }).click();
+      await page.locator("html.dark").waitFor({ state: "attached" });
+      await page.locator(".flight-hero").click({ position: { x: 4, y: 135 } });
+      assert.equal(await panel.isVisible(), false);
+    }
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.waitForTimeout(100);
-
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
-      );
-      assert.ok(
-        overflow <= 1,
-        `Horizontal overflow (${overflow}px) on /${locale} ${vp.name} ${theme}`
-      );
-
-      const cardBoxes = await serviceLinks.evaluateAll((els) =>
-        els.map((el) => {
-          const r = el.getBoundingClientRect();
-          return { x: r.x, y: r.y, width: r.width, height: r.height };
-        })
-      );
-      const simBoxes = await simulationLinks.evaluateAll((els) =>
-        els.map((el) => {
-          const r = el.getBoundingClientRect();
-          return { x: r.x, y: r.y, width: r.width, height: r.height };
-        })
-      );
-
-      for (const box of [...cardBoxes, ...simBoxes]) {
-        assert.ok(box.width > 0 && box.height >= 44, `Target too small on /${locale} ${vp.name}`);
-        assert.ok(
-          box.x >= -1 && box.x + box.width <= vp.width + 1,
-          `Element exceeds viewport on /${locale} ${vp.name}`
-        );
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(overflow <= 1, `Horizontal overflow (${overflow}px) on /${locale} ${vp.name} ${theme}`);
+      const cardBoxes = await serviceLinks.evaluateAll(elements => elements.map(element => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x, y, width, height };
+      }));
+      const navTargets = await navigation.locator(".dock-item").evaluateAll(elements => elements.map(element => {
+        const { width, height } = element.getBoundingClientRect();
+        return { width, height };
+      }));
+      assert.ok(navTargets.every(({ width, height }) => width >= 44 && height >= 44), vp.name);
+      for (const box of cardBoxes) {
+        assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= vp.width + 1, vp.name);
       }
-
-      const allBoxes = [...cardBoxes, ...simBoxes];
-      for (let i = 0; i < allBoxes.length; i += 1) {
-        for (let j = i + 1; j < allBoxes.length; j += 1) {
-          assert.ok(
-            !boxesOverlap(allBoxes[i], allBoxes[j]),
-            `Overlapping links (${i}, ${j}) on /${locale} ${vp.name}`
-          );
-        }
-      }
-
-      if (vp.desktop) {
-        // 3 live service cards share one row
-        assert.ok(
-          Math.abs(cardBoxes[0].y - cardBoxes[1].y) <= 2 &&
-            Math.abs(cardBoxes[1].y - cardBoxes[2].y) <= 2,
-          `Service cards not aligned in a single row on /${locale} ${vp.name}`
-        );
-        // 2 simulation shortcuts share one row strictly below live services
-        assert.ok(
-          Math.abs(simBoxes[0].y - simBoxes[1].y) <= 2,
-          `Simulation shortcuts not aligned on /${locale} ${vp.name}`
-        );
-        const maxCardBottom = Math.max(...cardBoxes.map((b) => b.y + b.height));
-        assert.ok(
-          simBoxes[0].y > maxCardBottom,
-          `Simulation tray should render below service cards on /${locale} ${vp.name}`
-        );
-      }
-
-      if (
-        CAPTURE_DIR &&
-        ((vp.name === "desktop-1280" && (theme === "light" || locale === "ko")) ||
-          (vp.name === "mobile-390" && theme === "light") ||
-          (vp.name === "mobile-320" && theme === "light" && locale === "ko"))
-      ) {
+      assert.ok(!boxesOverlap(cardBoxes[0], cardBoxes[1]) && !boxesOverlap(cardBoxes[1], cardBoxes[2]));
+      const singleRow = Math.abs(cardBoxes[0].y - cardBoxes[2].y) <= 2;
+      assert.equal(singleRow, vp.desktop, `Service layout on ${vp.name}`);
+      assert.equal(await navigation.locator(".dock-item").first().evaluate(el => getComputedStyle(el).flexDirection),
+        vp.desktop ? "row" : "column");
+      assert.equal(await page.locator(".flight-plane").evaluate(el => getComputedStyle(el).animationName), "none");
+      if (CAPTURE_DIR && (vp.name === "desktop-1280" || vp.name === "mobile-390")) {
         await mkdir(CAPTURE_DIR, { recursive: true });
-        const servicesSection = page.locator("#services");
-        await servicesSection.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(100);
-        await servicesSection.screenshot({
-          path: path.join(CAPTURE_DIR, `${locale}-${vp.name}-${theme}.png`),
-        });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: path.join(CAPTURE_DIR, `${locale}-${vp.name}-${theme}.png`) });
       }
     }
   }
 
-  // 6. Verify locale toggle preserves switching between /ko and /en
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const targetLocale = locale === "ko" ? "en" : "ko";
-  const toggleLabel = locale === "ko" ? "English" : "Korean";
-  await page.locator(`button[aria-label="${toggleLabel}"]`).click();
-  await page.waitForURL(new RegExp(`/${targetLocale}/?$`));
-
-  assert.deepEqual(consoleErrors, [], `Console errors on /${locale}: ${consoleErrors.join("; ")}`);
-  assert.deepEqual(pageErrors, [], `Page errors on /${locale}: ${pageErrors.join("; ")}`);
-  assert.deepEqual(
-    failedRequests,
-    [],
-    `Failed requests on /${locale}: ${failedRequests.join("; ")}`
-  );
-
-  // 7. Verify clicking the HIRO link actually navigates to the locale-scoped route
-  await page.goto(`${baseUrl}/${locale}`, { waitUntil: "networkidle" });
-  const [hiroResponse] = await Promise.all([
-    page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-    page.locator(`#services > div.grid > a[href="${spec.hiroHref}"]`).click(),
-  ]);
-  assert.equal(
-    new URL(page.url()).pathname,
-    spec.hiroHref,
-    `Expected HIRO link on /${locale} to navigate to ${spec.hiroHref}`
-  );
-  if (EXPECT_HIRO_LIVE) {
-    assert.ok(hiroResponse, `Expected HTTP response for ${spec.hiroHref}`);
-    assert.equal(
-      hiroResponse.status(),
-      200,
-      `Expected HTTP 200 on live HIRO route ${spec.hiroHref}`
-    );
+  await more.click();
+  await navigation.getByRole("link", { name: spec.language }).click();
+  await page.waitForURL(`**/${targetLocale}`);
+  await page.goto(`${baseUrl}/${locale}#writing`);
+  await page.waitForURL(`**/${locale}/about#writing`);
+  assert.deepEqual(await hrefs(page.locator("#writing a")), EXPECTED_WRITING);
+  assert.equal(await page.locator("#contact a").getAttribute("href"), "mailto:youngwon@youngwon.me");
+  const simulation = page.locator('#services [aria-labelledby="server-map-simulations-title"]');
+  assert.deepEqual(await hrefs(simulation.locator("a")), EXPECTED_SIMULATIONS);
+  const simulationText = await simulation.innerText();
+  for (const label of [spec.simulationsBadge, spec.concertLabel, spec.danjineLabel]) {
+    assert.ok(simulationText.includes(label));
   }
 
+  await page.goto(`${baseUrl}/${locale}`);
+  await page.locator(`#services a[href="${spec.hiroHref}"]`).click();
+  await page.waitForURL(`**${spec.hiroHref}`);
+  if (EXPECT_HIRO_LIVE) await page.getByRole("main").getByRole("heading", { level: 1 }).waitFor();
+  assert.deepEqual(errors, []);
   await context.close();
+}
+
+async function verifyMissingRoute(browser, baseUrl) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  for (const [locale, title] of [["ko", "페이지를 찾을 수 없어요"], ["en", "Page not found"]]) {
+    const response = await page.goto(`${baseUrl}/${locale}/_test_missing_page`);
+    assert.equal(response.status(), 404);
+    await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    await page.waitForFunction(locale => document.documentElement.lang === locale, locale);
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
 }
 
 async function main() {
@@ -405,6 +289,7 @@ async function main() {
   try {
     await verifyLocale(browser, baseUrl, "ko");
     await verifyLocale(browser, baseUrl, "en");
+    await verifyMissingRoute(browser, baseUrl);
     console.log(`Portfolio home browser verification passed against ${baseUrl}`);
   } finally {
     await browser.close();

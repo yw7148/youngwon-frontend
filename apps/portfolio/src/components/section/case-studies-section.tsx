@@ -8,7 +8,7 @@ export default function CaseStudiesSection({ writing, labels }: Props) {
     <section id="projects" aria-labelledby="writing-title" className="scroll-mt-24">
       <div id="writing" className="scroll-mt-24 space-y-5">
         <div className="space-y-1.5">
-          <h2 id="writing-title" className="text-2xl font-semibold">{labels.writing}</h2>
+          <h2 id="writing-title" className="section-heading">{labels.writing}</h2>
           <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">{labels.writingDescription}</p>
         </div>
         <div className="divide-y border-y">

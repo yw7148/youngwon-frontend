@@ -22,9 +22,9 @@ if (window.self !== window.top && isAdmin) {
     <ThemeProvider attribute="class" defaultTheme="light" enableColorScheme={false}>
       <div className={`public-shell${isAdmin ? ' admin-shell' : isServerMap ? ' map-shell' : ''}`}>
         <a className="skip-link" href="#main">본문 바로가기</a>
-        <PublicDock admin={isAdmin} home={!isServerMap && !isSerendipity && !isAdmin} />
+        <PublicDock admin={isAdmin} home={!isAdmin && !isServerMap && !isSerendipity} />
         {isAdmin ? (
-          <Suspense fallback={<main id="main" className="home"><p role="status">인증 확인 중…</p></main>}><AdminGate /></Suspense>
+          <Suspense fallback={<main id="main" className="home" tabIndex={-1}><p role="status">인증 확인 중…</p></main>}><AdminGate /></Suspense>
         ) : isServerMap ? (
           <Suspense fallback={<main id="main" className="home" tabIndex={-1}><p role="status">서버 지도 불러오는 중…</p></main>}><ServerMap /></Suspense>
         ) : isSerendipity ? (

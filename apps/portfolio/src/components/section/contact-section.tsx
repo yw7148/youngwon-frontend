@@ -1,48 +1,19 @@
-import { FlickeringGrid } from "@/components/magicui/flickering-grid";
-
 export default function ContactSection({
-  label,
   title,
   description,
   email,
 }: {
-  label: string;
   title: string;
   description: string;
   email: string;
 }) {
   return (
-    <div className="border rounded-xl p-10 relative">
-      <div className="absolute -top-4 border bg-primary z-10 rounded-xl px-4 py-1 left-1/2 -translate-x-1/2">
-        <span className="text-background text-sm font-medium">{label}</span>
-      </div>
-      <div className="absolute inset-0 top-0 left-0 right-0 h-1/2 rounded-xl overflow-hidden">
-        <FlickeringGrid
-          className="h-full w-full"
-          squareSize={2}
-          gridGap={2}
-          style={{
-            maskImage: "linear-gradient(to bottom, black, transparent)",
-            WebkitMaskImage: "linear-gradient(to bottom, black, transparent)",
-          }}
-        />
-      </div>
-      <div className="relative flex flex-col items-center gap-4 text-center">
-        <h2 className="text-3xl font-bold sm:text-5xl">
-          {title}
-        </h2>
-        <p className="mx-auto max-w-lg text-muted-foreground text-balance">
-          {description}
-        </p>
-        <div className="flex flex-wrap justify-center gap-3 text-sm">
-          <a
-            href={`mailto:${email}`}
-            className="rounded-full border bg-background px-4 py-2 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            Email
-          </a>
-        </div>
-      </div>
+    <div className="space-y-3 border-t pt-6">
+      <h2 className="section-heading">{title}</h2>
+      <p className="max-w-lg leading-relaxed text-muted-foreground">{description}</p>
+      <a href={`mailto:${email}`} className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline">
+        {email}
+      </a>
     </div>
   );
 }
