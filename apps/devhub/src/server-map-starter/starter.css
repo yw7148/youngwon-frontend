@@ -116,8 +116,9 @@
 .starter-dialog .starter-status:not(:empty) { margin-top: 4px; }
 @media (max-width: 480px) {
   .starter-dialog { font-size: .83rem; }
-  .starter-delivery { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
-  .starter-delivery summary { word-break: keep-all; overflow-wrap: anywhere; }
+  .starter-delivery { display: flex; flex-wrap: wrap; }
+  .starter-delivery details { flex: 1 1 max-content; }
+  .starter-delivery details[open] { flex-basis: 100%; }
   .starter-settings { grid-template-columns: minmax(85px, .95fr) minmax(0, 1.75fr); }
   .starter-settings > :is(:first-child, :nth-child(4)) { grid-column: 1 / -1; }
   .starter-dialog :is(select, .starter-custom input) { font-size: 16px; }

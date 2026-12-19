@@ -242,12 +242,15 @@ async function verifyMobile(browser) {
     await verifyPanel(page)
     const panel = dialog(page)
     await page.evaluate(() => document.fonts.ready)
-    const lines = await panel.locator('.starter-delivery summary').evaluateAll(summaries => summaries.map(summary => {
+    const singleLine = await panel.locator('.starter-delivery summary').evaluateAll(summaries => summaries.map(summary => {
       const range = document.createRange()
       range.selectNodeContents(summary)
-      return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size
+      // Latin and Korean fonts may produce separate rectangles on the same line.
+      const boxes = Array.from(range.getClientRects())
+      return boxes.length > 0 && summary.scrollWidth <= summary.clientWidth &&
+        Math.max(...boxes.map(box => box.top)) < Math.min(...boxes.map(box => box.bottom))
     }))
-    assert.deepEqual(lines, [1, 1], 'Both delivery options fit on one line at 320px')
+    assert.deepEqual(singleLine, [true, true], 'Each delivery label fits on one line at 320px')
     assert.equal(await panel.evaluate(el => getComputedStyle(el).colorScheme), 'dark')
     assert.equal(await launch(page).evaluate(el => getComputedStyle(el).webkitTapHighlightColor), 'rgba(0, 0, 0, 0)')
     await captureSettledTouch(page, 'recast-mobile-first-tap.png')
