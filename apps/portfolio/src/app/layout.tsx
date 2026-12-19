@@ -1,12 +1,7 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
+import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
-
-const wantedSans = localFont({
-  src: "../../public/assets/fonts/WantedSansVariable.woff2",
-  variable: "--font-wanted-sans",
-  display: "swap",
-});
+import "./portfolio.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://youngwon.me"),
@@ -36,11 +31,10 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
-      className={wantedSans.variable}
+      lang="ko"
       suppressHydrationWarning
     >
-      <body>{children}</body>
+      <body><ThemeProvider attribute="class" defaultTheme="light">{children}</ThemeProvider></body>
     </html>
   );
 }

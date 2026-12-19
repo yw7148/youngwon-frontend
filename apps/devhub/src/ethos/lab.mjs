@@ -130,7 +130,7 @@ const pending = new Map();
 let active, composing = false, imeEnter = false;
 
 $('app').innerHTML = `
-  <main class="map" aria-label="Ethos 실험실">
+  <main id="ethos-map" class="map" tabindex="-1" aria-label="Ethos 실험실">
     <div id="stage" class="stage"><canvas aria-hidden="true"></canvas><div class="world"></div></div>
     <div class="map-identity">
       <a href="/#lab" class="map-icon" aria-label="DevHub 실험실로 돌아가기" title="DevHub 실험실">
@@ -302,7 +302,7 @@ $('minus').addEventListener('click', () => graph.zoom(1 / 1.24));
 $('plus').addEventListener('click', () => graph.zoom(1.24));
 $('fit').addEventListener('click', fit);
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229 || composing || search.isComposing()) return;
+  if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.keyCode === 229 || composing || search.isComposing()) return;
   if (search.close(true)) event.preventDefault();
   else if (active) {
     event.preventDefault();
@@ -313,7 +313,7 @@ document.addEventListener('keydown', event => {
 const viewport = window.visualViewport;
 if (viewport) {
   const updateHeight = () => {
-    if (viewport.scale === 1) $('app').style.setProperty('--visible-height', `${viewport.height}px`);
+    if (viewport.scale === 1) document.body.style.setProperty('--visible-height', `${viewport.height}px`);
   };
   viewport.addEventListener('resize', updateHeight);
   updateHeight();

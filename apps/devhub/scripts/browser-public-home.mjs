@@ -79,7 +79,7 @@ async function verify(engine, device, viewport) {
     const introEnd = await page.locator('.desk-intro').evaluate(element => element.getBoundingClientRect().bottom)
     assert.ok((await lab.boundingBox()).y - introEnd < 48, 'Empty list should leave the lab close to the intro')
     await capture('empty')
-    assert.equal(await page.getByRole('navigation', { name: '사이트 메뉴' }).getByRole('link', { name: 'DevHub' }).getAttribute('aria-current'), 'page')
+    assert.equal(await page.getByRole('navigation', { name: '사이트 메뉴' }).getByRole('link', { name: '작업실' }).getAttribute('aria-current'), 'page')
     if (device === 'desktop') {
       await page.keyboard.press('Tab')
       assert.equal(await page.locator(':focus').innerText(), '본문 바로가기')

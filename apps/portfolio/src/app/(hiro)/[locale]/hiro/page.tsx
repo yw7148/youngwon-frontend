@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { isLocale, routing } from "@/i18n/routing";
+import { PortfolioShell } from "@/components/portfolio-shell";
 import { HiroWorkspace } from "./workspace";
 
 type Props = { params: Promise<{ locale: string }> };
@@ -28,5 +29,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function HiroPage({ params }: Props) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  return <HiroWorkspace language={locale} />;
+  return <PortfolioShell locale={locale} current="hiro" mainId="hiro-workspace"><HiroWorkspace language={locale} /></PortfolioShell>;
 }

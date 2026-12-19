@@ -478,6 +478,26 @@ async function verifyStepCopy(page, choose) {
   console.log(`Step copy: ${copies.length} requests, ${copies.reduce((sum, request) => sum + request.stages.length, 0)} visible descriptions`)
 }
 
+async function verifyDockTheme(page, settings) {
+  const dock = page.getByRole('navigation', { name: '사이트 메뉴' })
+  const more = dock.locator('summary')
+  const theme = button(dock, '테마 전환')
+  const surface = page.locator('.map-workspace')
+  const initial = settings.colorScheme
+  const alternate = initial === 'dark' ? 'light' : 'dark'
+  await page.locator(`html.${initial}`).waitFor({ state: 'attached' })
+  const background = await surface.evaluate(el => getComputedStyle(el).backgroundColor)
+  assert.equal(await dock.getByRole('link', { name: '작업실', exact: true }).getAttribute('aria-current'), 'location')
+  await activate(page, more, settings)
+  await activate(page, theme, settings)
+  await page.locator(`html.${alternate}`).waitFor({ state: 'attached' })
+  assert.notEqual(await surface.evaluate(el => getComputedStyle(el).backgroundColor), background)
+  await activate(page, theme, settings)
+  await page.locator(`html.${initial}`).waitFor({ state: 'attached' })
+  await activate(page, more, settings)
+  assert.equal(await theme.isVisible(), false)
+}
+
 async function verify(browser, name, settings, navigationChecks = false) {
   const context = await browser.newContext(settings)
   try {
@@ -506,6 +526,7 @@ async function verify(browser, name, settings, navigationChecks = false) {
       await page.goto(origin + '/#lab')
       await verifyLaboratory(page, settings)
       await diagram(page).waitFor()
+      await verifyDockTheme(page, settings)
       const original = await geometry(page)
       const node = button(page, 'Traefik 역할 보기')
       await activate(page, node, settings)

@@ -2,14 +2,12 @@
 
 영원의 포트폴리오와 DevHub 작업실을 함께 개발하는 TypeScript 모노레포입니다.
 
-- [포트폴리오](https://youngwon.me) · 경력, 운영 중인 서비스, 대표 기술 글을 소개합니다. [앱 소스](apps/portfolio)
+- [포트폴리오](https://youngwon.me) · Youngwon과 운영 중인 서비스, 작업실 실험을 소개합니다. 경력과 대표 기술 글은 [소개](https://youngwon.me/ko/about)에 있습니다. [앱 소스](apps/portfolio)
 - [DevHub](https://devhub.youngwon.me) · 공개 작업 메모를 펼쳐 변경의 이유와 결과를 읽고, 실험 중인 도구를 둘러볼 수 있습니다. [앱 소스](apps/devhub)
 
-## 미리보기
+## 디자인
 
-[![포트폴리오 홈의 백엔드 엔지니어 소개와 경력 타임라인](assets/readme/portfolio.jpg)](https://youngwon.me)
-
-[![DevHub 작업실 홈의 이미지 CDN, 멱등성, 랭킹 작업 메모](assets/readme/devhub.jpg)](https://devhub.youngwon.me)
+[홈 디자인과 라우트별 적용 범위](DESIGN.md)
 
 ## 로컬 실행
 

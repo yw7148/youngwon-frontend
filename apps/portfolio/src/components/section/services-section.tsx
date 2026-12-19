@@ -13,7 +13,7 @@ export default function ServicesSection({
   return (
     <section id="services" aria-labelledby="services-title" className="scroll-mt-24 space-y-5">
       <div className="space-y-1.5">
-        <h2 id="services-title" className="text-2xl font-semibold sm:text-3xl">{labels.services}</h2>
+        <h2 id="services-title" className="section-heading">{labels.services}</h2>
         <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">{labels.servicesDescription}</p>
       </div>
       <div className="grid gap-4 md:grid-cols-3">

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { PortfolioShell } from "@/components/portfolio-shell";
 import { AccountActions } from "@/components/account-actions";
 import { localeCookieName } from "@/i18n/routing";
 import { getUserAuthConfig, type UserSession } from "@/lib/user-auth";
@@ -49,19 +50,21 @@ export default async function AccountPage({
     error && error !== "required" ? copy.failed : undefined;
 
   return (
-    <main lang={english ? "en" : "ko"} className="mx-auto max-w-lg space-y-5 px-6 py-16 font-sans">
-      <h1 className="text-2xl font-semibold tracking-tight">{copy.title}</h1>
-      {errorText && <p role="alert" className="text-muted-foreground">{errorText}</p>}
-      {unconfirmed && <p role="alert" className="text-muted-foreground">{copy.unconfirmed}</p>}
-      {loggedOut && <p role="status" className="text-muted-foreground">{copy.loggedOut}</p>}
-      {session && <p className="text-muted-foreground break-all">{session.email}</p>}
-      {config ? (
-        <AccountActions issuer={config.issuer} path="/account" signedIn={Boolean(session)} english={english}
-          unconfirmed={unconfirmed} showLogout={error === "denied" || error === "switch"} />
-      ) : <p className="text-muted-foreground">{copy.unavailable}</p>}
-      <Link href={english ? "/en" : "/ko"} prefetch={false} className="inline-block text-sm font-medium underline underline-offset-4">
-        {copy.home}
-      </Link>
-    </main>
+    <PortfolioShell locale={english ? "en" : "ko"} current="account">
+      <main id="main-content" className="status-page space-y-5" tabIndex={-1}>
+        <h1>{copy.title}</h1>
+        {errorText && <p role="alert" className="text-muted-foreground">{errorText}</p>}
+        {unconfirmed && <p role="alert" className="text-muted-foreground">{copy.unconfirmed}</p>}
+        {loggedOut && <p role="status" className="text-muted-foreground">{copy.loggedOut}</p>}
+        {session && <p className="text-muted-foreground break-all">{session.email}</p>}
+        {config ? (
+          <AccountActions issuer={config.issuer} path="/account" signedIn={Boolean(session)} english={english}
+            unconfirmed={unconfirmed} showLogout={error === "denied" || error === "switch"} />
+        ) : <p className="text-muted-foreground">{copy.unavailable}</p>}
+        <Link href={english ? "/en" : "/ko"} prefetch={false} className="status-return font-medium">
+          {copy.home}
+        </Link>
+      </main>
+    </PortfolioShell>
   );
 }

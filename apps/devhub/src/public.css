@@ -1,25 +1,21 @@
 @import "../../../packages/site-dock/dock.css";
 
 .public-shell {
-  --background: #f7f7f1;
-  --desk-ink: #283c33;
-  --desk-muted: #53655b;
-  --desk-line: #d9ded4;
-  --desk-dot: #ced6cd;
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --background: var(--yw-paper);
+  --desk-ink: var(--yw-ink);
+  --desk-muted: var(--yw-muted);
+  --desk-line: var(--yw-line);
+  --desk-dot: color-mix(in srgb, var(--yw-input) 55%, transparent);
+  --font-sans: var(--yw-sans);
   color: var(--desk-ink);
-  background: var(--background);
-  min-height: 100vh;
+  background-color: var(--background);
+  background-image: linear-gradient(transparent 42%, var(--background)), var(--yw-sky);
+  background-position: top;
+  background-size: 100% 260px;
+  background-repeat: no-repeat;
   min-height: 100svh;
   display: flex;
   flex-direction: column;
-}
-.dark .public-shell {
-  --background: #1c2420;
-  --desk-ink: #e7eee6;
-  --desk-muted: #aebbb1;
-  --desk-line: #3a473e;
-  --desk-dot: #354339;
 }
 .public-shell .skip-link {
   z-index: 100;
@@ -27,10 +23,9 @@
   background: var(--dock-text);
   color: var(--background);
 }
-.public-shell .dock-item:hover { text-decoration: none; }
 .home {
   width: min(1040px, calc(100% - 64px));
-  padding: 119px 0 36px;
+  padding: 35px 0 36px;
   flex: 1;
 }
 .desk-intro { margin-bottom: 24px; }
@@ -120,7 +115,7 @@
   box-shadow: 0 13px 28px -12px rgb(26 34 27 / 39%);
 }
 .note:focus-visible {
-  outline: 3px solid var(--dock-accent);
+  outline: 3px solid var(--yw-focus);
   outline-offset: 5px;
 }
 .note-title {
@@ -182,8 +177,8 @@
 .detail-close {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 8px;
   border: 1px solid var(--desk-line);
   border-radius: 50%;
@@ -220,7 +215,7 @@
 .detail-link:hover { background: var(--dock-surface-muted); text-decoration: underline; }
 .detail-link svg { width: 18px; height: 18px; flex: none; }
 @media (max-width: 760px) {
-  .home { width: min(560px, calc(100% - 40px)); padding: 40px 0 24px; }
+  .home { width: min(560px, calc(100% - 40px)); padding: 30px 0 24px; }
   .desk { display: flex; flex-direction: column; gap: 25px; padding: 25px 9px 30px; }
   .note-place { width: 100%; margin: 0; }
   .desk .note-place:nth-child(even) { width: 92%; align-self: end; }
@@ -228,7 +223,7 @@
   .note { transform: rotate(calc(var(--tilt) / 2)); }
   .desk-footer {
     width: min(560px, calc(100% - 40px));
-    padding: 0 0 calc(100px + env(safe-area-inset-bottom));
+    padding: 16px 0 max(24px, env(safe-area-inset-bottom));
     display: grid;
     gap: 5px;
   }
@@ -245,8 +240,7 @@
 .admin-shell {
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
-.admin-shell .site-header { top: calc(16px + env(safe-area-inset-top)); }
-.admin-shell .admin-gate { padding-top: calc(119px + env(safe-area-inset-top)); flex: 1; }
+.admin-shell .admin-gate { padding-top: 35px; flex: 1; }
 .admin-shell .login-card { background: var(--dock-surface); border-color: var(--desk-line); }
 .admin-shell .login-card p { color: var(--desk-muted); }
 .admin-shell .login-card input { background: var(--dock-surface); color: var(--desk-ink); }
@@ -259,6 +253,5 @@
 .login-card .admin-install p { margin: 0; }
 @media (display-mode: standalone) { .admin-install { display: none; } }
 @media (max-width: 760px) {
-  .admin-shell .site-header { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); }
-  .admin-shell .admin-gate { padding-top: calc(24px + env(safe-area-inset-top)); }
+  .admin-shell .admin-gate { padding-top: 24px; }
 }

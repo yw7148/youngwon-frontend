@@ -1,18 +1,11 @@
 # Portfolio Frontend
 
-Template-first portfolio frontend for Youngwon Kim.
+Youngwon Kim’s bilingual personal site. The home introduces Youngwon, links to
+Blog, DevHub and HIRO, and features one DevHub experiment.
 
-## Design Source
-
-This branch intentionally starts from a public/free OSS portfolio template instead
-of a custom design.
-
-- Template: `dillionverma/portfolio`
-- Source: https://github.com/dillionverma/portfolio
-- License: MIT
-- Notice: see `THIRD_PARTY_NOTICES.md`
-
-Paid templates or paid component packs are not used in this implementation.
+See the [design and route inventory](../../DESIGN.md),
+[shared navigation](../../packages/site-dock/README.md), and
+[third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Tech Stack
 
@@ -21,14 +14,14 @@ Paid templates or paid component packs are not used in this implementation.
 - TypeScript
 - Tailwind CSS v4
 - next-intl
-- Motion for React
+- Shared Youngwon tokens and navigation with DevHub
 - shadcn/ui-style primitives from the template
-- Magic UI public dock/fade/grid modules from the template
 
 ## Routes
 
-- `/en`
-- `/ko`
+- `/ko`, `/en` · Youngwon home
+- `/ko/about`, `/en/about` · career, services, technical writing, stack, and contact
+- `/ko/hiro`, `/en/hiro` · résumé review workspace
 - `/admin` (requires an administrator session)
 - `/account` (Google sign-in for portfolio users)
 
@@ -39,7 +32,7 @@ The root route redirects to `/ko` by default. English is available at `/en`.
 - Focus: Kotlin, Spring, backend architecture, infrastructure, performance, and
   AI/RAG service pipelines.
 - Do not add GraphQL, Apollo, or e-commerce API placeholder skills/content.
-- Home introduces experience by company, followed by operated services, selected
+- About introduces experience by company, followed by operated services, selected
   technical articles, the core stack, and contact information.
 - Content is maintained statically in `src/content/portfolio.ko.tsx` and
   `src/content/portfolio.en.tsx`; no backend or environment variables are needed.
@@ -152,7 +145,7 @@ npm run build
 
 ## DevHub navigation
 
-Set `PORTFOLIO_DEVHUB_URL` to the reachable HTTPS DevHub URL for the target
+Set `PORTFOLIO_DEVHUB_URL` to override the default public DevHub HTTPS URL for the target
 environment. The link is omitted when the variable is unset. For a preview
 use the dedicated DevHub preview URL; for production set
 `https://devhub.youngwon.me` only after DNS, TLS and the DevHub deployment

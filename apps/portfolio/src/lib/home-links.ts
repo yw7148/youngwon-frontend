@@ -23,3 +23,9 @@ export function formatServiceDestination(href: string, baseUrl: string): string 
 
   return `${url.hostname}${url.pathname}${url.search}`;
 }
+
+export function workshopUrl() {
+  const configured = process.env.PORTFOLIO_DEVHUB_URL?.trim();
+  return configured && URL.canParse(configured) && new URL(configured).protocol === "https:"
+    ? configured : HOME_SERVICE_LINKS.devhub;
+}
