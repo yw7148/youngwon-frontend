@@ -44,6 +44,20 @@
 .lab-review { --board: #dfe8ee; --grid: #d0dde5; --ink: #364e63; --stamp: #c5dff2; }
 .lab-browser { --board: #f1e4d9; --grid: #e6d8cd; --ink: #705540; --stamp: #f2e9db; }
 .lab-server-map { --board: #e9f0ff; --grid: #dae5fa; --ink: #283e78; }
+.lab-ethos { --board: #f4f2e8; --grid: #eeebdf; --ink: #254d3e; }
+.lab-ethos-cover {
+  position: relative;
+  height: 100%;
+  font: 700 1.05rem/1.25 'AppleMyungjo', Batang, Georgia, serif;
+  background:
+    radial-gradient(ellipse 53% 57% at 27% 38%, #a6c2a6 0%, transparent 100%),
+    radial-gradient(ellipse 49% 51% at 74% 31%, #dbc1aa 0%, transparent 100%),
+    radial-gradient(ellipse 52% 49% at 56% 74%, #afc8c8 0%, transparent 100%);
+}
+.lab-ethos-cover span { position: absolute; }
+.lab-ethos-cover span:nth-child(1) { top: 29%; left: 10%; }
+.lab-ethos-cover span:nth-child(2) { top: 20%; right: 7%; color: #70513d; font-size: .83rem; }
+.lab-ethos-cover span:nth-child(3) { bottom: 17%; left: 40%; color: #395e63; font-size: .88rem; }
 .lab-map-cover { display: block; width: 100%; height: 100%; }
 .lab-sketch { position: relative; width: 204px; height: 112px; margin-bottom: 11px; }
 .lab-slip { position: absolute; background: #fffdf1; border: 1.5px solid var(--ink); border-radius: 4px; box-shadow: 3px 4px 0 rgb(53 60 45 / 14%); }
