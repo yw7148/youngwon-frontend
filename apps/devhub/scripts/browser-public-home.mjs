@@ -127,6 +127,30 @@ async function verify(engine, device, viewport) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width)
     await page.evaluate(() => window.scrollTo(0, 0))
     await capture('posts')
+
+    fixture = { json: [
+      idea, resolved,
+      { ...idea, id: 'third', title: '세 번째 생각' },
+      { ...idea, id: 'fourth', title: '네 번째 생각' },
+    ] }
+    await refresh('focus')
+    await desk.getByRole('button', { name: /네 번째 생각/ }).waitFor()
+    const papers = await desk.getByRole('button').evaluateAll(buttons =>
+      buttons.map(button => button.getBoundingClientRect().toJSON()))
+    assert.equal(papers.length, 4)
+    for (const [index, paper] of papers.entries()) {
+      assert.ok(paper.left >= 0 && paper.right <= viewport.width)
+      for (const next of papers.slice(index + 1)) {
+        assert.ok(paper.right <= next.left || paper.bottom <= next.top, 'Notes stay separate and in reading order')
+      }
+    }
+    if (device === 'desktop') {
+      assert.ok(papers[1].top < papers[0].bottom && papers[3].top < papers[2].bottom)
+      assert.ok(papers[2].top > papers[1].bottom)
+    } else {
+      assert.ok(papers.slice(1).every((paper, i) => papers[i].bottom <= paper.top))
+    }
+    await capture('four-posts')
     await resolvedButton.click()
     assert.equal(await dialog.locator('.published-memo').textContent(), resolved.memo)
     assert.equal(await dialog.getByRole('link', { name: '공개 링크' }).getAttribute('href'), resolved.link)
