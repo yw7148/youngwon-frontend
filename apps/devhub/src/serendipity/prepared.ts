@@ -174,7 +174,9 @@ async function transact<T>(
 
 export function showNextPrepared(current: Trio | undefined, signal: AbortSignal, show: (card: PreparedCard) => void) {
   return transact(signal, (previous, tabLast) => {
-    const visible = current ? comboKey(current) : tabLast && previous.seen.includes(tabLast) ? tabLast : undefined
+    // Avoid the last tab-local card on reload, but never skip the shared cycle's final unseen card.
+    const lastUnseen = tabLast && previous.seen.length === byKey.size - 1 && !previous.seen.includes(tabLast)
+    const visible = current ? comboKey(current) : lastUnseen ? undefined : tabLast
     const next = recommendations.draw(previous, visible)
     return { progress: next.progress, value: byKey.get(next.key)! }
   }, show)

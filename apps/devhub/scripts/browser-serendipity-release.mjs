@@ -322,7 +322,7 @@ async function exerciseStorageRecovery(profile) {
   const byTitle = new Map(prepared.map(card => [card.title, preparedKey(card.words)]))
   const browser = await profile.engine.launch()
   try {
-    for (const scenario of ['unchanged', 'other-tab', 'expired', 'read-failure']) {
+    for (const scenario of ['initial-read-failure', 'unchanged', 'other-tab', 'expired', 'read-failure']) {
       const context = await browser.newContext({ ...profile.options, serviceWorkers: 'block' })
       try {
         let attempted = 0
@@ -333,6 +333,7 @@ async function exerciseStorageRecovery(profile) {
           const read = Storage.prototype.getItem
           const write = Storage.prototype.setItem
           window.sharedWrites = 0
+          window.failSharedRead = location.hash === '#blocked'
           Storage.prototype.getItem = function (name) {
             if (this === window.localStorage && name === key && window.failSharedRead) throw new DOMException('Read blocked', 'SecurityError')
             return read.call(this, name)
@@ -354,6 +355,23 @@ async function exerciseStorageRecovery(profile) {
         const title = async page => {
           await page.getByRole('button', { name: '이어가기', exact: true }).waitFor()
           return page.locator('.ser-idea h2').textContent()
+        }
+        if (scenario === 'initial-read-failure') {
+          const tab = await open('#blocked')
+          const shown = byTitle.get(await title(tab))
+          assert.equal(await tab.evaluate(() => window.sharedWrites), 0)
+          // Another tab has its own cycle. Only the tab-local last card is known here.
+          const other = [...byTitle.values()].find(key => key !== shown)
+          await tab.evaluate(({ key, other }) => {
+            localStorage.setItem(key, JSON.stringify({ seen: [other], recent: [], revision: 1, cycle: 0 }))
+            history.replaceState(history.state, '', location.pathname)
+          }, { key: historyKey, other })
+          await tab.reload()
+          const restored = byTitle.get(await title(tab))
+          assert.notEqual(restored, shown)
+          assert.deepEqual((await readShared(tab)).seen, [other, restored])
+          assert.equal(attempted, 0)
+          continue
         }
         const first = await open('')
         const a = byTitle.get(await title(first))
