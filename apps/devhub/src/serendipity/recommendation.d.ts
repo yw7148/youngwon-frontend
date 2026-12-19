@@ -6,4 +6,5 @@ export function createRecommendationDeck(cards: Array<{
 }>): {
   read(value: unknown): RecommendationProgress
   draw(history: unknown, current?: string, random?: () => number): { key: string; progress: RecommendationProgress }
+  visit(history: unknown, key: string): RecommendationProgress
 }

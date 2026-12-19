@@ -29,13 +29,17 @@ export function createRecommendationDeck(cards) {
     const { seen, recent, revision } = read(history)
     const keys = [...catalog.keys()]
     const last = recent.at(-1)
-    // Explicitly selected or restored cards also cannot repeat on the next draw.
-    const different = keys.filter(key => key !== current && key !== last)
-    const eligible = different.length ? different : keys.filter(key => key !== (current ?? last))
-    const available = eligible.length ? eligible : keys
     const used = new Set(seen)
-    const unseen = available.filter(key => !used.has(key))
-    let candidates = unseen.length ? unseen : available
+    const unseen = keys.filter(key => !used.has(key))
+    const visible = current ?? last
+    if (unseen.length === 1 && unseen[0] === visible) {
+      // The visible card can finish a cycle advanced by another tab or an older client.
+      return draw(visit(history, visible), current, random)
+    }
+    const available = unseen.length ? unseen : keys
+    const different = available.filter(key => key !== current && key !== last)
+    const eligible = available.filter(key => key !== (current ?? last))
+    let candidates = different.length ? different : eligible.length ? eligible : available
     const childScenes = candidates.filter(key => catalog.get(key).child)
     const otherScenes = candidates.filter(key => !catalog.get(key).child)
     if (childScenes.length && otherScenes.length) {
@@ -67,5 +71,15 @@ export function createRecommendationDeck(cards) {
     }
   }
 
-  return { read, draw }
+  function visit(history, key) {
+    const { seen, recent, revision } = read(history)
+    if (!catalog.has(key) || (seen.includes(key) && recent.at(-1) === key)) return { seen, recent, revision }
+    return {
+      seen: seen.includes(key) ? seen : [...seen, key],
+      recent: [...recent, key].slice(-recentLimit),
+      revision: revision + 1,
+    }
+  }
+
+  return { read, draw, visit }
 }

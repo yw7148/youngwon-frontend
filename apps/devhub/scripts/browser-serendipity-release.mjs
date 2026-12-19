@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { chromium, devices, webkit } from 'playwright'
 import { build, preview } from 'vite'
 import prepared from '../src/serendipity/prepared-ideas.json' with { type: 'json' }
-import { archiveModel } from '../src/serendipity/prepared-format.js'
+import { archiveModel, preparedKey } from '../src/serendipity/prepared-format.js'
 
 const ideasPath = '/api/devhub/lab/serendipity/ideas'
 let allowedOrigin
@@ -86,7 +86,7 @@ async function exercise(profile, optedIn) {
       await page.addInitScript(() => {
         const write = Storage.prototype.setItem
         Storage.prototype.setItem = function (key, value) {
-          if (this === window.localStorage && key === 'devhub.serendipity.prepared.v2') {
+          if (this === window.localStorage && key === 'devhub.serendipity.prepared.v3') {
             throw new DOMException('Storage unavailable', 'QuotaExceededError')
           }
           write.call(this, key, value)
@@ -135,8 +135,8 @@ async function exercise(profile, optedIn) {
       }
       assert.equal(seen.size, count + 1)
       if (profile.engine === webkit) {
-        assert.ok(await page.evaluate(() => sessionStorage.getItem('devhub.serendipity.prepared.v2')
-          && !localStorage.getItem('devhub.serendipity.prepared.v2')))
+        assert.ok(await page.evaluate(() => sessionStorage.getItem('devhub.serendipity.prepared.v3')
+          && !localStorage.getItem('devhub.serendipity.prepared.v3')))
       } else if (prepared.length > seen.size) {
         const revisited = await context.newPage()
         try {
@@ -221,6 +221,102 @@ async function exercise(profile, optedIn) {
   } finally { await browser.close() }
 }
 
+async function exerciseSharedHistory(profile) {
+  const historyKey = 'devhub.serendipity.prepared.v3'
+  const browser = await profile.engine.launch()
+  try {
+    const context = await browser.newContext({ ...profile.options, serviceWorkers: 'block' })
+    let attempted = 0
+    await context.route('**' + ideasPath, route => { attempted++; return route.abort() })
+    await context.route('**/api/serendipity-trends', route => route.fulfill({ json: { sources: [] } }))
+    await context.route('**/__serendipity-lock-test', route => route.fulfill({ contentType: 'text/html', body: '<title>Lock test</title>' }))
+    const gate = await context.newPage()
+    await gate.goto(allowedOrigin + '/__serendipity-lock-test')
+    await gate.evaluate(item => localStorage.setItem('devhub.serendipity.shelf.v1', JSON.stringify([item])), storedStart)
+    const seeded = prepared.at(-1)
+    await gate.evaluate(key => localStorage.setItem('devhub.serendipity.prepared.v2',
+      JSON.stringify({ seen: [key, 'retired'], recent: [key, 'retired'], revision: 7 })), preparedKey(seeded.words))
+    const hold = () => gate.evaluate(key => new Promise((resolve, reject) => {
+      navigator.locks.request(key, () => new Promise(release => {
+        window.releaseTestLock = release
+        resolve()
+      })).catch(reject)
+    }), historyKey)
+    const release = () => gate.evaluate(() => window.releaseTestLock())
+    const read = () => gate.evaluate(key => JSON.parse(localStorage.getItem(key)), historyKey)
+    async function open() {
+      const page = await context.newPage()
+      await page.goto(allowedOrigin + '/lab/serendipity')
+      return page
+    }
+    async function title(page) {
+      await page.getByRole('button', { name: '이어가기', exact: true }).waitFor()
+      return page.locator('.ser-idea h2').textContent()
+    }
+    await hold()
+    const [first, second, closing] = await Promise.all([open(), open(), open()])
+    await Promise.all([first, second, closing].map(page => page.getByText('아이디어를 열고 있어요.').waitFor()))
+    assert.equal(await read(), null)
+    await closing.close()
+    await release()
+    const titles = await Promise.all([title(first), title(second)])
+    assert.equal(new Set(titles).size, 2)
+    assert.ok(!titles.includes(seeded.title))
+    assert.equal((await read()).revision, 9)
+    assert.equal((await read()).seen.length, 3)
+
+    await hold()
+    const shuffle = page => page.getByRole('button', { name: '다시 섞기', exact: true })
+    await Promise.all([first, second].map(page => shuffle(page).evaluate(element => {
+      element.click()
+      element.click()
+    })))
+    assert.equal((await read()).revision, 9)
+    await release()
+    await Promise.all([first, second].map((page, index) => page.waitForFunction(
+      before => document.querySelector('.ser-idea h2')?.textContent !== before, titles[index],
+    )))
+    titles.push(...await Promise.all([title(first), title(second)]))
+    assert.equal(new Set(titles).size, 4)
+    assert.equal((await read()).revision, 11)
+    await second.close()
+    const revisit = await open()
+    assert.ok(!titles.includes(await title(revisit)))
+    assert.equal((await read()).seen.length, 6)
+
+    // A shelf visit completes the still-open cycle before a normal shuffle.
+    const last = preparedKey(start.words)
+    const before = prepared.map(card => preparedKey(card.words)).filter(key => key !== last)
+    await gate.evaluate(({ key, seen }) => localStorage.setItem(key, JSON.stringify({ seen, recent: seen.slice(-2), revision: 20 })),
+      { key: historyKey, seen: before })
+    async function restoreLast() {
+      await first.getByRole('button', { name: '보관함 열기', exact: true }).click()
+      await first.getByRole('dialog').getByText(start.title, { exact: true }).click()
+    }
+    await restoreLast()
+    await first.getByRole('heading', { name: start.title, exact: true }).waitFor()
+    assert.deepEqual((await read()).seen, [...before, last])
+    assert.equal((await read()).revision, 21)
+    await restoreLast()
+    await gate.evaluate(key => navigator.locks.request(key, () => {}), historyKey)
+    assert.equal((await read()).revision, 21)
+    await shuffle(first).click()
+    await first.waitForFunction(before => document.querySelector('.ser-idea h2')?.textContent !== before, start.title)
+    assert.equal((await read()).seen.length, 1)
+    const shared = await read()
+    const fallback = await context.newPage()
+    await fallback.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
+    await fallback.goto(allowedOrigin + '/lab/serendipity')
+    const fallbackFirst = await title(fallback)
+    await fallback.reload()
+    assert.notEqual(await title(fallback), fallbackFirst)
+    assert.equal(await fallback.evaluate(key => JSON.parse(sessionStorage.getItem(key)).seen.length, historyKey), shared.seen.length + 2)
+    assert.deepEqual(await read(), shared)
+    assert.equal(attempted, 0)
+    console.log(profile.label + ' · parallel first draws, queued close, rapid shuffle, revisit and final shelf visit passed')
+  } finally { await browser.close() }
+}
+
 try {
   for (const optedIn of [false, true]) {
     const config = {
@@ -246,6 +342,7 @@ try {
         if (!optedIn) {
           assert.equal(preflights, beforePreflights)
           console.log(profile.label + ' · unconfigured Gateway without CORS · generation preflights 0')
+          await exerciseSharedHistory(profile)
         }
       }
     } finally { await app.close() }

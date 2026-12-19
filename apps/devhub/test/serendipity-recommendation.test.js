@@ -54,6 +54,20 @@ test('keeps surviving history after a library change and avoids repeating an exp
   assert.equal(next.progress.revision, 6)
 })
 
+test('a restored last unseen card completes one cycle before the next draw', () => {
+  const entries = ['a', 'b', 'z'].map(key => ({ key, words: [key], categories: [], title: '', description: '' }))
+  const deck = createRecommendationDeck(entries)
+  const history = { seen: ['a', 'b'], recent: ['a', 'b'], revision: 2 }
+  const restored = deck.visit(history, 'z')
+  assert.deepEqual(restored, { seen: ['a', 'b', 'z'], recent: ['a', 'b', 'z'], revision: 3 })
+  assert.deepEqual(deck.visit(restored, 'z'), restored)
+  const next = deck.draw(restored, 'z', () => 0)
+  assert.notEqual(next.key, 'z')
+  assert.deepEqual(next.progress.seen, [next.key])
+  assert.equal(next.progress.revision, 4)
+  assert.deepEqual(deck.draw(history, 'z', () => 0), next)
+})
+
 test('separates recent words, categories and similar scene descriptions', () => {
   const make = (key, words, categories, description) => ({ key, words, categories, title: '', description })
   const deck = createRecommendationDeck([

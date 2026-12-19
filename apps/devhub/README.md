@@ -395,6 +395,10 @@ The first card and shuffles with no pinned words draw from the bundled library
 without replacement until the current cycle is exhausted. The browser stores
 progress by keyword combination, so a reload or later visit can continue the
 cycle. Recent terms, categories, and scene vocabulary influence the order.
+Opening a prepared card from the shelf or through direct selection counts it once
+in the current cycle. Web Locks coordinate first draws and shuffles across tabs
+that share local storage. Where locks or shared storage are unavailable, a
+tab keeps its own progress in session storage or memory.
 Feed refreshes update suggestions and keep the selected card and its source
 links intact. Readers can open source details for the original links and feed
 timestamps. Supplementary terms from the library also appear in keyword search.

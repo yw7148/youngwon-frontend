@@ -105,7 +105,7 @@ try {
     const selected = prepared.find(entry => entry.title === title)
     assert.ok(selected)
     await page.evaluate(({ selectedKey, keys }) => {
-      const key = 'devhub.serendipity.prepared.v2'
+      const key = 'devhub.serendipity.prepared.v3'
       const previous = JSON.parse(localStorage.getItem(key) ?? '{}')
       localStorage.setItem(key, JSON.stringify({
         seen: keys.filter(candidate => candidate !== selectedKey), recent: [],
@@ -113,7 +113,7 @@ try {
       }))
     }, { selectedKey: preparedKey(selected.words), keys: prepared.map(entry => preparedKey(entry.words)) })
     await button('다시 섞기').click()
-    assert.equal(await heading.textContent(), title)
+    await idea.getByRole('heading', { name: title, exact: true }).waitFor()
   }
   async function searchAndReplace(keyword, index) {
     await button('키워드 찾기').click()
@@ -124,10 +124,14 @@ try {
 
   await page.goto(url)
   await idea.locator('.ser-meta .ser-next').waitFor()
+  // The development entry wraps the app in React StrictMode.
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('devhub.serendipity.prepared.v3')).revision), 1)
   const first = await cardSnapshot()
   const titles = new Set([first.title])
   for (let index = 0; index < 10; index++) {
+    const before = await heading.textContent()
     await button('다시 섞기').click()
+    await page.waitForFunction(title => document.querySelector('.ser-idea h2')?.textContent !== title, before)
     titles.add(await heading.textContent())
   }
   assert.equal(titles.size, 11)
@@ -378,7 +382,10 @@ try {
   const limit = page.getByLabel('새 아이디어 생성 제한')
   await limit.getByText(/남은 시간 31일 0초/).waitFor()
   assert.equal(await limit.locator('time').getAttribute('datetime'), new Date(+serverTime + 1000 * monthSeconds).toISOString())
-  assert.match(await limit.locator('time').getAttribute('title'), /한국 시간/)
+  assert.ok(await limit.locator('time').isVisible())
+  assert.match(await limit.locator('time').textContent(), /12:04:05/)
+  assert.match(await limit.locator('time').textContent(), /한국 시간/)
+  assert.equal(await limit.getByText(/남은 시간/).getAttribute('aria-live'), 'off')
   assert.equal(await button('다시 시도').isDisabled(), true)
   assert.equal(calls.length, 11)
 

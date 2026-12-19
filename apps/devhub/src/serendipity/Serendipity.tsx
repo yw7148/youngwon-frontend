@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, Bookmark, CircleHelp, Pin, Search, Shuffle, Sparkles, Undo2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { Bloom, Doodle, IdeaArt } from './Artwork'
 import {
   cachedIdea, getIdeaRetryAt, getTrends, ideaGenerationEnabled, IdeaRequestError, ideaUnavailableMessage,
@@ -10,7 +11,7 @@ import {
   type Keyword, type Trio,
 } from './keywords'
 import { CardSources, ContinuePanel, Finder, ReplacePanel, Shelf, SourcePanel, type Panel, type Saved } from './Panels'
-import { drawPrepared, preparedIdea, rememberPrepared } from './prepared'
+import { preparedIdea, showNextPrepared, showVisitedPrepared, type PreparedCard } from './prepared'
 import './serendipity.css'
 
 const storageKey = 'devhub.serendipity.shelf.v1'
@@ -62,16 +63,45 @@ function remainingTime(seconds: number) {
 }
 
 export function Serendipity() {
-  const [first] = useState(() => drawPrepared())
-  const [board, setBoard] = useState<Board>(() => {
-    const { card } = first
-    return { selection: { ...card, locks: [false, false, false], cloud: generalCloud(card.words) }, entry: 0, recent: [], round: 0 }
-  })
+  const [first, setFirst] = useState<PreparedCard | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let controller: AbortController
+    let shown = false
+    function start() {
+      if (shown || (controller && !controller.signal.aborted)) return
+      controller = new AbortController()
+      const { signal } = controller
+      void showNextPrepared(undefined, signal, card => {
+        flushSync(() => setFirst(card))
+        shown = true
+      }).catch(() => { if (!signal.aborted) setFailed(true) })
+    }
+    function cancel() { controller?.abort() }
+    start()
+    window.addEventListener('pagehide', cancel)
+    window.addEventListener('pageshow', start)
+    return () => {
+      cancel()
+      window.removeEventListener('pagehide', cancel)
+      window.removeEventListener('pageshow', start)
+    }
+  }, [])
+  return first ? <SerendipityBoard first={first} /> : <main id="main" className="serendipity" aria-busy={!failed}>
+    <p role="status">{failed ? '아이디어를 열지 못했어요. 페이지를 다시 열어 주세요.' : '아이디어를 열고 있어요.'}</p>
+  </main>
+}
+
+function SerendipityBoard({ first }: { first: PreparedCard }) {
+  const [board, setBoard] = useState<Board>(() => ({
+    selection: { ...first, locks: [false, false, false], cloud: generalCloud(first.words) }, entry: 0, recent: [], round: 0,
+  }))
   const snapshots = useRef(new Map<number, Selection>([[0, board.selection]]))
   const activeEntry = useRef(0)
   const entryCount = useRef(0)
   const historySession = useRef(crypto.randomUUID())
   const request = useRef<AbortController | null>(null)
+  const recommendation = useRef<AbortController | null>(null)
   const [feeds, setFeeds] = useState(() => [emptyFeed('github'), emptyFeed('geeknews')])
   const [feedsLoading, setFeedsLoading] = useState(true)
   const [sourceClock, setSourceClock] = useState(Date.now)
@@ -137,6 +167,8 @@ export function Serendipity() {
       if (event.state?.serendipity !== historySession.current) return
       const snapshot = snapshots.current.get(event.state.entry)
       if (!snapshot) return
+      recommendation.current?.abort()
+      recommendation.current = null
       request.current?.abort()
       activeEntry.current = event.state.entry
       const idea = snapshot.idea ?? cachedIdea(snapshot.words)
@@ -150,6 +182,8 @@ export function Serendipity() {
       setRetryClock(Date.now())
     }
     function cancelOnLeave() {
+      recommendation.current?.abort()
+      recommendation.current = null
       request.current?.abort()
       const snapshot = snapshots.current.get(activeEntry.current)
       if (snapshot?.pending) {
@@ -161,15 +195,13 @@ export function Serendipity() {
     window.addEventListener('popstate', restore)
     window.addEventListener('pagehide', cancelOnLeave)
     return () => {
+      recommendation.current?.abort()
+      recommendation.current = null
       request.current?.abort()
       window.removeEventListener('pagehide', cancelOnLeave)
       window.removeEventListener('popstate', restore)
     }
   }, [])
-
-  useEffect(() => {
-    rememberPrepared(first.progress)
-  }, [first])
 
   useEffect(() => {
     if (!retryAt) return
@@ -255,7 +287,7 @@ export function Serendipity() {
     controller.signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true })
   }
 
-  function commit(next: Selection, create = false) {
+  function applySelection(next: Selection, create = false) {
     const parent = activeEntry.current
     const previous = snapshots.current.get(parent)!
     const key = comboKey(next.words)
@@ -281,11 +313,41 @@ export function Serendipity() {
     if (create && !sameCombination && !idea && !(attempts.current ??= readAttempts()).has(key)) generate(selection.words, true)
   }
 
+  function cancelRecommendation() {
+    recommendation.current?.abort()
+    recommendation.current = null
+  }
+
+  function queueRecommendation(action: (signal: AbortSignal) => Promise<void>) {
+    const controller = new AbortController()
+    recommendation.current = controller
+    void action(controller.signal).catch(() => {
+      if (!controller.signal.aborted) setNotice('아이디어를 열지 못했어요. 다시 선택해 주세요.')
+    }).finally(() => {
+      if (recommendation.current === controller) recommendation.current = null
+    })
+  }
+
+  function commit(next: Selection, create = false) {
+    cancelRecommendation()
+    const previous = snapshots.current.get(activeEntry.current)!
+    const prepared = preparedIdea(next.words)
+    const retained = next.idea ?? (create && comboKey(previous.words) === comboKey(next.words) ? previous.idea : undefined)
+    if (prepared && (!retained || (retained.title === prepared.title && retained.description === prepared.description))) {
+      queueRecommendation(signal => showVisitedPrepared(next.words, signal, () => {
+        flushSync(() => applySelection(next, create))
+      }))
+      return
+    }
+    applySelection(next, create)
+  }
+
   function shuffle() {
+    if (recommendation.current) return
     if (!locks.some(Boolean)) {
-      const { card, progress } = drawPrepared(words)
-      rememberPrepared(progress)
-      commit({ ...card, locks, cloud: generalCloud(card.words, cloud) })
+      queueRecommendation(signal => showNextPrepared(words, signal, card => {
+        flushSync(() => applySelection({ ...card, locks, cloud: generalCloud(card.words, cloud) }))
+      }))
       return
     }
     const next = autoTrio(words, locks, [...board.recent, words], feeds, round + 1)
@@ -293,6 +355,7 @@ export function Serendipity() {
   }
 
   function toggleLock(index: number) {
+    cancelRecommendation()
     updateSelection(current => {
       const next = [...current.locks] as Trio<boolean>
       next[index] = !next[index]
@@ -389,9 +452,8 @@ export function Serendipity() {
           onClick={shuffle}><Shuffle size={19} aria-hidden="true" /> 다시 섞기</button>
       </div>
       {retrySeconds > 0 && <p className="ser-limit" aria-label="새 아이디어 생성 제한">
-        <time dateTime={new Date(retryAt).toISOString()} title={retryFormat.format(retryAt) + ' 한국 시간'} aria-live="off">
-          남은 시간 {remainingTime(retrySeconds)}.
-        </time> {shuffleHint}
+        <time dateTime={new Date(retryAt).toISOString()}>{retryFormat.format(retryAt)} 한국 시간</time> 이후 다시 시도할 수 있어요.
+        <span aria-live="off"> 남은 시간 {remainingTime(retrySeconds)}.</span> {shuffleHint}
       </p>}
 
       <section className="ser-idea" aria-live="polite" aria-label="아이디어">
