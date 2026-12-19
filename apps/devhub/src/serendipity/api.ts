@@ -1,5 +1,5 @@
 import { comboKey, readFeeds, readSavedWord, type Keyword, type Trio } from './keywords'
-import { archiveModel, isTimestamp, preparationModel } from './prepared-format.js'
+import { archiveModel, isTimestamp, preparationModel, type EditorialBatch } from './prepared-format.js'
 
 const gateway = import.meta.env.VITE_DEVHUB_SERENDIPITY_GATEWAY_ORIGIN
   || import.meta.env.VITE_DEVHUB_API_ORIGIN
@@ -8,10 +8,11 @@ const generationSetting = import.meta.env.VITE_DEVHUB_SERENDIPITY_GENERATION_ENA
 const loopbackGateway = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\/?$/.test(gateway)
 export const ideaGenerationEnabled = generationSetting === 'true'
   || (!generationSetting && import.meta.env.DEV && loopbackGateway)
-export const ideaUnavailableMessage = '새 조합 생성은 지금 이용할 수 없어요. 준비한 아이디어를 둘러보거나 보관함에서 다시 열어 보세요.'
+export const ideaUnavailableMessage = '이 조합에는 아이디어가 없어요. 고정을 풀고 다시 섞거나 보관함을 열어 보세요.'
 
 export type Idea = {
-  title: string; description: string; model: string; origin?: 'archive' | 'local'; generatedAt?: string; edited?: true; sources?: Keyword[]
+  title: string; description: string; model?: string; origin?: 'archive' | 'local' | 'editorial'
+  batch?: EditorialBatch; generatedAt?: string; edited?: true; sources?: Keyword[]
 }
 
 export class IdeaRequestError extends Error {
@@ -26,13 +27,19 @@ export class IdeaRequestError extends Error {
 }
 
 export function readIdea(input: unknown, fromShelf = false): Idea | null {
-  if (!input || typeof input !== 'object' || !('title' in input) || !('description' in input) || !('model' in input)) return null
-  const { title, description, model } = input
+  if (!input || typeof input !== 'object' || !('title' in input) || !('description' in input)) return null
+  const { title, description } = input
   if (typeof title !== 'string' || !title.trim() || title.length > 100
     || typeof description !== 'string' || !description.trim() || description.length > 500
-    || typeof model !== 'string' || !model.trim() || model.length > 120
     || !/[가-힣]/.test(title) || !/[가-힣]/.test(description)) return null
-  const idea: Idea = { title: title.trim(), description: description.trim(), model: model.trim() }
+  const idea: Idea = { title: title.trim(), description: description.trim() }
+  if (fromShelf && 'origin' in input && input.origin === 'editorial'
+    && 'batch' in input && (input.batch === 'a' || input.batch === 'b')) {
+    return { ...idea, origin: 'editorial', batch: input.batch }
+  }
+  const model = 'model' in input ? input.model : undefined
+  if (typeof model !== 'string' || !model.trim() || model.length > 120) return null
+  idea.model = model.trim()
   if (fromShelf && 'sources' in input && Array.isArray(input.sources)) {
     const sources = input.sources.slice(0, 3).map(readSavedWord).filter((word): word is Keyword => Boolean(word?.source))
     if (sources.length) idea.sources = sources

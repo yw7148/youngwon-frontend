@@ -4,42 +4,62 @@ import { canReplace, categories, feedInfo, selectableWords, sameWord, type Feed,
 import type { Idea } from './api'
 
 export type Saved = { words: Trio; idea: Idea }
-export type Panel = { kind: 'finder' | 'sources' | 'shelf' | 'help' | 'continue' } | { kind: 'replace'; keyword: Keyword }
+export type Panel = { kind: 'finder' | 'sources' | 'card-sources' | 'shelf' | 'help' | 'continue' } | { kind: 'replace'; keyword: Keyword }
 
 export function sourceName(word: Keyword) {
   return word.source?.feed ? feedInfo[word.source.feed].label : '공개 작업'
 }
 
-export function SourceLink({ word, compact = false, now = 0 }: { word: Keyword; compact?: boolean; now?: number }) {
+function SourceLink({ word, observed = false, now = 0 }: { word: Keyword; observed?: boolean; now?: number }) {
   if (!word.source) return null
-  const observed = word.source.observedAt
-  const old = observed && now - Date.parse(observed) > 24 * 60 * 60_000
+  const timestamp = word.source.observedAt
+  const old = timestamp && now - Date.parse(timestamp) > 24 * 60 * 60_000
   return <a href={word.source.url} target="_blank" rel="noopener noreferrer" title={word.source.title}>
-    {compact ? `${sourceName(word)} · ${word.label}` : word.source.title}
-    {compact && observed && <> · {old ? '과거 표본 ' : ''}<time dateTime={observed}>
-      {new Date(observed).toLocaleDateString('ko-KR')}
+    {word.source.title}
+    {observed && timestamp && <> · {old ? '과거 표본 ' : ''}<time dateTime={timestamp}>
+      {new Date(timestamp).toLocaleDateString('ko-KR')}
     </time></>} <ArrowDownRight size={13} aria-hidden="true" />
   </a>
+}
+
+export function CardSources({ selected, original, now }: { selected: Keyword[]; original: Keyword[]; now: number }) {
+  return <div className="ser-source-list">
+    {[
+      { title: '선택한 단어 출처', words: selected },
+      { title: '아이디어 원래 출처', words: original },
+    ].filter(section => section.words.length > 0).map(({ title, words }) => <section key={title} aria-label={title}>
+      <h3>{title}</h3>
+      <ul>{words.map(word => <li key={word.label}><small>{sourceName(word)} · {word.label}</small>
+        <SourceLink word={word} observed now={now} />
+      </li>)}</ul>
+    </section>)}
+  </div>
 }
 
 export function SourcePanel({ feeds, loading, select }: { feeds: Feed[]; loading: boolean; select: (word: Keyword) => void }) {
   return <div className="ser-source-list">
     {loading && <p role="status">실제 목록을 불러오는 중이에요.</p>}
     {feeds.map(feed => <section key={feed.id} aria-label={feedInfo[feed.id].label}>
-      <h3><a href={feedInfo[feed.id].url} target="_blank" rel="noopener noreferrer">{feedInfo[feed.id].label}</a></h3>
-      <p>{feed.status === 'fresh' ? '갱신됨' : feed.status === 'stale' ? '연결 지연 · 마지막 성공 목록' : '현재 목록을 불러올 수 없어요.'}
-        {feed.updatedAt && <> · <time dateTime={feed.updatedAt}>{new Date(feed.updatedAt).toLocaleString('ko-KR')}</time></>}</p>
+      <h3>{feedInfo[feed.id].label}</h3>
+      {feed.status !== 'fresh' && <p>{feed.status === 'stale' ? '마지막으로 받은 목록이에요.' : '현재 목록을 불러올 수 없어요.'}</p>}
       <ul>{feed.words.map(word => <li key={word.label}>
         <button type="button" className="ser-term" onClick={() => select(word)}>{word.label}</button>
-        <SourceLink word={word} />
       </li>)}</ul>
+      <details>
+        <summary>출처 보기</summary>
+        <p><a href={feedInfo[feed.id].url} target="_blank" rel="noopener noreferrer">{feedInfo[feed.id].label} 목록</a>
+          {feed.updatedAt && <> · <time dateTime={feed.updatedAt}>{new Date(feed.updatedAt).toLocaleString('ko-KR')}</time></>}</p>
+        <ul>{feed.words.map(word => <li key={word.label}><SourceLink word={word} /></li>)}</ul>
+      </details>
     </section>)}
     <section aria-label="공개 작업">
       <h3>공개 작업</h3>
       <ul>{workWords.map(word => <li key={word.label}>
         <button type="button" className="ser-term" onClick={() => select(word)}>{word.label}</button>
-        <SourceLink word={word} />
       </li>)}</ul>
+      <details><summary>출처 보기</summary>
+        <ul>{workWords.map(word => <li key={word.label}><SourceLink word={word} /></li>)}</ul>
+      </details>
     </section>
   </div>
 }
@@ -87,7 +107,7 @@ export function ReplacePanel({ keyword, words, locks, replace }: { keyword: Keyw
   const selected = !words.some((_, index) => canReplace(words, index, keyword))
   return <>
     <p>{selected ? `‘${keyword.label}’은 이미 선택했어요.` : `‘${keyword.label}’로 바꿀 스티커를 골라요.`}</p>
-    <SourceLink word={keyword} />
+    {keyword.source && <details><summary>출처 보기</summary><SourceLink word={keyword} /></details>}
     {!selected && <div className="ser-replace">
       {words.map((word, index) => <button key={word.label} type="button"
         disabled={!canReplace(words, index, keyword)} onClick={() => replace(index)}>
@@ -114,8 +134,8 @@ export function ContinuePanel({ words, idea }: { words: Trio; idea: Idea }) {
   const [copyStatus, setCopyStatus] = useState('')
   const text = `다음 키워드를 연결한 아이디어를 함께 발전시켜 줘.\n\n키워드: ${words.map(word => word.label).join(' × ')}\n제목: ${idea.title}\n사용 장면: ${idea.description}\n\n이 아이디어를 가장 먼저 써 볼 사람과 그 사람이 겪는 문제를 구체화하고, 작게 시험할 방법을 제안해 줘.`
   return <>
-    <p>이 문장을 복사해 원하는 AI 대화에 붙여 넣으세요.</p>
-    <textarea aria-label="AI 대화 시작 문장" readOnly value={text} rows={7} />
+    <p>문장을 복사해서 이어갈 대화에 붙여 넣으세요.</p>
+    <textarea aria-label="대화 시작 문장" readOnly value={text} rows={7} />
     <button className="ser-shuffle" type="button" onClick={async () => {
       try { await navigator.clipboard.writeText(text); setCopyStatus('대화 문장을 복사했어요.') }
       catch { setCopyStatus('문장을 선택해 직접 복사해 주세요.') }

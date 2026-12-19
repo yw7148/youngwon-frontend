@@ -66,7 +66,8 @@ const browsers = [
 async function exercise(profile, optedIn) {
   const browser = await profile.engine.launch()
   try {
-    const page = await browser.newPage({ ...profile.options, serviceWorkers: 'block' })
+    const context = await browser.newContext({ ...profile.options, serviceWorkers: 'block' })
+    const page = await context.newPage()
     let browserPosts = 0
     await page.route('**' + ideasPath, route => {
       if (route.request().method() === 'POST') browserPosts++
@@ -81,9 +82,20 @@ async function exercise(profile, optedIn) {
       const key = 'devhub.serendipity.shelf.v1'
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify([item]))
     }, storedStart)
+    if (!optedIn && profile.engine === webkit) {
+      await page.addInitScript(() => {
+        const write = Storage.prototype.setItem
+        Storage.prototype.setItem = function (key, value) {
+          if (this === window.localStorage && key === 'devhub.serendipity.prepared.v2') {
+            throw new DOMException('Storage unavailable', 'QuotaExceededError')
+          }
+          write.call(this, key, value)
+        }
+      })
+    }
 
     const button = name => page.getByRole('button', { name, exact: true })
-    const card = page.getByRole('region', { name: '생성된 아이디어' })
+    const card = page.getByRole('region', { name: '아이디어' })
     const heading = name => card.getByRole('heading', { name, exact: true })
     const dialog = page.getByRole('dialog')
     async function restore(title) {
@@ -99,16 +111,70 @@ async function exercise(profile, optedIn) {
     }
 
     await page.goto(allowedOrigin + '/lab/serendipity')
-    await card.locator('.ser-meta small').waitFor()
+    await card.locator('.ser-meta .ser-next').waitFor()
     if (!optedIn) {
-      const first = await card.locator('h2').textContent()
-      await button('다시 섞기').click()
-      await page.waitForFunction(title => document.querySelector('.ser-idea h2')?.textContent !== title, first)
+      async function shuffleTitle() {
+        const before = await card.locator('h2').textContent()
+        await button('다시 섞기').click()
+        await page.waitForFunction(title => document.querySelector('.ser-idea h2')?.textContent !== title, before)
+        return card.locator('h2').textContent()
+      }
+      const seen = new Set([await card.locator('h2').textContent()])
+      const count = Math.min(30, prepared.length - 1)
+      for (let index = 0; index < count; index++) {
+        if (index === 14) await page.reload()
+        else if (index === 22) {
+          await page.goto('about:blank')
+          await page.goto(allowedOrigin + '/lab/serendipity')
+        } else {
+          seen.add(await shuffleTitle())
+          continue
+        }
+        await card.locator('.ser-meta .ser-next').waitFor()
+        seen.add(await card.locator('h2').textContent())
+      }
+      assert.equal(seen.size, count + 1)
+      if (profile.engine === webkit) {
+        assert.ok(await page.evaluate(() => sessionStorage.getItem('devhub.serendipity.prepared.v2')
+          && !localStorage.getItem('devhub.serendipity.prepared.v2')))
+      } else if (prepared.length > seen.size) {
+        const revisited = await context.newPage()
+        try {
+          await revisited.route('**/api/serendipity-trends', route => route.fulfill({ json: { sources: [] } }))
+          await revisited.route('**' + ideasPath, route => {
+            if (route.request().method() === 'POST') browserPosts++
+            return route.abort()
+          })
+          await revisited.goto(allowedOrigin + '/lab/serendipity')
+          const cardTitle = revisited.locator('.ser-idea h2')
+          await revisited.locator('.ser-meta .ser-next').waitFor()
+          assert.ok(!seen.has(await cardTitle.textContent()))
+        } finally { await revisited.close() }
+      }
+      if (prepared.some(entry => entry.origin === 'editorial')) {
+        const editorialTitles = new Set(prepared.filter(entry => entry.origin === 'editorial').map(entry => entry.title))
+        let title = await card.locator('h2').textContent()
+        for (let index = 0; index <= prepared.length - editorialTitles.size && !editorialTitles.has(title); index++) {
+          title = await shuffleTitle()
+        }
+        assert.ok(editorialTitles.has(title))
+        await button('아이디어 보관').click()
+        await page.reload()
+        await restore(title)
+        assert.ok(await page.evaluate(expected => JSON.parse(localStorage.getItem('devhub.serendipity.shelf.v1'))
+          .some(item => item.idea.title === expected && item.idea.origin === 'editorial' && ['a', 'b'].includes(item.idea.batch)), title))
+        assert.doesNotMatch(await card.textContent(), /editorial|등록 원고/)
+      }
       await page.getByRole('button', { name: /트렌드.*공개 작업/ }).click()
       for (const feed of feeds) {
-        const source = dialog.getByRole('link', { name: feed.title })
+        const section = dialog.getByRole('region', { name: feed.id === 'github' ? 'GitHub Trending' : 'GeekNews', exact: true })
+        const source = section.getByRole('link', { name: feed.title })
+        assert.equal(await source.isVisible(), false)
+        assert.equal(await section.locator('time').isVisible(), false)
+        await section.getByText('출처 보기', { exact: true }).click()
         await source.waitFor()
         assert.equal(await source.getAttribute('href'), feed.url)
+        assert.ok(await section.locator('time').isVisible())
       }
       await button('닫기').click()
     }
@@ -118,19 +184,19 @@ async function exercise(profile, optedIn) {
     await replace('공기계', 1)
     await heading(reused.title).waitFor()
     assert.equal(await button('커플 고정').getAttribute('aria-pressed'), 'true')
-    assert.match(await card.locator('.ser-meta small').textContent(), /사전 선별/)
+    assert.doesNotMatch(await card.textContent(), /사전 선별|gpt-6\.2-sol/)
     await button('아이디어 보관').click()
-    await button('AI와 이어가기').click()
-    assert.ok((await dialog.getByRole('textbox', { name: 'AI 대화 시작 문장' }).inputValue()).includes(reused.title))
+    await button('이어가기').click()
+    assert.ok((await dialog.getByRole('textbox', { name: '대화 시작 문장' }).inputValue()).includes(reused.title))
     await button('닫기').click()
 
     await replace('카메라', 1)
-    await heading('준비한 아이디어를 둘러보세요').waitFor()
-    assert.match(await card.locator('p').textContent(), /새 조합 생성은 지금 이용할 수 없어요/)
+    await heading('다른 조합을 살펴보세요').waitFor()
+    assert.match(await card.locator('p').textContent(), /이 조합에는 아이디어가 없어요/)
     assert.equal(await card.getByRole('button', { name: /다시 시도|생성 계속|로그인/ }).count(), 0)
     if (!optedIn) {
       await button('다시 섞기').click()
-      await heading('준비한 아이디어를 둘러보세요').waitFor()
+      await heading('다른 조합을 살펴보세요').waitFor()
       assert.equal(await button('카메라 고정').getAttribute('aria-pressed'), 'true')
       await page.goBack()
     }
@@ -146,7 +212,10 @@ async function exercise(profile, optedIn) {
       responseStatus = 200
       await replace('우산', 1)
       await heading('새로운 연결').waitFor()
-      assert.match(await card.locator('.ser-meta small').textContent(), /모델 · GPT-6\.1 Terra$/)
+      assert.doesNotMatch(await card.textContent(), /GPT-6\.1 Terra/)
+      await button('아이디어 보관').click()
+      assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('devhub.serendipity.shelf.v1'))
+        .some(item => item.idea.title === '새로운 연결' && item.idea.model === 'GPT-6.1 Terra')))
       assert.equal(browserPosts, 2)
     }
   } finally { await browser.close() }

@@ -7,14 +7,21 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import prepared from '../src/serendipity/prepared-ideas.json' with { type: 'json' }
 import { validKeyword } from '../src/serendipity/keyword-policy.js'
+import { preparedLibraryLimit, validatePrepared } from '../src/serendipity/prepared-format.js'
 import {
   applyReviewedLibrary, exportKeywordReview, libraryDigest, requestPreparedResponse, writeJson,
 } from '../scripts/serendipity-library.mjs'
 
 const local = prepared.filter(entry => entry.origin === 'local')
-const archive = prepared.filter(entry => entry.origin === 'archive')
+const retained = prepared.filter(entry => entry.origin !== 'local')
+const archiveCount = retained.filter(entry => entry.origin === 'archive').length
 const now = Math.max(...local.map(entry => Date.parse(entry.generatedAt))) + 60_000
 const timestamp = value => new Date(value).toISOString()
+
+test('validates the enlarged library and limits inputs before reading cards', () => {
+  assert.equal(validatePrepared(prepared).length, prepared.length)
+  assert.throws(() => validatePrepared(Array(preparedLibraryLimit + 1)), /library size/)
+})
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'serendipity-prepared-'))
@@ -51,10 +58,10 @@ test('publishes a newer reviewed library, permits exact replay and rejects an ol
   const candidate = generation(-5)
   const approved = await review(f.dir, f.baseDigest, candidate)
   assert.deepEqual(await applyReviewedLibrary(f.library, approved, now), {
-    cards: prepared.length, archive: archive.length, local: local.length, duplicates: 0,
+    cards: prepared.length, archive: archiveCount, editorial: retained.length - archiveCount, local: local.length, duplicates: 0,
   })
   const installed = await readFile(f.library, 'utf8')
-  assert.deepEqual(JSON.parse(installed), [...archive, ...candidate])
+  assert.deepEqual(JSON.parse(installed), [...retained, ...candidate])
   await applyReviewedLibrary(f.library, approved, now)
   for (const [offset, name] of [[-20, 'old'], [-5, 'equal']]) {
     const entries = generation(offset)
@@ -105,7 +112,7 @@ test('a partial failure leaves the full library and competing applies publish on
   const outcomes = await Promise.allSettled([applyReviewedLibrary(f.library, a, now), applyReviewedLibrary(f.library, b, now)])
   assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1)
   const winner = outcomes[0].status === 'fulfilled' ? left : right
-  assert.deepEqual(JSON.parse(await readFile(f.library, 'utf8')), [...archive, ...winner])
+  assert.deepEqual(JSON.parse(await readFile(f.library, 'utf8')), [...retained, ...winner])
   assert.ok((await readdir(f.dir)).every(file => file.endsWith('.json')))
 })
 
