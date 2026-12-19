@@ -13,8 +13,80 @@ const origin = process.env.DEVHUB_MAP_URL ?? 'http://127.0.0.1:' + local.httpSer
 const pageUrl = origin + '/lab/server-map'
 const button = (context, name) => context.getByRole('button', { name, exact: true })
 const element = (context, name) => context.getByLabel(name, { exact: true })
-const launch = page => button(page, '이 구조로 시작하기')
-const dialog = page => page.getByRole('dialog', { name: '이 구조로 시작하기' })
+const launch = page => button(page, 'Recast')
+const dialog = page => page.getByRole('dialog', { name: 'Recast', exact: true })
+const tooltip = page => page.getByRole('tooltip', { includeHidden: true })
+const tooltipText = '이 설계를 내 환경에 맞게 가져가기'
+
+async function verifyDescription(page) {
+  const trigger = launch(page)
+  await trigger.waitFor()
+  assert.equal(await trigger.locator('svg').getAttribute('aria-hidden'), 'true')
+  assert.equal(await trigger.getAttribute('aria-describedby'), await tooltip(page).getAttribute('id'))
+  const session = await page.context().newCDPSession(page)
+  try {
+    const { root } = await session.send('DOM.getDocument')
+    const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.starter-trigger' })
+    const { nodes: [node] } = await session.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })
+    assert.equal(node.name.value, 'Recast')
+    assert.equal(node.description.value, tooltipText)
+  } finally {
+    await session.detach()
+  }
+}
+
+async function verifyTooltip(page) {
+  const trigger = launch(page)
+  const hint = tooltip(page)
+  const breadcrumb = page.getByRole('link', { name: 'DevHub 실험실', exact: true })
+  await verifyDescription(page)
+  assert.equal(await hint.isVisible(), false)
+  await trigger.hover()
+  await hint.waitFor()
+  assert.equal(await hint.innerText(), tooltipText)
+  assert.ok(await hint.evaluate(el => {
+    const { left, right, top, bottom } = el.getBoundingClientRect()
+    return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight &&
+      el === document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+  }), 'tooltip must fit and render above the map')
+  if (capture) await page.screenshot({ path: join(capture, 'recast-desktop-tooltip.png') })
+  await hint.hover()
+  assert.equal(await hint.isVisible(), true)
+  await page.keyboard.press('Escape')
+  await hint.waitFor({ state: 'hidden' })
+  await breadcrumb.hover()
+  await trigger.hover()
+  await hint.waitFor()
+  await breadcrumb.hover()
+  await hint.waitFor({ state: 'hidden' })
+
+  await breadcrumb.focus()
+  await page.keyboard.press('Tab')
+  await hint.waitFor()
+  assert.equal(await trigger.evaluate(el => el === document.activeElement), true)
+  await page.keyboard.press('Shift+Tab')
+  await hint.waitFor({ state: 'hidden' })
+  await page.keyboard.press('Tab')
+  await hint.waitFor()
+  await page.keyboard.press('Escape')
+  await hint.waitFor({ state: 'hidden' })
+  assert.equal(await trigger.evaluate(el => el === document.activeElement), true)
+}
+
+async function verifyPanel(page) {
+  const panel = dialog(page)
+  assert.equal(await panel.getByRole('heading', { name: 'Recast', exact: true }).isVisible(), true)
+  assert.equal(await panel.getByText('영원의 설계를, 당신의 환경으로.', { exact: true }).isVisible(), true)
+  assert.equal(await panel.getByText('환경을 고르고 프롬프트를 복사하세요.', { exact: true }).isVisible(), true)
+  assert.deepEqual(await panel.locator('section h3, details summary').allTextContents(),
+    ['범위와 실행 환경', '프롬프트', '공개 MCP 연결', 'Markdown 가져가기'])
+  assert.equal(await tooltip(page).isVisible(), false)
+  assert.ok(await panel.evaluate(el => {
+    const { left, right, top, bottom } = el.getBoundingClientRect()
+    return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight &&
+      el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth
+  }), 'panel must fit the viewport and scroll without horizontal clipping')
+}
 
 async function scope(page, expected) {
   await dialog(page).waitFor()
@@ -23,7 +95,7 @@ async function scope(page, expected) {
 
 async function close(page, keyboard = false) {
   if (keyboard) await page.keyboard.press('Escape')
-  else await button(dialog(page), '시작하기 닫기').click()
+  else await button(dialog(page), 'Recast 닫기').click()
   await dialog(page).waitFor({ state: 'hidden' })
   assert.equal(await launch(page).evaluate(el => document.activeElement === el), true)
 }
@@ -40,7 +112,7 @@ async function exportGuide(page, variant, selections) {
   const panel = dialog(page)
   for (const [key, value] of Object.entries(selections)) await element(panel, key).selectOption(value)
   const prompt = await copy(page, '프롬프트 미리보기', '프롬프트 복사')
-  await button(panel, 'Markdown').click()
+  await panel.locator('.starter-markdown summary').click()
   const markdown = await copy(page, 'Markdown 미리보기', 'Markdown 복사')
   const downloadPromise = page.waitForEvent('download')
   await button(panel, 'Markdown 다운로드').click()
@@ -52,7 +124,7 @@ async function exportGuide(page, variant, selections) {
     await writeFile(join(capture, variant + '-copied-guide.md'), markdown)
     await page.screenshot({ path: join(capture, variant + '-desktop.png') })
   }
-  await button(panel, '프롬프트').click()
+  await panel.locator('.starter-markdown summary').click()
   return { prompt, markdown }
 }
 
@@ -65,12 +137,15 @@ async function verifyDesktop(browser) {
     page.on('request', request => { if (['fetch', 'xhr'].includes(request.resourceType())) requests.push(request.url()) })
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(pageUrl)
-    await launch(page).focus()
+    await verifyTooltip(page)
     await page.keyboard.press('Enter')
     await scope(page, 'operations')
+    await verifyPanel(page)
+    if (capture) await page.screenshot({ path: join(capture, 'recast-desktop-panel.png') })
     const panel = dialog(page)
     assert.equal(await panel.locator('select').count(), 4)
     assert.equal(await panel.locator('select').first().locator('option').count(), 20)
+    await panel.locator('.starter-connect summary').click()
     assert.equal(await copy(page, 'MCP 주소', '주소 복사'), origin + '/api/server-map-mcp')
     assert.equal(await copy(page, 'Claude Code 연결 예', '연결 예 복사'),
       'claude mcp add --transport http devhub-server-map ' + origin + '/api/server-map-mcp')
@@ -112,7 +187,7 @@ async function verifyDesktop(browser) {
     assert.match(await element(panel, '프롬프트 미리보기').inputValue(), /"backend": "ASP\.NET Core"/)
     await close(page, true)
     assert.equal(await request.getAttribute('aria-pressed'), 'true')
-    assert.equal(await element(page, '요청 단계').inputValue(), '0')
+    assert.equal(await page.locator('select[aria-label="요청 단계"]').inputValue(), '0')
     assert.equal(await button(page, '실측 보내기').isEnabled(), true)
     assert.deepEqual(requests, [])
 
@@ -133,7 +208,7 @@ async function verifyDesktop(browser) {
     assert.equal(await request.getAttribute('aria-pressed'), 'true')
     assert.deepEqual(requests, [origin + '/api/server-map?service=devhub'])
     assert.deepEqual(errors, [])
-    console.log('Chromium desktop: selection defaults, reconfiguration, real clipboard (four outputs), download, keyboard focus and zero fetch/XHR')
+    console.log('Chromium desktop: Recast hover, keyboard, Escape and accessible description, selection defaults, real clipboard (four outputs), download and zero fetch/XHR')
   } finally {
     await context.close()
   }
@@ -156,20 +231,22 @@ async function verifyMobile(browser) {
     await page.goto(pageUrl + '?project=danjine')
     if (!await page.locator('html.dark').count()) await button(page, '테마 전환').tap()
     await page.locator('html.dark').waitFor({ state: 'attached' })
+    await verifyDescription(page)
+    assert.equal(await tooltip(page).isVisible(), false)
     await launch(page).tap()
     await scope(page, 'request:residentCheck')
+    await verifyPanel(page)
     const panel = dialog(page)
-    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth))
     assert.equal(await panel.evaluate(el => getComputedStyle(el).colorScheme), 'dark')
     assert.equal(await launch(page).evaluate(el => getComputedStyle(el).webkitTapHighlightColor), 'rgba(0, 0, 0, 0)')
-    await captureSettledTouch(page, 'starter-mobile-dark.png')
-    await button(panel, 'Markdown').tap()
+    await captureSettledTouch(page, 'recast-mobile-first-tap.png')
+    await panel.locator('.starter-markdown summary').tap()
     const markdown = await copy(page, 'Markdown 미리보기', 'Markdown 복사')
     assert.match(markdown, /request:residentCheck/)
     const download = page.waitForEvent('download')
     await button(panel, 'Markdown 다운로드').tap()
     assert.equal(await readFile(await (await download).path(), 'utf8'), markdown)
-    await button(panel, '프롬프트').tap()
+    await panel.locator('.starter-markdown summary').tap()
     assert.match(await copy(page, '프롬프트 미리보기', '프롬프트 복사'), /"requestId":"residentCheck"/)
     await page.evaluate(() => {
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('unavailable fixture')) } })
@@ -190,7 +267,7 @@ async function verifyMobile(browser) {
     await close(page)
     await page.goBack()
     assert.equal(await button(page, '입주민 인증 모의').getAttribute('aria-pressed'), 'true')
-    console.log('Chromium 320px touch: direct project request, dialog dark theme, real clipboard and Markdown download, selectable fallback and history')
+    console.log('Chromium 320px touch: first tap opens Recast with visible guidance, preserved project request, dark theme, real clipboard, Markdown download, selectable fallback and history')
   } finally {
     await context.close()
   }

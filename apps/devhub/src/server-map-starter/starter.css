@@ -1,4 +1,4 @@
-.server-map-header .starter-trigger {
+.map-header-actions .starter-trigger {
   -webkit-tap-highlight-color: transparent;
   display: inline-flex;
   gap: 6px;
@@ -14,7 +14,26 @@
   cursor: pointer;
 }
 
-.map-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; }
+.map-header-actions { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; }
+.starter-tooltip {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: min(15rem, calc(100vw - 36px));
+  padding: 5px 9px;
+  border: 1px solid var(--map-line);
+  border-radius: 7px;
+  background: var(--map-surface);
+  color: var(--map-ink);
+  box-shadow: 0 4px 12px #17294a22;
+  font-size: .76rem;
+}
+
+@media (max-width: 700px) {
+  .starter-tooltip { inset-inline: 0 auto; }
+}
 
 .starter-dialog {
   color-scheme: light;
@@ -53,11 +72,12 @@
   font-weight: 650;
   cursor: pointer;
 }
-.starter-dialog button:is(:hover, [aria-pressed='true']) { background: var(--map-soft); }
-.starter-dialog button[aria-pressed='true'] { color: var(--map-blue); border-color: var(--map-blue); }
+.starter-dialog button:hover { background: var(--map-soft); }
+.server-map-page .starter-dialog .starter-primary { background: var(--map-strong); color: white; border-color: transparent; }
 .starter-dialog button:disabled { opacity: .55; cursor: default; }
-.starter-dialog .starter-intro { margin: 3px 0 12px; }
+.starter-intro { margin: 3px 0 12px; }
 .starter-dialog p, .starter-dialog small { color: var(--map-muted); line-height: 1.45; }
+.starter-dialog .starter-intro p:first-child { margin-bottom: 3px; color: var(--map-ink); font-weight: 650; }
 .starter-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .starter-settings > div { display: grid; gap: 3px; min-width: 0; }
 .starter-settings label { font-weight: 650; }
@@ -77,13 +97,21 @@
 .starter-dialog input[aria-invalid='true'] { border-color: var(--map-error); }
 .starter-settings .starter-custom { grid-column: 1 / -1; }
 .starter-custom small { font-weight: 450; }
-.starter-dialog section { margin-top: 13px; padding-top: 9px; border-top: 1px solid var(--map-line); }
+.starter-dialog :is(section, .starter-delivery) { margin-top: 13px; padding-top: 9px; border-top: 1px solid var(--map-line); }
+.starter-dialog .starter-environment { margin-top: 7px; padding-top: 0; border: 0; }
+.starter-environment h3 { margin-bottom: 6px; }
 .starter-dialog h3 { font-size: .95rem; font-weight: 750; }
 .starter-copy-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 5px 0; }
 .starter-dialog textarea { font: .79rem/1.55 ui-monospace, Consolas, monospace; }
 .starter-dialog textarea { resize: vertical; overflow-wrap: anywhere; }
-.starter-output-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; margin: 5px 0; }
-.starter-mode, .starter-download { display: flex; gap: 4px; }
+.starter-output-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; margin: 2px 0 6px; }
+.starter-delivery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.starter-delivery details { min-width: 0; }
+.starter-delivery details[open] { grid-column: 1 / -1; }
+.starter-dialog summary { min-height: 40px; padding-block: 3px; cursor: pointer; font-weight: 750; }
+.starter-dialog summary:focus-visible { outline: 2px solid var(--map-blue); outline-offset: 2px; }
+.starter-markdown .starter-output-heading { justify-content: start; margin-top: 6px; }
+.starter-markdown button svg { margin-inline-end: 4px; }
 .starter-dialog .starter-copy-row textarea { resize: none; }
 .starter-dialog .starter-status:not(:empty) { margin-top: 4px; }
 @media (max-width: 480px) {
@@ -91,6 +119,6 @@
   .starter-settings { grid-template-columns: minmax(85px, .95fr) minmax(0, 1.75fr); }
   .starter-settings > :is(:first-child, :nth-child(4)) { grid-column: 1 / -1; }
   .starter-dialog :is(select, .starter-custom input) { font-size: 16px; }
-  .starter-dialog button, .server-map-header .starter-trigger { min-height: 44px; }
+  .starter-dialog button, .map-header-actions .starter-trigger { min-height: 44px; }
   .starter-dialog button { min-width: 44px; }
 }

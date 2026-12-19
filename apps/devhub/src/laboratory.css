@@ -6,7 +6,8 @@
 .lab-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .lab-item h3 { margin: 14px 0 5px; font-size: 1.18rem; line-height: 1.45; letter-spacing: -.045em; }
 .lab-item p { margin: 0; font-size: .91rem; line-height: 1.65; }
-.lab-item > a { display: inline-flex; align-items: center; min-height: 44px; gap: 3px; font-size: .84rem; color: var(--dock-accent-strong); scroll-margin-block: 90px; }
+.lab-links { display: flex; flex-wrap: wrap; column-gap: 12px; }
+.lab-link { display: inline-flex; align-items: center; min-height: 44px; gap: 3px; font-size: .84rem; color: var(--dock-accent-strong); scroll-margin-block: 90px; }
 .lab-cover {
   position: relative;
   display: grid;
