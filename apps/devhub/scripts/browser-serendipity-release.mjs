@@ -317,6 +317,92 @@ async function exerciseSharedHistory(profile) {
   } finally { await browser.close() }
 }
 
+async function exerciseStorageRecovery(profile) {
+  const historyKey = 'devhub.serendipity.prepared.v3'
+  const byTitle = new Map(prepared.map(card => [card.title, preparedKey(card.words)]))
+  const browser = await profile.engine.launch()
+  try {
+    for (const scenario of ['unchanged', 'other-tab', 'expired', 'read-failure']) {
+      const context = await browser.newContext({ ...profile.options, serviceWorkers: 'block' })
+      try {
+        let attempted = 0
+        await context.route('**' + ideasPath, route => { attempted++; return route.abort() })
+        await context.route('**/api/serendipity-trends', route => route.fulfill({ json: { sources: [] } }))
+        await context.addInitScript(key => {
+          Math.random = () => location.search ? 0.9999 : 0
+          const read = Storage.prototype.getItem
+          const write = Storage.prototype.setItem
+          window.sharedWrites = 0
+          Storage.prototype.getItem = function (name) {
+            if (this === window.localStorage && name === key && window.failSharedRead) throw new DOMException('Read blocked', 'SecurityError')
+            return read.call(this, name)
+          }
+          Storage.prototype.setItem = function (name, value) {
+            if (this === window.localStorage && name === key) {
+              window.sharedWrites++
+              if (window.failSharedWrite) throw new DOMException('Write blocked', 'QuotaExceededError')
+            }
+            write.call(this, name, value)
+          }
+        }, historyKey)
+        const open = async suffix => {
+          const page = await context.newPage()
+          await page.goto(allowedOrigin + '/lab/serendipity' + suffix)
+          return page
+        }
+        const readShared = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), historyKey)
+        const title = async page => {
+          await page.getByRole('button', { name: '이어가기', exact: true }).waitFor()
+          return page.locator('.ser-idea h2').textContent()
+        }
+        const first = await open('')
+        const a = byTitle.get(await title(first))
+        const initial = await readShared(first)
+        assert.deepEqual(initial.seen, [a])
+        assert.equal(initial.revision, 1)
+        await first.evaluate(failure => { window[failure] = true },
+          scenario === 'read-failure' ? 'failSharedRead' : 'failSharedWrite')
+        await first.getByRole('button', { name: '다시 섞기', exact: true }).click()
+        await first.waitForFunction(key => JSON.parse(sessionStorage.getItem(key) ?? 'null')?.revision === 2, historyKey)
+        const b = byTitle.get(await title(first))
+        assert.notEqual(a, b)
+        assert.deepEqual(await first.evaluate(key => JSON.parse(sessionStorage.getItem(key)).seen, historyKey), [a, b])
+        assert.equal(await first.evaluate(() => window.sharedWrites), scenario === 'read-failure' ? 1 : 2)
+
+        let other
+        if (scenario === 'other-tab' || scenario === 'expired') {
+          other = await open('?parallel=1')
+          const c = byTitle.get(await title(other))
+          assert.notEqual(c, b)
+          assert.deepEqual((await readShared(other)).seen, [a, c])
+          if (scenario === 'expired') {
+            // Simulate the later shared cycle with exactly the stale card still unseen.
+            await other.evaluate(({ key, seen, last }) => localStorage.setItem(key, JSON.stringify({
+              seen, recent: [last], revision: 800, cycle: 1,
+            })), { key: historyKey, seen: [...byTitle.values()].filter(key => key !== b), last: c })
+          }
+        }
+        await first.reload()
+        const restored = byTitle.get(await title(first))
+        const shared = await readShared(first)
+        if (scenario === 'expired') {
+          assert.equal(restored, b)
+          assert.equal(shared.cycle, 1)
+          assert.equal(shared.revision, 801)
+          assert.equal(new Set(shared.seen).size, prepared.length)
+        } else {
+          assert.notEqual(restored, b)
+          const expected = other ? [a, byTitle.get(await title(other)), b, restored] : [a, b, restored]
+          assert.deepEqual(shared.seen, expected)
+        }
+        assert.equal(await first.evaluate(key => sessionStorage.getItem(key), historyKey), null)
+        assert.equal(attempted, 0)
+      } finally { await context.close() }
+    }
+    console.log(profile.label + ' · storage recovery, parallel progress, expired visits and unreadable storage passed')
+  } finally { await browser.close() }
+}
+
 try {
   for (const optedIn of [false, true]) {
     const config = {
@@ -343,6 +429,7 @@ try {
           assert.equal(preflights, beforePreflights)
           console.log(profile.label + ' · unconfigured Gateway without CORS · generation preflights 0')
           await exerciseSharedHistory(profile)
+          await exerciseStorageRecovery(profile)
         }
       }
     } finally { await app.close() }

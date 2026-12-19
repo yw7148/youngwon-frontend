@@ -1,4 +1,4 @@
-export type RecommendationProgress = { seen: string[]; recent: string[]; revision: number }
+export type RecommendationProgress = { seen: string[]; recent: string[]; revision: number; cycle: number }
 export function hasChildScene(text: string): boolean
 
 export function createRecommendationDeck(cards: Array<{

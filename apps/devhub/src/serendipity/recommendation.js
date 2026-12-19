@@ -22,11 +22,12 @@ export function createRecommendationDeck(cards) {
       seen: [...new Set(validKeys(value?.seen))],
       recent: validKeys(value?.recent).slice(-recentLimit),
       revision: Number.isSafeInteger(value?.revision) && value.revision >= 0 ? value.revision : 0,
+      cycle: Number.isSafeInteger(value?.cycle) && value.cycle >= 0 ? value.cycle : 0,
     }
   }
 
   function draw(history, current, random = Math.random) {
-    const { seen, recent, revision } = read(history)
+    const { seen, recent, revision, cycle } = read(history)
     const keys = [...catalog.keys()]
     const last = recent.at(-1)
     const used = new Set(seen)
@@ -67,17 +68,21 @@ export function createRecommendationDeck(cards) {
     const key = pool[Math.floor(random() * pool.length)].key
     return {
       key,
-      progress: { seen: [...(unseen.length ? seen : []), key], recent: [...recent, key].slice(-recentLimit), revision: revision + 1 },
+      progress: {
+        seen: [...(unseen.length ? seen : []), key], recent: [...recent, key].slice(-recentLimit),
+        revision: revision + 1, cycle: unseen.length ? cycle : cycle + 1,
+      },
     }
   }
 
   function visit(history, key) {
-    const { seen, recent, revision } = read(history)
-    if (!catalog.has(key) || (seen.includes(key) && recent.at(-1) === key)) return { seen, recent, revision }
+    const { seen, recent, revision, cycle } = read(history)
+    if (!catalog.has(key) || (seen.includes(key) && recent.at(-1) === key)) return { seen, recent, revision, cycle }
     return {
       seen: seen.includes(key) ? seen : [...seen, key],
       recent: [...recent, key].slice(-recentLimit),
       revision: revision + 1,
+      cycle,
     }
   }
 
