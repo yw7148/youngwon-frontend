@@ -76,9 +76,22 @@
   --paper-ink: #413d2f;
   --paper-muted: #5a5140;
 }
-.note-place { --tilt: -1.2deg; min-width: 0; }
-.note-place:nth-child(even) { --tilt: 1.4deg; --paper: #dcebdc; }
-.note-place:nth-child(3n) { --tilt: -.8deg; --paper: #d6e8ef; }
+.note-place { --tilt: -2.1deg; min-width: 0; }
+.note-place:nth-child(even) { --tilt: 1.6deg; --paper: #dcebdc; }
+.note-place:nth-child(3n) { --tilt: 1deg; --paper: #d6e8ef; }
+.note-place:nth-child(4n) { --tilt: -1.5deg; }
+@media (min-width: 761px) {
+  .note-place:nth-child(4n + 2) { margin-top: 17px; }
+  .note-place:nth-child(4n + 3) { margin-top: 9px; }
+  /* Keep four notes in two loose pairs instead of leaving one on its own. */
+  .desk:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 370px));
+    justify-content: center;
+    column-gap: 38px;
+    & > :nth-child(-n + 2) { translate: -5% 0; }
+    & > :nth-child(n + 3) { translate: 5% 0; }
+  }
+}
 .note {
   position: relative;
   display: flex;
@@ -95,7 +108,8 @@
   border: 0;
   border-radius: 1px 2px 8px 1px;
   box-shadow: 0 2px 4px rgb(32 40 31 / 7%), 2px 9px 14px -7px rgb(26 34 27 / 26%);
-  transform: rotate(var(--tilt));
+  --rest-tilt: var(--tilt);
+  transform: rotate(var(--rest-tilt));
   transition: transform 180ms ease, box-shadow 180ms ease;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -220,7 +234,7 @@
   .note-place { width: 100%; margin: 0; }
   .desk .note-place:nth-child(even) { width: 92%; align-self: end; }
   .desk .note-place:nth-child(odd) { width: 97%; align-self: start; }
-  .note { transform: rotate(calc(var(--tilt) / 2)); }
+  .note { --rest-tilt: calc(var(--tilt) / 2); }
   .desk-footer {
     width: min(560px, calc(100% - 40px));
     padding: 16px 0 max(24px, env(safe-area-inset-bottom));
@@ -232,7 +246,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .note { transition: none; }
-  .note:hover, .note:focus-visible { transform: rotate(var(--tilt)); }
+  .note:hover, .note:focus-visible { transform: rotate(var(--rest-tilt)); }
 }
 
 .published-memo { white-space: pre-wrap; overflow-wrap: anywhere; }
