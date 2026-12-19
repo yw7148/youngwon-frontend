@@ -1,6 +1,6 @@
 // CI uses synthetic responses. DEVHUB_MAP_LIVE=1 measures the three public read-only routes.
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, devices, webkit } from 'playwright'
@@ -23,8 +23,13 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 const option = (page, name) => page.getByRole('button', { name: new RegExp('^' + name + ' (실측|모의)$') })
 const disclosure = (page, service) => button(page, `${service} 요청`)
 const diagram = page => page.getByRole('group', { name: '서버 구성', exact: true })
+const details = page => page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '역할 설명 닫기' }) })
 const packet = page => page.locator('.map-packet:not(.map-packet-rival)')
-const step = page => page.getByRole('combobox', { name: '요청 단계' })
+const step = page => page.locator('select[aria-label="요청 단계"]')
+const stepCopy = page => page.locator('.map-current').evaluate(el => ({
+  title: el.querySelector('strong').innerText.replace(/\s+/g, ' ').trim(),
+  sentence: el.querySelector('p').innerText.trim(),
+}))
 const geometry = page => diagram(page).locator('[data-node]').evaluateAll(elements =>
   elements.map(el => [el.dataset.node, el.getAttribute('transform'), el.querySelector('.map-device-art').getAttribute('transform')]))
 
@@ -32,6 +37,22 @@ async function opened(page, service) {
   const toggle = disclosure(page, service)
   if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+}
+
+async function withPlaybackOptions(page, action) {
+  const options = page.locator('.map-step-options')
+  const summary = options.locator('summary')
+  const wasOpen = await options.getAttribute('open') !== null
+  if (!wasOpen) await summary.click()
+  try {
+    await action()
+  } finally {
+    if (!wasOpen) await summary.click()
+  }
+}
+
+async function jump(page, value) {
+  await withPlaybackOptions(page, () => step(page).selectOption(value))
 }
 
 async function reading(page, outcome) {
@@ -94,10 +115,12 @@ async function verifyOverviews(page, settings, operatingGeometry) {
     const toggle = disclosure(page, name)
     const child = option(page, requestName)
     const archive = index >= 4
+    const priorExpansion = await toggle.getAttribute('aria-expanded')
     await activate(page, parent, settings)
     await page.getByRole('heading', { name: `${name} 개요`, exact: true }).waitFor()
     assert.equal(await parent.getAttribute('aria-pressed'), 'true')
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    assert.equal(await toggle.getAttribute('aria-expanded'), priorExpansion)
+    await opened(page, name)
     assert.equal(await child.getAttribute('aria-pressed'), 'false')
     assert.equal(await page.locator('.map-menu [aria-pressed="true"]').count(), 1)
     await verifyIdle(page)
@@ -112,15 +135,41 @@ async function verifyOverviews(page, settings, operatingGeometry) {
     }
     for (const device of devicesOnRoute) assert.equal(await diagram(page).locator(`[data-node="${device}"].map-device-route`).count(), 1)
     for (const edge of edgesOnRoute) assert.equal(await diagram(page).locator(`[data-edge="${edge}"].map-wire-active`).count(), 1)
+    const labelCrossings = await diagram(page).evaluate(svg => {
+      const labels = Array.from(svg.querySelectorAll('.map-device text, .map-region'), label => label.getBoundingClientRect())
+      return Array.from(svg.querySelectorAll('[data-edge]')).filter(path => {
+        const matrix = path.getScreenCTM()
+        const length = path.getTotalLength()
+        for (let offset = 0; offset <= length; offset++) {
+          const { x, y } = path.getPointAtLength(offset).matrixTransform(matrix)
+          if (labels.some(label => x > label.left && x < label.right && y > label.top && y < label.bottom)) return true
+        }
+        return false
+      }).map(path => path.dataset.edge)
+    })
+    assert.deepEqual(labelCrossings, [], `${name} lines must clear the labels`)
+    if (id === 'portfolio') {
+      const gap = await diagram(page).locator('[data-edge="portfolioApi/oracle"]').evaluate(path => {
+        const label = path.ownerSVGElement.querySelector('[data-node="auth"] text').getBoundingClientRect()
+        const screen = path.getScreenCTM()
+        const length = path.getTotalLength()
+        let nearest = Infinity
+        for (let offset = 0; offset <= length; offset++) {
+          const { x, y } = path.getPointAtLength(offset).matrixTransform(screen)
+          nearest = Math.min(nearest, Math.hypot(Math.max(label.left - x, 0, x - label.right), Math.max(label.top - y, 0, y - label.bottom)))
+        }
+        return nearest
+      })
+      assert.ok(gap > 6, `Portfolio DB connection must clear the Auth Server label, measured ${gap}px`)
+    }
     await saveViewport(page, `overview-${id}`, settings, true)
-    const overviewGeometry = await geometry(page)
     await activate(page, child, settings)
-    await step(page).waitFor()
+    await step(page).waitFor({ state: 'attached' })
     assert.equal(await step(page).inputValue(), '0')
     assert.equal(await parent.getAttribute('aria-pressed'), 'false')
     assert.equal(await child.getAttribute('aria-pressed'), 'true')
     assert.equal(await parent.evaluate(el => document.getElementById(el.getAttribute('aria-describedby')).textContent), `선택한 요청 · ${requestName}`)
-    assert.deepEqual(await geometry(page), overviewGeometry)
+    await verifyScene(page, ['browser'], [])
     assert.equal(await page.locator('.map-device-ping').count(), 1)
     if (index === 1) await saveViewport(page, 'request-selected', settings, true)
     await activate(page, toggle, settings)
@@ -130,12 +179,9 @@ async function verifyOverviews(page, settings, operatingGeometry) {
     assert.equal(await parent.getAttribute('aria-pressed'), 'false')
     if (index === 1) await saveViewport(page, 'request-selected-collapsed', settings, true)
     await activate(page, parent, settings)
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
-    assert.equal(await parent.getAttribute('aria-pressed'), 'true')
-    assert.equal(await child.getAttribute('aria-pressed'), 'false')
-    await activate(page, toggle, settings)
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
     assert.equal(await parent.getAttribute('aria-pressed'), 'true')
+    assert.equal(await child.isVisible(), false)
     await verifyIdle(page)
     if (index === 1) await saveViewport(page, 'overview-selected-collapsed', settings, true)
     if (archive) {
@@ -155,349 +201,440 @@ async function verifyOverviews(page, settings, operatingGeometry) {
   await saveViewport(page, 'overview-return-to-operating', settings, true)
 }
 
-async function revealMapAndControls(page) {
-  await page.locator('.map-legend').evaluate(el => el.scrollIntoView({ block: 'start' }))
-  const bounds = await page.evaluate(() => {
-    const map = document.querySelector('.server-map-diagram').getBoundingClientRect()
-    const controls = document.querySelector('.map-actions').getBoundingClientRect()
-    const dock = document.querySelector('.site-dock').getBoundingClientRect()
-    return { mapTop: map.top, controlsBottom: controls.bottom, dockBottom: dock.bottom, height: innerHeight }
-  })
-  assert.ok(bounds.mapTop >= 0 && bounds.controlsBottom <= bounds.height && bounds.dockBottom <= bounds.mapTop, JSON.stringify(bounds))
-  return page.evaluate(() => scrollY)
-}
+async function verifyLaboratory(page, settings) {
+  const lab = page.getByRole('region', { name: '실험실' })
+  const cover = lab.getByRole('link', { name: '서버 뒷면 베타 체험하기', exact: true })
+  await cover.waitFor()
+  assert.ok(await lab.getByRole('heading', { name: '서버 뒷면', exact: true }).isVisible())
+  assert.equal(await cover.getAttribute('href'), path)
+  assert.equal(await cover.locator('.lab-stamp').innerText(), 'Beta · 체험하기')
+  assert.equal(await cover.locator('a').count(), 0)
+  const closed = lab.locator('.lab-cover-closed')
+  assert.deepEqual(await closed.locator('.lab-stamp').allTextContents(), ['작업 중', '검증 중', '구상 중'])
+  assert.deepEqual(await closed.locator('.lab-tape').allTextContents(), Array(3).fill('체험 준비 중'))
+  assert.equal(await closed.getByRole('link').count(), 0)
 
-async function playExample(page, name, outcome) {
-  await option(page, name).click()
-  assert.equal(await step(page).inputValue(), '0')
-  await button(page, '모의 재생').click()
-  await page.locator('.map-packet:not(.map-packet-rival)[data-direction="request"][visibility="visible"]').waitFor()
-  await page.getByRole('status').filter({ hasText: outcome }).waitFor()
-  await button(page, '처음으로').click()
-  assert.equal(await step(page).inputValue(), '0')
-  assert.equal(await packet(page).getAttribute('visibility'), 'hidden')
-}
-
-async function verifyRecipient(page, label, requester) {
-  await page.waitForFunction(expected => {
-    const control = document.querySelector('.map-current select')
-    return control?.selectedOptions[0]?.text === expected
-  }, label)
-  assert.deepEqual(await diagram(page).locator('[data-node]:has(.map-device-ping)').evaluateAll(elements =>
-    elements.map(el => el.dataset.node)), [requester])
-  assert.deepEqual(await step(page).evaluate(el => ({
-    last: el.selectedIndex === el.options.length - 1,
-    label: el.selectedOptions[0].text,
-  })), { last: true, label })
-}
-
-async function verifyFinalStep(page, { label, requester, message, outcomes }) {
-  const announcement = page.locator('.map-current').getByRole('status')
-  await announcement.filter({ hasText: message }).waitFor()
-  assert.equal(await announcement.innerText(), message)
-  await verifyRecipient(page, label, requester)
-  const comparison = page.getByRole('list', { name: '예시 성공과 거절' })
-  assert.equal(await comparison.getAttribute('data-complete'), 'true')
-  assert.deepEqual(await comparison.getByRole('listitem').allTextContents(), outcomes)
-}
-
-async function verify(browser, name, settings) {
-  const context = await browser.newContext(settings)
-  const page = await context.newPage()
-  const errors = []
-  const calls = []
-  const external = []
-  page.on('pageerror', error => errors.push(error.message))
-  page.on('request', request => {
-    if (['xhr', 'fetch'].includes(request.resourceType())) calls.push(request.url())
-    if (!request.url().startsWith(origin + '/')) external.push(request.url())
-  })
-  const matchesProbe = url => url.origin + url.pathname === probe
-  if (!live) await page.route(matchesProbe, route => route.fulfill({ json: report }))
-  await page.route(devhubEndpoint, route => route.fulfill({ json: [] }))
-
-  try {
-    await page.goto(origin + '/#lab')
-    const card = page.getByRole('link', { name: 'youngwon.me의 뒷면 베타 체험하기' })
-    if (settings.isMobile) await card.tap()
-    else {
-      await card.focus()
-      await page.keyboard.press('Enter')
+  const layout = await lab.locator('.lab-item').evaluateAll(cards => cards.map(card => {
+    const cover = card.querySelector('.lab-cover')
+    const { width, height } = cover.getBoundingClientRect()
+    return {
+      fillsCard: Math.abs(width - card.getBoundingClientRect().width) < 1,
+      overflow: card.scrollWidth > card.clientWidth || cover.scrollWidth > cover.clientWidth,
+      height,
+      display: getComputedStyle(cover).display,
     }
-    await page.waitForURL('**' + path)
-    await diagram(page).waitFor()
-    const before = await geometry(page)
-    const startCalls = calls.length
-    assert.equal(await button(page, '전체 지도').getAttribute('aria-pressed'), 'true')
-    assert.equal(await diagram(page).locator('.map-device-dim').count(), 0)
+  }))
+  assert.equal(layout.length, 6)
+  assert.equal(await lab.getByRole('link', { name: 'Ethos 베타 체험하기', exact: true }).getAttribute('href'), '/lab/ethos')
+  assert.equal(await lab.getByRole('link', { name: 'Serendipity 베타 체험하기', exact: true }).getAttribute('href'), '/lab/serendipity')
+  assert.ok(layout.every(card => card.fillsCard && !card.overflow && card.height === layout[0].height && card.display === 'grid'),
+    'all laboratory thumbnails must fill their cards and use the shared height')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
 
-    const navigation = page.getByRole('navigation', { name: '서버 지도 탐색' })
-    const operating = navigation.getByRole('list', { name: '운영 서비스' })
-    const archives = navigation.getByRole('list', { name: '과거 프로젝트' })
-    assert.equal(await operating.locator(':scope > li').count(), 5)
-    assert.equal(await archives.locator(':scope > li').count(), 2)
-    assert.equal(await operating.locator(':scope > li').first().getByRole('button').innerText(), '전체 지도')
-    assert.deepEqual(await navigation.getByRole('heading', { level: 2 }).allTextContents(), ['운영 서비스', '과거 프로젝트'])
-    const devhubToggle = disclosure(page, 'DevHub')
-    if (settings.isMobile) await devhubToggle.tap()
-    else {
-      await button(page, 'DevHub').focus()
-      await page.keyboard.press('Tab')
-      assert.ok(await devhubToggle.evaluate(el => el === document.activeElement))
-      await page.keyboard.press('Space')
-    }
-    assert.equal(await devhubToggle.getAttribute('aria-expanded'), 'true')
-    await option(page, '공개 메모 조회').waitFor()
-    assert.equal(await button(page, '전체 지도').getAttribute('aria-pressed'), 'true')
-    assert.deepEqual(await geometry(page), before)
-    const accessibility = await navigation.ariaSnapshot()
-    assert.match(accessibility, /heading "운영 서비스" \[level=2\]/)
-    assert.match(accessibility, /heading "과거 프로젝트" \[level=2\]/)
-    assert.match(accessibility, /button "전체 지도" \[pressed\]/)
-    assert.match(accessibility, /button "DevHub 요청" \[expanded\]/)
-    assert.match(accessibility, /button "공개 메모 조회 실측"/)
-    const controlled = await devhubToggle.getAttribute('aria-controls')
-    assert.equal(await page.locator('#' + controlled).isVisible(), true)
-
-    const solid = await page.locator('.map-menu').evaluate(el => getComputedStyle(el).backgroundColor)
-    assert.match(solid, /rgba?\(/)
-    await saveViewport(page, 'services-light', settings)
-    await button(page, '테마 전환').click()
-    await page.locator('html.dark').waitFor({ state: 'attached' })
-    assert.notEqual(await page.locator('.map-menu').evaluate(el => getComputedStyle(el).backgroundColor), solid)
-    if (!settings.isMobile) await page.mouse.move(0, 0)
-    await saveViewport(page, 'services-dark', settings)
-    await button(page, '테마 전환').click()
+  const mapCard = lab.locator('.lab-server-map')
+  const repositories = [['GitOps', 'server'], ['Terraform', 'terraform']]
+  assert.equal(await mapCard.getByRole('link').count(), 3)
+  if (!settings.isMobile) await cover.focus()
+  for (const [name, repo] of repositories) {
+    const link = mapCard.getByRole('link', { name: `${name} 저장소 (새 창)`, exact: true })
+    const url = `https://github.com/yw7148/${repo}`
+    assert.equal(await link.getAttribute('href'), url)
+    assert.equal(await link.getAttribute('target'), '_blank')
+    assert.equal(await link.getAttribute('rel'), 'noopener noreferrer')
+    assert.equal(await link.locator('svg').getAttribute('aria-hidden'), 'true')
     if (!settings.isMobile) {
-      await page.mouse.move(0, 0)
-      const cdp = await context.newCDPSession(page)
-      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })
-      assert.equal(await page.locator('.map-menu').evaluate(el => getComputedStyle(el).backdropFilter), 'none')
-      await cdp.send('Emulation.setEmulatedMedia', { features: [] })
-      await cdp.detach()
+      await page.keyboard.press('Tab')
+      assert.ok(await link.evaluate(el => el === document.activeElement && el.matches(':focus-visible') &&
+        getComputedStyle(el).outlineStyle !== 'none' && parseFloat(getComputedStyle(el).outlineWidth) > 0))
     }
-
-    const node = button(page, 'Traefik 역할 보기')
-    if (settings.isMobile) await node.tap()
-    else {
-      await node.focus()
-      await page.keyboard.press('Enter')
+  }
+  if (!settings.isMobile) {
+    await page.keyboard.press('Tab')
+    assert.ok(await lab.getByRole('link', { name: 'Ethos 베타 체험하기', exact: true })
+      .evaluate(el => el === document.activeElement))
+    for (const [name, repo] of repositories) {
+      const url = `https://github.com/yw7148/${repo}`
+      await page.context().route(url, route => route.fulfill({ body: name }), { times: 1 })
+      const opening = page.waitForEvent('popup')
+      await mapCard.getByRole('link', { name: `${name} 저장소 (새 창)`, exact: true }).click()
+      const opened = await opening
+      await opened.waitForURL(url)
+      assert.equal(await opened.evaluate(() => window.opener), null)
+      assert.equal(page.url(), origin + '/#lab')
+      await opened.close()
     }
-    await page.getByRole('heading', { name: 'Traefik', exact: true }).waitFor()
-    if (settings.isMobile) await button(page, '역할 설명 닫기').tap()
-    else {
-      await page.keyboard.press('Escape')
-      assert.ok(await node.evaluate(el => el === document.activeElement))
+    await cover.click()
+    await page.waitForURL('**' + path)
+    await page.goBack()
+    await cover.focus()
+    await page.keyboard.press('Enter')
+  } else await cover.tap()
+  await page.waitForURL('**' + path)
+}
+
+async function verifyScene(page, expectedNodes, expectedEdges, response = false) {
+  const map = diagram(page)
+  await page.waitForFunction(({ nodes, edges, response }) => {
+    const svg = document.querySelector('.server-map-diagram')
+    return svg?.querySelectorAll('[data-node]').length === nodes && svg.querySelectorAll('[data-edge]').length === edges &&
+      Boolean(svg.querySelector('[data-edge][data-direction="response"]')) === response
+  }, { nodes: expectedNodes.length, edges: expectedEdges.length, response })
+  const stage = await map.evaluate(el => ({
+    groups: el.querySelectorAll('.map-zone, .map-region').length,
+    latent: el.querySelectorAll('.map-wire-dim, .map-device-dim').length,
+    nodes: [...el.querySelectorAll('[data-node]')].map(node => {
+      const text = [...node.querySelector('text').childNodes].map(part => part.textContent.trim()).filter(Boolean).join(' ')
+      return [node.dataset.node, text, node.getAttribute('tabindex'), node.getAttribute('aria-label')]
+    }),
+    edges: [...el.querySelectorAll('[data-edge]')].map(edge => [edge.dataset.edge, edge.dataset.toward, edge.dataset.direction]),
+  }))
+  assert.equal(stage.groups, 0)
+  assert.equal(stage.latent, 0)
+  assert.deepEqual(stage.nodes.map(([id]) => id).sort(), [...expectedNodes].sort())
+  assert.ok(stage.nodes.every(([, name, focus, accessibleName]) => name && focus === '0' && accessibleName === name + ' 역할 보기'))
+  assert.deepEqual(stage.edges.map(([name]) => name).sort(), [...expectedEdges].sort())
+  const ends = stage.edges.filter(([, , direction]) => direction === 'response')
+  for (const [edge, toward, direction] of stage.edges) {
+    assert.equal(toward, edge.split('/')[direction === 'response' ? 0 : 1])
+  }
+  if (response) assert.equal(ends.length, expectedEdges.filter(edge => !edge.startsWith('entrantB/')).length)
+  else assert.equal(ends.length, 0)
+  return stage
+}
+
+async function verifyTraceFits(page) {
+  const fit = await page.locator('.map-trace').evaluate(el => {
+    const svg = el.querySelector('svg.server-map-diagram')
+    const box = svg.getBoundingClientRect()
+    const labels = [...svg.querySelectorAll('.map-device text')].map(label => label.getBoundingClientRect())
+    const controls = el.querySelector('.map-actions').getBoundingClientRect()
+    const description = el.querySelector('.map-current').getBoundingClientRect()
+    const intersects = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1
+    return {
+      clipped: labels.some(label => label.left < box.left - 1 || label.right > box.right + 1 ||
+        label.top < box.top - 1 || label.bottom > box.bottom + 1),
+      labelsOverlap: labels.some((label, index) => labels.slice(index + 1).some(other => intersects(label, other))),
+      controlsOverlap: intersects(controls, box) || intersects(description, box),
+      primaryOnOneRow: new Set([...el.querySelectorAll('.map-actions button')].map(button => button.getBoundingClientRect().top)).size === 1,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      controlsVisibleWithMap: innerWidth > 700 || (box.top >= -1 && description.top >= -1 && controls.bottom <= innerHeight + 1),
     }
+  })
+  assert.deepEqual(fit, { clipped: false, labelsOverlap: false, controlsOverlap: false, primaryOnOneRow: true, overflow: false, controlsVisibleWithMap: true })
+}
 
-    await verifyOverviews(page, settings, before)
-    assert.equal(calls.length, startCalls, 'overview, disclosure and request selection must start zero fetches')
-
-    const samples = []
-    for (const [service, requestName, id] of [['DevHub', '공개 메모 조회', 'devhub'], ['Portfolio', '프로젝트 목록', 'portfolio'], ['Blog', 'RSS 피드', 'blog']]) {
-      await opened(page, service)
-      await option(page, requestName).click()
-      assert.equal(calls.length, startCalls + samples.length, 'exploring must not send a probe')
-      assert.deepEqual(await geometry(page), before)
-      assert.ok(await diagram(page).locator('.map-device-dim').count() > 0)
-      if (id === 'portfolio') {
-        assert.equal(await page.locator('[data-edge="traefik/portfolioGateway"].map-wire-active').count(), 1)
-        assert.equal(await page.locator('[data-node="auth"].map-device-dim').count(), 1)
-      }
-      const scroll = await revealMapAndControls(page)
-      const response = page.waitForResponse(probe + '?service=' + id)
-      await button(page, '실측 보내기').click()
-      await page.locator('.map-packet:not(.map-packet-rival)[data-direction="request"][visibility="visible"]').waitFor()
-      const network = await response
-      const result = await reading(page, 'success')
-      assert.equal(network.request().method(), 'GET')
-      assert.equal((await network.request().allHeaders()).authorization, undefined)
-      assert.equal((await network.request().allHeaders()).cookie, undefined)
-      assert.match(await result.innerText(), /HTTP 200.*DevHub 중계/s)
-      assert.equal(await page.evaluate(() => scrollY), scroll)
-      samples.push({ id, ...await network.json() })
-      if (id === 'portfolio') {
-        await saveViewport(page, 'services-playback', settings)
-        await verifyRecipient(page, '브라우저에 응답', 'browser')
-        await saveViewport(page, 'live-browser-result', settings)
-        await button(page, '처음으로').click()
-        await step(page).selectOption({ label: '브라우저에 응답' })
-        await verifyRecipient(page, '브라우저에 응답', 'browser')
-      }
+async function verifyModal(page, settings, requests) {
+  const node = button(page, 'Traefik 역할 보기')
+  const auto = button(page, '자동 재생')
+  await activate(page, auto, settings)
+  const phase = await step(page).inputValue()
+  await activate(page, node, settings)
+  const panel = details(page)
+  await panel.waitFor()
+  const restoreFocus = () => page.waitForFunction(() => document.activeElement?.dataset.node === 'traefik')
+  assert.equal(await panel.evaluate(el => el.matches(':modal')), true)
+  assert.match(await panel.innerText(), /요청 주소에 따라 전달할 곳을 정해요.*Traefik이 인증 요청을 Auth Server에 바로 전달합니다.*Cloudflare.*Auth Server/s)
+  assert.equal(await panel.getByRole('link', { name: '공개 자료', exact: true }).getAttribute('href'),
+    'https://github.com/yw7148/server/blob/main/apps/auth-server/base/ingress.yaml')
+  if (!settings.isMobile) {
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab')
+      assert.ok(await panel.evaluate(el => el.contains(document.activeElement)))
     }
+  }
+  const pausedPacket = await packet(page).getAttribute('transform')
+  await page.waitForTimeout(1100)
+  assert.equal(await packet(page).getAttribute('transform'), pausedPacket)
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  assert.equal(await step(page).inputValue(), phase)
+  await restoreFocus()
+  assert.ok(await auto.isVisible())
+  await activate(page, node, settings)
+  await activate(page, button(panel, '역할 설명 닫기'), settings)
+  await panel.waitFor({ state: 'hidden' })
+  await restoreFocus()
+  await activate(page, node, settings)
+  if (settings.isMobile) await page.touchscreen.tap(3, 3)
+  else await page.mouse.click(3, 3)
+  await panel.waitFor({ state: 'hidden' })
+  await restoreFocus()
+  assert.equal(await step(page).inputValue(), phase)
+  assert.deepEqual(requests, [])
+}
 
-    let failed = 0
-    const blogProbe = probe + '?service=blog'
-    await page.route(blogProbe, route => { failed++; return route.abort() }, { times: 1 })
-    await button(page, '다시 보내기').click()
-    await reading(page, 'error')
-    assert.equal(failed, 1)
-    await button(page, '재시도').click()
-    await reading(page, 'success')
+async function verifyStaleMeasurement(page, settings) {
+  const gate = Promise.withResolvers()
+  const url = probe + '?service=blog'
+  let sends = 0
+  await page.route(url, async route => {
+    sends++
+    await gate.promise
+    await route.fulfill({ json: { ...report, durationMs: 1987 } })
+  })
+  // Let a cancelled measurement finish so that the stale response guard is exercised.
+  await page.evaluate(() => {
+    const fetch = window.fetch
+    window.fetch = (input, init) => {
+      window.fetch = fetch
+      init.signal.addEventListener('abort', () => { document.documentElement.dataset.probeAborted = 'true' }, { once: true })
+      return fetch(input, { ...init, signal: undefined })
+    }
+  })
+  try {
+    await activate(page, button(page, 'Blog'), settings)
+    await opened(page, 'Blog')
+    await activate(page, option(page, 'RSS 피드'), settings)
+    const sent = page.waitForRequest(url)
+    await activate(page, button(page, '실측 보내기'), settings)
+    await sent
+    await button(page, '측정 중').evaluate(el => el.click())
+    const late = page.waitForResponse(url)
+    await activate(page, button(page, 'DevHub'), settings)
+    assert.equal(await page.locator('html').getAttribute('data-probe-aborted'), 'true')
+    gate.resolve()
+    assert.equal((await (await late).json()).durationMs, 1987)
+    assert.equal(sends, 1)
+    await verifyIdle(page)
+    await opened(page, 'DevHub')
+    await activate(page, option(page, '공개 메모 조회'), settings)
+    await verifyScene(page, ['browser'], [])
+    assert.equal(await page.locator('[data-result]').count(), 0)
+  } finally {
+    gate.resolve()
+  }
+}
 
-    const pendingRoute = Promise.withResolvers()
-    await page.route(blogProbe, async route => {
-      await pendingRoute.promise
-      await route.fulfill({ json: { ...report, durationMs: 8199 } })
-    }, { times: 1 })
-    // Let the next fetch settle after cancellation to exercise stale-result handling.
-    await page.evaluate(() => {
-      const fetch = window.fetch
-      window.fetch = (input, init) => {
-        window.fetch = fetch
-        init.signal.addEventListener('abort', () => { document.documentElement.dataset.probeAborted = 'true' })
-        return fetch(input, { ...init, signal: undefined })
+const representativeCopy = {
+  '로그인 상태 확인': [
+    ['출발 브라우저', '브라우저에서 기존 로그인 세션을 복구하는 예시입니다.'],
+    ['전달 브라우저 → Cloudflare', '브라우저가 로그인 상태 확인 요청을 Cloudflare로 보냅니다.'],
+    ['전달 Cloudflare → Traefik', 'Cloudflare가 로그인 상태 확인 요청을 Traefik에 보냅니다.'],
+    ['전달 Traefik → Auth Server', 'Traefik이 인증 요청을 Auth Server에 바로 전달합니다.'],
+    ['전달 Auth Server → Oracle DB', 'Auth Server가 Oracle DB에 예시 계정과 권한 조회를 요청합니다.'],
+    ['응답 브라우저로 돌아오는 경로', 'Auth Server의 로그인 확인 응답이 Traefik과 Cloudflare를 거쳐 브라우저로 돌아옵니다.'],
+  ],
+  '프로젝트 목록': [
+    ['출발 브라우저', '브라우저에서 공개 프로젝트 목록 조회를 시작합니다.'],
+    ['전달 브라우저 → 실험실 중계', '브라우저가 실험실 중계에 공개 프로젝트 목록 조회를 요청합니다.'],
+    ['전달 실험실 중계 → Cloudflare', '실험실 중계가 프로젝트 목록 요청을 Cloudflare로 보냅니다.'],
+    ['전달 Cloudflare → Traefik', 'Cloudflare가 프로젝트 목록 요청을 Traefik에 전달합니다.'],
+    ['전달 Traefik → Portfolio Gateway', 'Traefik이 프로젝트 목록 요청을 Portfolio Gateway로 전달합니다.'],
+    ['전달 Portfolio Gateway → Portfolio API', 'Portfolio Gateway가 프로젝트 목록 요청을 Portfolio API에 전달합니다.'],
+    ['응답 브라우저로 돌아오는 경로', 'Portfolio API의 목록 응답이 Gateway, Traefik, Cloudflare와 실험실 중계를 거쳐 브라우저로 돌아옵니다.'],
+  ],
+  '같은 좌석 동시 시도': [
+    ['출발 예매자 A · 예매자 B', '예매자 A와 B가 같은 합성 좌석 A-07을 고릅니다.'],
+    ['전달 예매자 A · 예매자 B → 콘서트 앱', '예매자 A와 B가 같은 좌석의 선점을 콘서트 앱에 동시에 요청합니다.'],
+    ['전달 콘서트 앱 → 좌석 잠금', '콘서트 앱이 두 요청을 좌석 잠금으로 보내면 A가 잠금을 얻고 B는 여기서 중단됩니다.'],
+    ['전달 좌석 잠금 → 예매 좌석', '좌석 잠금을 얻은 A의 선점만 예매 좌석에 반영됩니다.'],
+    ['응답 예매자 A에게 돌아오는 경로', 'A-07 임시 선점 결과가 좌석 잠금 구간과 콘서트 앱을 거쳐 예매자 A에게 돌아옵니다.'],
+  ],
+}
+
+async function verifyStepCopy(page, choose) {
+  const remaining = [
+    ['DevHub', '공개 메모 조회', [/브라우저가 실험실 중계/, /실험실 중계가 공개 메모 요청을 Cloudflare/, /Cloudflare Tunnel.*DevHub Gateway/, /DevHub Gateway가.*DevHub API에/]],
+    ['DevHub', '비로그인 작업실 접근', [/브라우저가.*Cloudflare/, /Cloudflare Tunnel.*DevHub Gateway가 거절/]],
+    ['DevHub', 'AI 동료에게 질문', [/브라우저가.*Cloudflare/, /Cloudflare Tunnel.*DevHub Gateway에/, /DevHub Gateway가.*DevHub API에/, /DevHub API가 Hermes에/]],
+    ['Blog', 'RSS 피드', [/브라우저가 실험실 중계에/, /실험실 중계가.*Blog RSS에/]],
+    ['콘서트 예약', '대기열 입장', [/브라우저가 콘서트 앱에/, /콘서트 앱이 대기열에/]],
+    ['콘서트 예약', '좌석 임시 선점', [/브라우저가 콘서트 앱에/, /콘서트 앱이.*좌석 잠금/, /잠금으로.*예매 좌석에 함께 반영/]],
+    ['콘서트 예약', '결제로 예약 확정', [/브라우저가 콘서트 앱에/, /콘서트 앱이.*예약 결제 단계/, /예약 결제가 예매 좌석의 확정 상태에 반영/]],
+    ['단지네', '입주민 인증', [/브라우저가 단지네 앱에/, /단지네 앱이.*입주민 확인 단계/]],
+    ['단지네', '방문 차량 등록', [/브라우저가 단지네 앱에/, /단지네 앱이.*입주민인지 확인/, /입주민 확인을 통과한.*방문 차량 등록 기능으로 전달/]],
+    ['단지네', '관리비 납부', [/브라우저가 단지네 앱에/, /단지네 앱이.*입주민인지 확인/, /입주민 확인을 통과한.*관리비 납부 기능으로 전달/]],
+  ]
+  const routes = [['인증', '로그인 상태 확인'], ['Portfolio', '프로젝트 목록'], ['콘서트 예약', '같은 좌석 동시 시도'], ...remaining]
+  const copies = []
+  for (const [service, request, transfers] of routes) {
+    await choose(service, request)
+    const count = await step(page).locator('option').count()
+    const stages = []
+    await withPlaybackOptions(page, async () => {
+      for (let index = 0; index < count; index++) {
+        await step(page).selectOption(String(index))
+        await page.locator(`.map-trace[data-stage="${index}"]`).waitFor()
+        const copy = await stepCopy(page)
+        assert.ok(copy.sentence, `${request} 단계 ${index + 1}`)
+        stages.push({ stage: index + 1, ...copy })
       }
     })
-    const heldRequest = page.waitForRequest(blogProbe)
-    const lateResponse = page.waitForResponse(blogProbe)
-    await button(page, '다시 보내기').click()
-    await heldRequest
-    const pending = button(page, '측정 중')
-    assert.ok(await pending.isDisabled())
-    const callsDuring = calls.length
-    await pending.evaluate(el => el.click())
-    await page.locator('.map-packet[visibility="visible"]').waitFor()
-    await activate(page, disclosure(page, 'Blog'), settings)
-    assert.ok(await button(page, '일시정지').isVisible(), 'closing a disclosure must preserve running playback')
-    assert.equal(await pending.getAttribute('aria-disabled'), 'true')
-    await activate(page, button(page, 'Blog'), settings)
-    await page.getByRole('heading', { name: 'Blog 개요', exact: true }).waitFor()
-    await verifyIdle(page)
-    assert.equal(await page.locator('html').getAttribute('data-probe-aborted'), 'true')
-    pendingRoute.resolve()
-    assert.equal((await (await lateResponse).json()).durationMs, 8199)
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    await verifyIdle(page)
-    assert.equal(calls.length, callsDuring)
-    await saveViewport(page, 'late-response-overview', settings, true)
-    await opened(page, '인증')
-    await option(page, '로그인 상태 확인').click()
-    assert.equal(await page.locator('[data-edge="traefik/auth"].map-wire-active').count(), 1)
-    assert.equal(await page.locator('[data-node="portfolioGateway"].map-device-dim').count(), 1)
+    if (transfers) {
+      assert.equal(count, transfers.length + 2, request)
+      assert.equal(stages[0].title, '출발 브라우저', request)
+      assert.equal(stages.at(-1).title, '응답 브라우저로 돌아오는 경로', request)
+      assert.match(stages.at(-1).sentence, /브라우저로 돌아옵니다\.$|브라우저에 표시됩니다\.$/, request)
+      for (const [index, expected] of transfers.entries()) {
+        assert.match(stages[index + 1].title, /^전달 .+ → .+$/, request)
+        assert.match(stages[index + 1].sentence, expected, `${request} 단계 ${index + 2}`)
+      }
+    } else {
+      assert.deepEqual(stages.map(({ title, sentence }) => [title, sentence]), representativeCopy[request], request)
+    }
+    copies.push({ request, stages })
+  }
+  if (capture) await writeFile(join(capture, 'step-copy.json'), JSON.stringify(copies, null, 2) + '\n')
+  console.log(`Step copy: ${copies.length} requests, ${copies.reduce((sum, request) => sum + request.stages.length, 0)} visible descriptions`)
+}
 
-    await button(page, '재생 속도 1배, 변경').click()
-    await button(page, '모의 재생').click()
-    await page.locator('.map-packet[visibility="visible"]').waitFor()
-    await button(page, '일시정지').click()
-    const paused = await packet(page).getAttribute('transform')
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    assert.equal(await packet(page).getAttribute('transform'), paused)
-    await button(page, '계속 재생').click()
+async function verify(browser, name, settings, navigationChecks = false) {
+  const context = await browser.newContext(settings)
+  try {
+    await context.addInitScript(theme => localStorage.setItem('theme', theme), settings.colorScheme)
+    await context.route(devhubEndpoint, route => route.fulfill({ json: [] }))
+    const probes = []
+    await context.route(url => url.origin + url.pathname === probe, route => {
+      probes.push(route.request())
+      return live ? route.continue() : route.fulfill({ json: report })
+    })
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    const press = name => {
+      const action = () => activate(page, button(page, name), settings)
+      return ['처음으로', '현재 단계 다시 재생'].includes(name) ? withPlaybackOptions(page, action) : action()
+    }
+    const choose = async (name, child) => {
+      await press(name)
+      await opened(page, name)
+      await activate(page, option(page, child), settings)
+      await page.getByRole('heading', { name: child, exact: true }).waitFor()
+    }
+
+    if (navigationChecks) {
+      await page.goto(origin + '/#lab')
+      await verifyLaboratory(page, settings)
+      await diagram(page).waitFor()
+      const original = await geometry(page)
+      const node = button(page, 'Traefik 역할 보기')
+      await activate(page, node, settings)
+      await details(page).waitFor()
+      assert.equal(await details(page).getByRole('region', { name: '이 요청에서 한 일' }).count(), 0)
+      await activate(page, button(details(page), '역할 설명 닫기'), settings)
+      await details(page).waitFor({ state: 'hidden' })
+      await verifyOverviews(page, settings, original)
+    } else {
+      await page.goto(origin + path)
+    }
+
+    await choose('인증', '로그인 상태 확인')
+    assert.equal(await details(page).count(), 0)
+    await verifyScene(page, ['browser'], [])
+    await verifyTraceFits(page)
+    await saveViewport(page, 'login-start-' + name + '-' + settings.colorScheme, settings)
+    await press('다음')
+    await verifyScene(page, ['browser', 'edge'], ['browser/edge'])
+    await press('다음')
+    await verifyScene(page, ['browser', 'edge', 'traefik'], ['browser/edge', 'edge/traefik'])
+    assert.deepEqual(Object.values(await stepCopy(page)), representativeCopy['로그인 상태 확인'][2])
+    await verifyTraceFits(page)
+    await press('일시정지')
+    await saveViewport(page, 'login-middle-' + name + '-' + settings.colorScheme, settings)
+    await verifyModal(page, settings, probes)
+    await activate(page, button(page, 'Traefik 역할 보기'), settings)
+    await details(page).waitFor()
+    await saveViewport(page, 'login-modal-' + name + '-' + settings.colorScheme, settings)
+    await activate(page, button(details(page), '역할 설명 닫기'), settings)
+    await details(page).waitFor({ state: 'hidden' })
+
+    await press('현재 단계 다시 재생')
+    assert.equal(await step(page).inputValue(), '2')
+    if (settings.reducedMotion === 'reduce') assert.equal(await packet(page).getAttribute('visibility'), 'hidden')
+    else await page.locator('.map-packet[visibility="visible"]').waitFor()
+    await button(page, '자동 재생').waitFor()
+    assert.equal(await step(page).inputValue(), '2')
+    await press('이전')
+    await verifyScene(page, ['browser', 'edge'], ['browser/edge'])
+    assert.deepEqual(Object.values(await stepCopy(page)), representativeCopy['로그인 상태 확인'][1])
+    assert.equal(await button(page, 'Traefik 역할 보기').count(), 0)
+    await press('자동 재생')
     await page.getByRole('status').filter({ hasText: 'HTTP 200' }).waitFor()
-    await step(page).selectOption({ label: 'Traefik' })
-    assert.match(await page.locator('.map-current').innerText(), /Auth Server/)
-    await opened(page, 'DevHub')
-    await playExample(page, '비로그인 작업실 접근', 'HTTP 401')
-    await playExample(page, 'AI 동료에게 질문', 'HTTP 200')
-    assert.equal(calls.length, callsDuring, 'the current simulations must remain local')
+    await button(page, '자동 재생').waitFor()
+    await verifyScene(page, ['browser', 'edge', 'traefik', 'auth', 'oracle'],
+      ['browser/edge', 'edge/traefik', 'traefik/auth', 'auth/oracle'], true)
+    assert.deepEqual(Object.values(await stepCopy(page)), representativeCopy['로그인 상태 확인'][5])
+    await verifyTraceFits(page)
+    await saveViewport(page, 'login-final-' + name + '-' + settings.colorScheme, settings)
+    await press('처음으로')
+    await verifyScene(page, ['browser'], [])
+    assert.equal(await button(page, '실측 보내기').count(), 0)
 
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await button(page, '모의 재생').click()
-    await page.waitForFunction(() => Number(document.querySelector('.map-current select')?.value) > 0)
-    assert.equal(await packet(page).getAttribute('visibility'), 'hidden')
-    await activate(page, button(page, 'DevHub'), settings)
-    await page.getByRole('heading', { name: 'DevHub 개요', exact: true }).waitFor()
-    await verifyIdle(page)
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await choose('Portfolio', '프로젝트 목록')
+    assert.equal(probes.length, 0)
+    await saveViewport(page, 'portfolio-start-' + name + '-' + settings.colorScheme, settings)
+    await jump(page, { label: 'Portfolio Gateway' })
+    await verifyScene(page, ['browser', 'probe', 'edge', 'traefik', 'portfolioGateway'],
+      ['browser/probe', 'probe/edge', 'edge/traefik', 'traefik/portfolioGateway'])
+    assert.deepEqual(Object.values(await stepCopy(page)), representativeCopy['프로젝트 목록'][4])
+    await verifyTraceFits(page)
+    await saveViewport(page, 'portfolio-middle-' + name + '-' + settings.colorScheme, settings)
+    await press('실측 보내기')
+    await reading(page, 'success')
+    assert.equal(probes.length, 1)
+    assert.equal(probes[0].method(), 'GET')
+    assert.equal((await probes[0].allHeaders()).authorization, undefined)
+    assert.equal((await probes[0].allHeaders()).cookie, undefined)
+    assert.match(probes[0].url(), /service=portfolio$/)
+    assert.equal(await step(page).inputValue(), '4')
+    assert.match(await page.locator('.map-measure-note').innerText(), /내부 구간은 설명용/)
+    const stageBeforeRecast = await step(page).inputValue()
+    await press('Recast')
+    const recast = page.getByRole('dialog', { name: 'Recast', exact: true })
+    await recast.waitFor()
+    assert.equal(await recast.getByLabel('범위', { exact: true }).inputValue(), 'request:portfolio')
+    await activate(page, button(recast, 'Recast 닫기'), settings)
+    await recast.waitFor({ state: 'hidden' })
+    assert.equal(await step(page).inputValue(), stageBeforeRecast)
+    await jump(page, { label: '브라우저에 응답' })
+    await verifyScene(page, ['browser', 'probe', 'edge', 'traefik', 'portfolioGateway', 'portfolioApi'],
+      ['browser/probe', 'probe/edge', 'edge/traefik', 'traefik/portfolioGateway', 'portfolioGateway/portfolioApi'], true)
+    assert.deepEqual(Object.values(await stepCopy(page)), representativeCopy['프로젝트 목록'][6])
+    await verifyTraceFits(page)
+    await saveViewport(page, 'portfolio-final-' + name + '-' + settings.colorScheme, settings)
+    await press('처음으로')
+    await verifyScene(page, ['browser'], [])
+    assert.equal(probes.length, 1)
 
-    const externalBeforeArchives = external.length
     await page.goto(origin + path + '?project=concert-reservation')
     await page.getByRole('heading', { name: '대기열 입장', exact: true }).waitFor()
-    const concertGeometry = await geometry(page)
-    assert.equal(await disclosure(page, '콘서트 예약').getAttribute('aria-expanded'), 'true')
     assert.equal(await option(page, '대기열 입장').getAttribute('aria-pressed'), 'true')
-    await saveViewport(page, 'direct-concert', settings, true)
-    await page.reload()
-    await page.getByRole('heading', { name: '대기열 입장', exact: true }).waitFor()
-    assert.equal(await step(page).inputValue(), '0')
-    await button(page, '재생 속도 1배, 변경').click()
-    await playExample(page, '대기열 입장', '활성 상태가 된')
-
-    const browserResponse = {
-      label: '브라우저에 응답', requester: 'browser',
-      message: 'A-07이 임시 선점됩니다. 예약을 확정하려면 결제가 필요합니다.',
-      outcomes: ['임시 선점 · 결제 전 좌석 확보', '선점 거절 · 이미 사용 중인 좌석'],
-    }
-    await option(page, '좌석 임시 선점').click()
-    await revealMapAndControls(page)
-    await button(page, '모의 재생').click()
-    await verifyFinalStep(page, browserResponse)
-    await saveViewport(page, 'concert-browser-result', settings)
-    await button(page, '처음으로').click()
-    await step(page).selectOption({ label: browserResponse.label })
-    await verifyFinalStep(page, browserResponse)
-    await saveViewport(page, 'concert-browser-selected', settings)
-
-    const conflictResponse = {
-      label: '예매자 A에게 응답', requester: 'entrantA',
-      message: '예매자 A가 A-07을 임시 선점했고, 예매자 B는 거절됐습니다.',
-      outcomes: ['예매자 A · A-07 임시 선점', '예매자 B · 잠금 획득 실패로 거절'],
-    }
-
-    await option(page, '같은 좌석 동시 시도').click()
-    assert.deepEqual(await geometry(page), concertGeometry)
-    assert.equal(await page.locator('[data-node="entrantB"].map-device-route').count(), 1)
-    const collisions = page.locator('.map-comparison')
-    assert.match(await collisions.innerText(), /예매자 A.*A-07.*예매자 B.*거절/s)
-    await revealMapAndControls(page)
-    await button(page, '모의 재생').click()
-    await page.locator('.map-packet-rival[visibility="visible"]').waitFor()
-    await saveViewport(page, 'concert', settings)
-    await verifyFinalStep(page, conflictResponse)
-    await saveViewport(page, 'concert-result', settings)
-    await button(page, '처음으로').click()
-    assert.equal(await page.locator('.map-packet-rival').getAttribute('visibility'), 'hidden')
-    await step(page).selectOption({ label: conflictResponse.label })
-    await verifyFinalStep(page, conflictResponse)
-    await saveViewport(page, 'concert-selected', settings)
-    await playExample(page, '결제로 예약 확정', '결제와 예약 확정이 완료')
-
-    await opened(page, '단지네')
-    await option(page, '방문 차량 등록').click()
+    await verifyScene(page, ['browser'], [])
+    await activate(page, option(page, '같은 좌석 동시 시도'), settings)
+    await verifyScene(page, ['entrantA', 'entrantB'], [])
+    await saveViewport(page, 'conflict-start-' + name + '-' + settings.colorScheme, settings)
+    await press('다음')
+    await verifyScene(page, ['entrantA', 'entrantB', 'concertApp'], ['entrantA/concertApp', 'entrantB/concertApp'])
+    if (settings.reducedMotion !== 'reduce') await page.locator('.map-packet-rival[visibility="visible"]').waitFor()
+    await jump(page, { label: '좌석 잠금' })
+    await page.locator('.map-trace[data-stage="2"]').waitFor()
+    await saveViewport(page, 'conflict-middle-' + name + '-' + settings.colorScheme, settings)
+    await jump(page, { label: '예매자 A에게 응답' })
+    const finale = await verifyScene(page, ['entrantA', 'entrantB', 'concertApp', 'seatLock', 'concertSeat'],
+      ['entrantA/concertApp', 'entrantB/concertApp', 'concertApp/seatLock', 'seatLock/concertSeat'], true)
+    assert.deepEqual(await page.locator('.map-race-result').allTextContents(), ['✓ 선점', '× 거절'])
+    assert.equal(await button(page, '예매자 A 역할 보기').getAttribute('aria-describedby'), 'map-outcome-entrantA')
+    assert.equal(await button(page, '예매자 B 역할 보기').getAttribute('aria-describedby'), 'map-outcome-entrantB')
+    assert.ok(finale.edges.some(([edge, toward, dir]) => edge === 'entrantA/concertApp' && toward === 'entrantA' && dir === 'response'))
+    assert.deepEqual(Object.values(await stepCopy(page)), representativeCopy['같은 좌석 동시 시도'][4])
+    assert.equal(await page.getByRole('list', { name: '예시 성공과 거절' }).getAttribute('data-complete'), 'true')
+    await verifyTraceFits(page)
+    await saveViewport(page, 'conflict-final-' + name + '-' + settings.colorScheme, settings)
+    await choose('단지네', '입주민 인증')
     await page.waitForURL('**?project=danjine')
-    assert.equal(await option(page, '방문 차량 등록').getAttribute('aria-pressed'), 'true')
+    await verifyScene(page, ['browser'], [])
     await page.goBack()
-    await page.waitForURL('**?project=concert-reservation')
     await page.getByRole('heading', { name: '대기열 입장', exact: true }).waitFor()
-    await page.goForward()
-    await page.waitForURL('**?project=danjine')
-    await page.getByRole('heading', { name: '입주민 인증', exact: true }).waitFor()
-
-    await page.goto(origin + path + '?project=danjine')
-    await page.getByRole('heading', { name: '입주민 인증', exact: true }).waitFor()
-    assert.equal(await option(page, '입주민 인증').getAttribute('aria-pressed'), 'true')
-    assert.equal(await disclosure(page, '단지네').getAttribute('aria-expanded'), 'true')
-    await saveViewport(page, 'direct-danjine', settings, true)
-    const danjineGeometry = await geometry(page)
-    await button(page, '재생 속도 1배, 변경').click()
-    await playExample(page, '입주민 인증', '전용 기능이 열립니다')
-    await playExample(page, '방문 차량 등록', '방문 차량 등록 완료')
-    await option(page, '관리비 납부').click()
-    assert.deepEqual(await geometry(page), danjineGeometry)
-    await revealMapAndControls(page)
-    await button(page, '모의 재생').click()
-    await page.locator('.map-packet[visibility="visible"]').waitFor()
-    await saveViewport(page, 'danjine', settings)
-    await page.getByRole('status').filter({ hasText: '납부 완료가 표시됩니다' }).waitFor()
-    await verifyRecipient(page, '브라우저에 응답', 'browser')
-    await button(page, '모의 재생').click()
-    await page.locator('.map-packet[visibility="visible"]').waitFor()
-    await activate(page, button(page, '단지네'), settings)
-    await page.getByRole('heading', { name: '단지네 개요', exact: true }).waitFor()
-    await verifyIdle(page)
-    assert.deepEqual(await geometry(page), danjineGeometry)
-    await saveViewport(page, 'archive-playback-cancelled', settings, true)
-    await button(page, '전체 지도').click()
-    await page.waitForURL('**' + path)
-    assert.deepEqual(await geometry(page), before)
-    await page.goto(origin + path + '?project=unknown')
-    await page.waitForURL('**' + path)
-    assert.equal(await button(page, '전체 지도').getAttribute('aria-pressed'), 'true')
-    assert.equal(calls.length, callsDuring, 'historic scenarios must not send any API request')
-    assert.equal(external.length, externalBeforeArchives, 'historic scenarios must not load external assets')
+    await verifyScene(page, ['browser'], [])
+    assert.equal(probes.length, 1)
+    if (navigationChecks && !settings.isMobile && !live) {
+      await verifyStaleMeasurement(page, settings)
+      await verifyStepCopy(page, choose)
+      assert.equal(probes.length, 1, 'reviewing every step must not send a request')
+    }
     assert.deepEqual(errors, [])
-    console.log(name, 'passed: six overviews, disclosure, history, stale response, final recipients and zero overview/simulation fetches', JSON.stringify(samples))
+    console.log(name, settings.colorScheme, settings.reducedMotion ?? 'motion',
+      'login 1/0 → 3/2 → 5/4, Portfolio 1/0 → 5/4 → 6/5 and one send, seat conflict 2/0 → 3/2 → 5/4 and A return, modal and history passed')
   } finally {
     await context.close()
   }
@@ -518,6 +655,11 @@ async function verifyDirect(browser, name, settings) {
     await page.goto(productionWeb + path)
     await opened(page, 'DevHub')
     await option(page, '공개 메모 조회').click()
+    await jump(page, '1')
+    await page.locator('.map-trace[data-stage="1"]').waitFor()
+    assert.deepEqual(await stepCopy(page), {
+      title: '전달 브라우저 → Cloudflare', sentence: '브라우저가 공개 메모 목록의 HEAD 요청을 Cloudflare로 보냅니다.',
+    })
     const response = page.waitForResponse(devhubEndpoint)
     await button(page, '실측 보내기').click()
     const direct = await response
@@ -536,17 +678,28 @@ try {
   if (capture) await mkdir(capture, { recursive: true })
   const [desktop, mobile] = await Promise.all([chromium.launch(), webkit.launch()])
   try {
-    const laptop = { viewport: { width: 1280, height: 720 }, colorScheme: 'light' }
+    const laptop = { viewport: { width: 1280, height: 800 }, colorScheme: 'light' }
     const phone = { ...devices['iPhone SE'], viewport: { width: 320, height: 568 }, colorScheme: 'light' }
-    await Promise.all([
-      verify(desktop, 'Chromium laptop', laptop),
-      verify(mobile, 'WebKit mobile', phone),
-      verifyDirect(desktop, 'Chromium laptop', laptop),
-      verifyDirect(mobile, 'WebKit mobile', phone),
+    const widePhone = { ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, colorScheme: 'light' }
+    const check = async jobs => {
+      const results = await Promise.allSettled(jobs)
+      const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+      if (errors.length) throw new AggregateError(errors)
+    }
+    await check([
+      verify(desktop, 'desktop', laptop, true),
+      verify(mobile, 'mobile320', phone, true),
+      verifyDirect(desktop, 'Chromium desktop', laptop),
+    ])
+    await check([
+      verify(desktop, 'desktop', { ...laptop, colorScheme: 'dark', reducedMotion: 'reduce' }),
+      verify(mobile, 'mobile320', { ...phone, colorScheme: 'dark', reducedMotion: 'reduce' }),
+      verify(mobile, 'mobile390', { ...widePhone, colorScheme: 'dark' }),
+      verify(mobile, 'mobile390', widePhone),
     ])
   } finally {
     await Promise.all([desktop.close(), mobile.close()])
   }
 } finally {
-  await server?.close()
+  if (server) await new Promise(resolve => server.httpServer.close(resolve))
 }

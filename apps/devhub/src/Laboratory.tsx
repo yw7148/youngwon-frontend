@@ -7,6 +7,7 @@ type Experiment = {
   title: string
   description: string
   source?: string
+  repositories?: { name: string; url: string }[]
 } & (
   | { status: '작업 중' | '검증 중' | '구상 중'; demoUrl?: never }
   | { status: 'Beta'; demoUrl: string }
@@ -15,10 +16,14 @@ type Experiment = {
 const experiments: Experiment[] = [
   {
     id: 'server-map',
-    title: 'youngwon.me의 뒷면',
+    title: '서버 뒷면',
     status: 'Beta',
     demoUrl: serverMapPath,
     description: 'DevHub, Portfolio, Blog에 공개 요청을 보내고 서버가 연결되는 모습을 따라가요.',
+    repositories: [
+      { name: 'GitOps', url: 'https://github.com/yw7148/server' },
+      { name: 'Terraform', url: 'https://github.com/yw7148/terraform' },
+    ],
   },
   {
     id: 'ethos',
@@ -123,7 +128,14 @@ export function Laboratory() {
           <ExperimentCover experiment={experiment} />
           <h3>{experiment.title}</h3>
           <p>{experiment.description}</p>
-          {experiment.source && <a href={experiment.source} aria-label={`${experiment.title} 개발 기록 보기`}>개발 기록 보기 <ArrowUpRight size={15} aria-hidden="true" /></a>}
+          {experiment.source && <a className="lab-link" href={experiment.source} aria-label={`${experiment.title} 개발 기록 보기`}>개발 기록 보기 <ArrowUpRight size={15} aria-hidden="true" /></a>}
+          {experiment.repositories && <div className="lab-links">
+            {experiment.repositories.map(({ name, url }) =>
+              <a key={url} className="lab-link" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${name} 저장소 (새 창)`}>
+                {name} <ArrowUpRight size={15} aria-hidden="true" />
+              </a>
+            )}
+          </div>}
         </li>
       )}
     </ul>

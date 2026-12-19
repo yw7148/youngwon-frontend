@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, ChevronDown, LayoutGrid, Layers3, Pause, Play, RotateCcw, Send } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, LayoutGrid, Layers3, Pause, Play, RotateCcw, RotateCw, Send } from 'lucide-react'
+import { DeviceDialog } from './DeviceDialog'
 import { RouteDiagram } from './RouteDiagram'
 import { measure, requests, usesBrowser } from './measurement'
 import type { Observation } from './measurement'
@@ -86,7 +87,7 @@ function ServiceMenu({ selection, choose, expanded, setExpanded }: {
       return <li key={service.id} data-service={service.id}>
         <div className="map-menu-row" data-request-selected={Boolean(child)}>
           <button className="map-service-name" type="button" aria-pressed={selected} aria-describedby={description}
-            onClick={() => { setExpanded(service.id); choose({ kind: 'overview', id: service.id }) }}>
+            onClick={() => choose({ kind: 'overview', id: service.id })}>
             <span className="map-service-color" aria-hidden="true" />{service.name}
           </button>
           {child && <span hidden id={description}>선택한 요청 · {requestName(child)}</span>}
@@ -106,7 +107,7 @@ function ServiceMenu({ selection, choose, expanded, setExpanded }: {
       </li>
     })
   }
-  return <nav className="map-menu map-glass" aria-label="서버 지도 탐색">
+  return <nav className="map-menu" aria-label="서버 지도 탐색">
     <h2 id="map-live-heading">운영 서비스</h2>
     <ul className="map-menu-services" aria-labelledby="map-live-heading">
       <li className="map-menu-all">
@@ -135,11 +136,14 @@ export function ServerMap() {
   const route = plan?.route ?? emptyRoute
   const [reading, setReading] = useState<Observation | null>(null)
   const [pending, setPending] = useState(false)
-  const [playing, setPlaying] = useState(false)
-  const [hasStarted, setHasStarted] = useState(false)
+  const [playback, setPlayback] = useState<{ mode: 'auto' | 'step'; key: number } | null>(null)
   const [stage, setStage] = useState(0)
+  const [selectedNode, setSelectedNode] = useState<NodeId | null>(null)
   const [speedIndex, setSpeedIndex] = useState(0)
-  const position = useRef(0)
+  const position = useRef(1)
+  const playbackKey = useRef(0)
+  const deviceTrigger = useRef<SVGGElement | null>(null)
+  const tracePanel = useRef<HTMLElement>(null)
   const draw = useRef<((position: number) => void) | null>(null)
   const inflight = useRef<AbortController | null>(null)
   const revision = useRef(0)
@@ -147,46 +151,68 @@ export function ServerMap() {
 
   useEffect(() => () => inflight.current?.abort(), [])
   useEffect(() => {
-    if (!playing || !end) return
-    const currentRevision = revision.current
+    if (!playback || !end) return
     let frame: number
     let last: number | undefined
+    const duration = stage === end ? 1600 : stage === 0 ? 680 : 980
     function tick(now: number) {
-      if (currentRevision !== revision.current) return
-      const previous = Math.floor(position.current)
-      const duration = previous === end - 1 ? 1200 : 760
-      position.current = Math.min(end, position.current + Math.min(64, now - (last ?? now)) * speeds[speedIndex] / duration)
+      if (playback?.key !== playbackKey.current) return
+      position.current = Math.min(1, position.current + Math.min(64, now - (last ?? now)) * speeds[speedIndex] / duration)
       last = now
-      const next = Math.floor(position.current)
-      if (next !== previous) setStage(next)
       draw.current?.(position.current)
-      if (next === end) setPlaying(false)
-      else frame = requestAnimationFrame(tick)
+      if (position.current < 1) frame = requestAnimationFrame(tick)
+      else if (playback.mode === 'auto' && stage < end) {
+        position.current = 0
+        setStage(stage + 1)
+      } else setPlayback(null)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [end, playing, speedIndex])
+  }, [end, playback, speedIndex, stage])
 
-  function seek(step: number) {
-    position.current = step
-    setStage(step)
-    setHasStarted(step > 0)
-    draw.current?.(step)
+  function pausePlayback() {
+    playbackKey.current++
+    setPlayback(null)
+  }
+
+  function seek(next: number) {
+    pausePlayback()
+    position.current = 1
+    setStage(next)
+    draw.current?.(1)
+  }
+
+  function play(mode: 'auto' | 'step', next = stage, restart = true) {
+    if (restart || position.current >= 1) position.current = 0
+    if (next === stage) draw.current?.(position.current)
+    setStage(next)
+    setPlayback({ mode, key: ++playbackKey.current })
+  }
+
+  function selectDevice(id: NodeId, trigger: SVGGElement) {
+    pausePlayback()
+    trigger.focus({ preventScroll: true })
+    deviceTrigger.current = trigger
+    setSelectedNode(id)
+  }
+
+  function closeDevice() {
+    setSelectedNode(null)
+    deviceTrigger.current?.focus({ preventScroll: true })
   }
 
   const resetSelection = useCallback((next: Selection) => {
-    revision.current++
     inflight.current?.abort()
     inflight.current = null
+    playbackKey.current++
     setPending(false)
-    setPlaying(false)
-    position.current = 0
-    draw.current?.(0)
+    setPlayback(null)
+    position.current = 1
     setStage(0)
-    setHasStarted(false)
+    setSelectedNode(null)
     setReading(null)
     setSelection(next)
-  }, [setPlaying])
+  }, [setPlayback, setSelectedNode])
 
   useEffect(() => {
     function restore(event?: PopStateEvent) {
@@ -219,15 +245,16 @@ export function ServerMap() {
     resetSelection(next)
   }
 
-  function replay() {
-    if (playing) {
-      setPlaying(false)
-    } else {
-      if (stage === end) seek(0)
-      setHasStarted(true)
-      setPlaying(true)
-    }
+  function togglePlayback() {
+    if (playback) pausePlayback()
+    else if (stage === end && position.current >= 1) play('auto', 0)
+    else play('auto', stage, false)
   }
+
+  useEffect(() => {
+    if (!scenario || !matchMedia('(max-width: 700px)').matches) return
+    tracePanel.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [scenario])
 
   async function sendRequest() {
     if (!plan?.service || inflight.current) return
@@ -235,9 +262,6 @@ export function ServerMap() {
     inflight.current = controller
     setPending(true)
     setReading(null)
-    seek(0)
-    setHasStarted(true)
-    setPlaying(true)
     try {
       const result = await measure(plan.service, controller.signal)
       if (inflight.current === controller && result) setReading(result)
@@ -252,10 +276,17 @@ export function ServerMap() {
   const step = route[stage] ?? 'response'
   const browserDirect = plan?.service && usesBrowser(plan.service)
   const actionLabel = pending ? '측정 중' : reading?.outcome === 'ok' ? '다시 보내기' : reading ? '재시도' : '실측 보내기'
-  const replayLabel = playing ? '일시정지' : hasStarted && stage !== end ? '계속 재생' : plan?.service ? '경로 재생' : '모의 재생'
+  const response = stage === end && end > 0
+  const originName = route[0] ? nodes[route[0]].name : ''
+  const originNames = plan?.secondEntrant ? `${originName} · ${nodes[plan.secondEntrant].name}` : originName
+  const currentHop = response
+    ? `${route[0] === 'browser' ? '브라우저로' : `${originName}에게`} 돌아오는 경로`
+    : stage > 0 ? `${stage === 1 ? originNames : nodes[route[stage - 1]].name} → ${nodes[route[stage]].name}` : originNames
+  const recipient = route[0] === 'browser' ? '브라우저에 응답' : route[0] ? `${nodes[route[0]].name}에게 응답` : ''
+  const map = <RouteDiagram key={project ?? 'live'} route={route} step={stage} positionRef={position} drawRef={draw}
+    project={project} overview={overview} secondEntrant={plan?.secondEntrant} selected={selectedNode} select={selectDevice} />
 
   return <main id="main" tabIndex={-1} className="server-map-page">
-    <div className="map-scene">
       <header className="server-map-header">
         <div className="map-heading">
           <Layers3 size={24} aria-hidden="true" />
@@ -263,64 +294,89 @@ export function ServerMap() {
         </div>
         <div className="map-header-actions">
           <a className="map-breadcrumb" href="/#lab"><ArrowLeft size={15} aria-hidden="true" /> DevHub 실험실</a>
-          <Starter selectedScope={scopeForSelection(service?.id ?? null, scenario)} />
+          {!scenario && <Starter selectedScope={scopeForSelection(service?.id ?? null, null)} onOpen={pausePlayback} />}
         </div>
       </header>
       <div className="map-space" data-service={service?.id}>
         <ServiceMenu selection={selection} choose={choose} expanded={expanded} setExpanded={setExpanded} />
         <section className="map-workspace" aria-label="서버 지도와 재생">
-          <div className="map-legend">
-            <span>{overview ? '구성 경로' : plan && !plan.service ? '모의 경로' : '설명용 경로'}</span>
-            {!project && <span>정기 백업</span>}
-          </div>
-          <RouteDiagram key={project ?? 'live'} route={route} step={stage} positionRef={position} drawRef={draw}
-            project={project} overview={overview} secondEntrant={plan?.secondEntrant} />
-          <div className="map-console map-glass" id="request-flow">
-            {plan && scenario ? <>
+          {plan && scenario ? <>
+            <section ref={tracePanel} className="map-trace" aria-labelledby="map-trace-title" data-stage={stage}>
+              <header className="map-trace-heading">
+                <div>
+                  <h2 id="map-trace-title">{requestName(scenario)}</h2>
+                  <span className="map-kind">{project ? '과거 사례 · 모의' : plan.service ? '공개 API · 설명 경로' : '운영 사례 · 모의'}</span>
+                </div>
+                <div className="map-header-actions">
+                  <Starter selectedScope={scopeForSelection(service?.id ?? null, scenario)} onOpen={pausePlayback} />
+                </div>
+              </header>
+              <div className="map-current" aria-live="polite" aria-atomic="true">
+                <div className="map-step-heading">
+                  <span className="map-step-count map-mono" aria-label={`전체 ${end + 1}단계 중 ${stage + 1}단계`}>{stage + 1} / {end + 1}</span>
+                  <strong><span>{response ? '응답' : stage > 0 ? '전달' : '출발'}</span> {currentHop}</strong>
+                </div>
+                <p role={response && plan.outcomes ? 'status' : undefined}>{plan.stepExplanation[step]}</p>
+              </div>
+              {map}
+              <div className="map-actions" role="group" aria-label="요청과 재생 제어">
+                <button type="button" disabled={stage === 0} onClick={() => seek(stage - 1)}><ArrowLeft size={15} aria-hidden="true" />이전</button>
+                <button type="button" className="map-play" onClick={togglePlayback}>
+                  {playback ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+                  {playback ? '일시정지' : '자동 재생'}
+                </button>
+                <button type="button" className="map-primary" disabled={response} onClick={() => play('step', stage + 1)}>다음<ArrowRight size={15} aria-hidden="true" /></button>
+              </div>
+              <details className="map-step-options">
+                <summary>재생 옵션</summary>
+                <div className="map-option-controls">
+                  <button type="button" aria-label="처음으로" onClick={() => seek(0)}><RotateCcw size={15} aria-hidden="true" />처음</button>
+                  <button type="button" aria-label="현재 단계 다시 재생" onClick={() => play('step')}><RotateCw size={15} aria-hidden="true" />단계 재생</button>
+                  <select aria-label="요청 단계" value={stage} onChange={event => seek(Number(event.target.value))}>
+                    {route.map((id, index) => <option key={id + index} value={index}>{stepNames[id]}</option>)}
+                    <option value={end}>{recipient}</option>
+                  </select>
+                  <button type="button" className="map-speed map-mono" aria-label={`재생 속도 ${speeds[speedIndex]}배, 변경`}
+                    onClick={() => setSpeedIndex((speedIndex + 1) % speeds.length)}>{speeds[speedIndex]}×</button>
+                </div>
+              </details>
+            </section>
+            {plan.service ? <section className="map-console" aria-labelledby="map-measure-title">
               <div className="map-console-main">
-                <div className="map-trace-heading">
-                  <h2>{requestName(scenario)}</h2>
-                  <span className="map-kind">{project ? '과거 사례 · 로컬 모의' : plan.service ? browserDirect ? '브라우저 직접' : 'DevHub 중계' : '모의 경로'}</span>
-                </div>
-                <div className="map-actions" role="group" aria-label="요청과 재생 제어">
-                  <button type="button" className="map-tool" aria-label="처음으로" title="처음으로" onClick={() => { setPlaying(false); seek(0) }}>
-                    <RotateCcw size={16} aria-hidden="true" />
-                  </button>
-                  <button type="button" className="map-tool map-mono" aria-label={`재생 속도 ${speeds[speedIndex]}배, 변경`}
-                    title="재생 속도 변경" onClick={() => setSpeedIndex((speedIndex + 1) % speeds.length)}>{speeds[speedIndex]}×</button>
-                  <button type="button" className={plan.service ? 'map-tool map-play' : 'map-primary map-play'} onClick={replay}>
-                    {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}{replayLabel}
-                  </button>
-                  {plan.service && <button type="button" className="map-primary" onClick={sendRequest} aria-disabled={pending}>
+                <h3 id="map-measure-title">공개 API 실측</h3>
+                <div className="map-actions">
+                  <button type="button" className="map-measure-button" onClick={sendRequest} aria-disabled={pending}>
                     <Send size={16} aria-hidden="true" />{actionLabel}
-                  </button>}
+                  </button>
                 </div>
               </div>
-              <div className="map-current">
-                <select aria-label="요청 단계" value={stage} onChange={event => { setPlaying(false); seek(Number(event.target.value)) }}>
-                  {route.map((id, index) => <option key={id} value={index}>{stepNames[id]}</option>)}
-                  <option value={end}>{route[0] === 'browser' ? '브라우저에 응답' : `${nodes[route[0]].name}에게 응답`}</option>
-                </select>
-                <p role={stage === end && plan.outcomes ? 'status' : undefined}>{plan.explanation[step]}</p>
-              </div>
-              {plan.service ? <div className="map-result" role="status">
+              <p className="map-measure-note">{browserDirect ? '브라우저 직접' : 'DevHub 중계'} · 응답 헤더까지 측정합니다. 내부 구간은 설명용입니다.</p>
+              <div className="map-result" role="status">
                 {reading ? <Outcome reading={reading} /> : pending ? <p>공개 응답을 확인하는 중입니다.</p> : <code>{plan.endpoint}</code>}
-              </div> : <>
-                {plan.outcomes && <ul className="map-comparison" aria-label="예시 성공과 거절" data-complete={stage === end}>
-                  <li>{plan.outcomes[0]}</li><li>{plan.outcomes[1]}</li>
-                </ul>}
-                {stage === end && plan.exampleStatus && <p className="map-result" role="status">
-                  예시 응답 · <strong className="map-mono">{plan.exampleStatus}</strong>
-                </p>}
-                {plan.source && <a className="map-source" href={plan.source}>공개 설계 문서 <ArrowUpRight size={12} aria-hidden="true" /></a>}
-              </>}
-            </> : overview && service ? <div className="map-overview">
-              <h2>{service.name} 개요</h2>
-              <p>장치를 눌러 역할을 보거나, 요청을 선택해 경로를 따라가세요.</p>
-            </div> : <p className="map-console-empty">서비스를 선택하거나, 지도에서 장치를 눌러 역할을 보세요.</p>}
-          </div>
+              </div>
+            </section> : <div className="map-console">
+              <p className="map-measure-note">실제 요청 없이 재생합니다.</p>
+              {plan.outcomes && <ul className="map-comparison" aria-label="예시 성공과 거절" data-complete={response}>
+                <li>{plan.outcomes[0]}</li><li>{plan.outcomes[1]}</li>
+              </ul>}
+              {response && plan.exampleStatus && <p className="map-result" role="status">
+                예시 응답 · <strong className="map-mono">{plan.exampleStatus}</strong>
+              </p>}
+              {plan.source && <a className="map-source" href={plan.source}>공개 설계 문서 <ArrowUpRight size={12} aria-hidden="true" /></a>}
+            </div>}
+          </> : <>
+            <div className="map-overview-header">
+              <h2>{overview && service ? `${service.name} 개요` : '전체 지도'}</h2>
+              <div className="map-legend">
+                <span>연결</span>
+                {!project && <span>정기 백업</span>}
+              </div>
+            </div>
+            {map}
+            <p className="map-overview-help">장치를 누르면 역할을 볼 수 있어요.</p>
+          </>}
+          {selectedNode && <DeviceDialog id={selectedNode} plan={plan} step={stage} close={closeDevice} />}
         </section>
       </div>
-    </div>
   </main>
 }

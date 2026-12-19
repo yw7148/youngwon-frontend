@@ -43,6 +43,8 @@ export type TracePlan = {
   source?: string
   secondEntrant?: NodeId
   explanation: Partial<Record<NodeId | 'response', string>>
+  // At a transfer step the key is the destination, and the text describes the incoming hop.
+  stepExplanation: Partial<Record<NodeId | 'response', string>>
 }
 
 export const stepNames: Record<NodeId, string> = {
@@ -65,6 +67,12 @@ export function makePlan(scenario: Scenario): TracePlan {
       homeGateway: '로그인 정보가 없는 요청을 Gateway에서 거절합니다. DevHub API에 전달되지 않습니다.',
       response: '예시 응답이 브라우저로 돌아와 작업실 접근이 거절됩니다.',
     },
+    stepExplanation: {
+      browser: '로그인 정보 없이 작업실을 여는 장면입니다.',
+      edge: '브라우저가 로그인 정보 없이 작업실 접근 요청을 Cloudflare로 보냅니다.',
+      homeGateway: 'Cloudflare Tunnel로 들어온 작업실 접근 요청을 DevHub Gateway가 거절합니다.',
+      response: 'DevHub Gateway의 접근 거절 응답이 Cloudflare를 거쳐 브라우저로 돌아옵니다.',
+    },
   }
   if (scenario === 'login') return {
     route: examples.login.route, exampleStatus: examples.login.status,
@@ -75,6 +83,14 @@ export function makePlan(scenario: Scenario): TracePlan {
       auth: 'OIDC 인증 서버가 로그인 흐름을 처리합니다.',
       oracle: '예시 계정과 권한을 읽는 단계를 보여 줍니다.',
       response: '로그인 결과가 앱으로 돌아오는 과정을 간략히 보여 줍니다.',
+    },
+    stepExplanation: {
+      browser: '브라우저에서 기존 로그인 세션을 복구하는 예시입니다.',
+      edge: '브라우저가 로그인 상태 확인 요청을 Cloudflare로 보냅니다.',
+      traefik: 'Cloudflare가 로그인 상태 확인 요청을 Traefik에 보냅니다.',
+      auth: 'Traefik이 인증 요청을 Auth Server에 바로 전달합니다.',
+      oracle: 'Auth Server가 Oracle DB에 예시 계정과 권한 조회를 요청합니다.',
+      response: 'Auth Server의 로그인 확인 응답이 Traefik과 Cloudflare를 거쳐 브라우저로 돌아옵니다.',
     },
   }
   if (scenario === 'colleague') return {
@@ -87,6 +103,14 @@ export function makePlan(scenario: Scenario): TracePlan {
       hermes: 'Hermes가 예시 의견을 만드는 단계입니다.',
       response: '작업 결과가 브라우저에 표시되는 장면입니다.',
     },
+    stepExplanation: {
+      browser: '관리자로 로그인했다고 가정하고 예시 질문을 고릅니다.',
+      edge: '브라우저가 예시 질문 요청을 Cloudflare로 보냅니다.',
+      homeGateway: 'Cloudflare Tunnel을 통해 질문 요청이 DevHub Gateway에 도착합니다.',
+      devhubApi: 'DevHub Gateway가 권한을 확인한 질문 요청을 DevHub API에 넘깁니다.',
+      hermes: 'DevHub API가 Hermes에 예시 동료 의견 생성을 요청합니다.',
+      response: '예시 의견이 DevHub API와 Gateway, Cloudflare를 거쳐 브라우저에 표시됩니다.',
+    },
   }
 
   const browserDirect = usesBrowser(scenario)
@@ -98,20 +122,44 @@ export function makePlan(scenario: Scenario): TracePlan {
     probe: '중계 함수가 고정된 공개 주소에 인증 없이 요청을 보냅니다.',
     response: '실제 측정값은 아래 결과에 표시됩니다. 지도 재생 시간은 설명용입니다.',
   }
+  let stepExplanation: TracePlan['stepExplanation']
   if (scenario === 'blog') {
     route.push('rss')
     explanation.rss = 'Vercel에서 공개 RSS에 응답합니다. 캐시 응답일 수 있으며 글 조회수는 변경되지 않습니다.'
+    stepExplanation = {
+      browser: '브라우저에서 공개 RSS 조회를 시작합니다.',
+      probe: '브라우저가 실험실 중계에 공개 RSS 조회를 요청합니다.',
+      rss: '실험실 중계가 Vercel에서 제공하는 Blog RSS에 조회 요청을 보냅니다.',
+      response: 'Blog RSS 응답이 실험실 중계를 거쳐 브라우저로 돌아옵니다.',
+    }
   } else if (scenario === 'portfolio') {
     route.push('edge', 'traefik', 'portfolioGateway', 'portfolioApi')
     explanation.edge = 'Portfolio API의 공개 진입점이 OCI k3s에 연결됩니다.'
     explanation.traefik = 'Traefik이 Portfolio API 주소의 요청을 Portfolio Gateway에 전달합니다.'
     explanation.portfolioGateway = 'OCI k3s의 Portfolio Gateway가 프로젝트 목록 요청을 Portfolio API에 전달합니다.'
     explanation.portfolioApi = 'Portfolio API가 공개 프로젝트 목록에 응답합니다. 프로젝트가 0개여도 정상입니다.'
+    stepExplanation = {
+      browser: '브라우저에서 공개 프로젝트 목록 조회를 시작합니다.',
+      probe: '브라우저가 실험실 중계에 공개 프로젝트 목록 조회를 요청합니다.',
+      edge: '실험실 중계가 프로젝트 목록 요청을 Cloudflare로 보냅니다.',
+      traefik: 'Cloudflare가 프로젝트 목록 요청을 Traefik에 전달합니다.',
+      portfolioGateway: 'Traefik이 프로젝트 목록 요청을 Portfolio Gateway로 전달합니다.',
+      portfolioApi: 'Portfolio Gateway가 프로젝트 목록 요청을 Portfolio API에 전달합니다.',
+      response: 'Portfolio API의 목록 응답이 Gateway, Traefik, Cloudflare와 실험실 중계를 거쳐 브라우저로 돌아옵니다.',
+    }
   } else {
     route.push('edge', 'homeGateway', 'devhubApi')
     explanation.edge = 'Cloudflare Tunnel이 DevHub API의 요청을 홈 k3s로 연결합니다.'
     explanation.homeGateway = '홈 Gateway는 익명 공개 메모 요청을 DevHub API로 전달합니다.'
     explanation.devhubApi = 'HEAD로 공개 메모 목록의 HTTP 상태와 응답 형식을 확인합니다.'
+    stepExplanation = {
+      browser: '브라우저에서 공개 메모 조회를 시작합니다.',
+      probe: '브라우저가 실험실 중계에 공개 메모 조회를 요청합니다.',
+      edge: browserDirect ? '브라우저가 공개 메모 목록의 HEAD 요청을 Cloudflare로 보냅니다.' : '실험실 중계가 공개 메모 요청을 Cloudflare로 보냅니다.',
+      homeGateway: 'Cloudflare Tunnel을 통해 공개 메모 요청이 DevHub Gateway에 도착합니다.',
+      devhubApi: 'DevHub Gateway가 공개 메모 요청을 DevHub API에 전달합니다.',
+      response: browserDirect ? 'DevHub API 응답이 Gateway와 Cloudflare를 거쳐 브라우저로 돌아옵니다.' : 'DevHub API 응답이 Gateway, Cloudflare와 실험실 중계를 거쳐 브라우저로 돌아옵니다.',
+    }
   }
-  return { route, explanation, service: scenario, endpoint }
+  return { route, explanation, stepExplanation, service: scenario, endpoint }
 }
