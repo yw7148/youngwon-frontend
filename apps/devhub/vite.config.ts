@@ -4,6 +4,7 @@ import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { adminUI } from './server/admin-ui.js'
+import { serveTrends } from './server/serendipity-trends.js'
 import { mcpPath } from './src/server-map-starter/catalog.js'
 import { createPublicMapMcp } from './server/server-map-mcp.js'
 import { probeServerMap } from './server/server-map-probe.js'
@@ -55,6 +56,15 @@ export default defineConfig(({ mode }) => {
   const { VITE_DEVHUB_API_ORIGIN } = loadEnv(mode, process.cwd())
   return {
     plugins: [
+      {
+        name: 'serendipity-trends',
+        configureServer(server) {
+          server.middlewares.use('/api/serendipity-trends', serveTrends)
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use('/api/serendipity-trends', serveTrends)
+        },
+      },
       react(),
       {
         name: 'server-map',
@@ -100,7 +110,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js', '**/api/server-map-mcp.js'] },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/private/**', '**/.private/**', '**/server/**', '**/api/admin-ui.js', '**/api/serendipity-trends.js', '**/api/server-map-mcp.js'] },
       proxy: { '/api': 'http://127.0.0.1:8081' },
     },
   }

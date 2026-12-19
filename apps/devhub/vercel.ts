@@ -36,6 +36,7 @@ export const config = {
         'Content-Security-Policy': "default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       },
     },
+    { src: '^/lab/serendipity/?$', dest: '/index.html', methods: ['GET', 'HEAD'] },
     { handle: 'filesystem' },
     // Only URLs published before the first OCI cutover use these fallbacks.
     ...[...legacyPaths].map(([path, {deployment}]) => ({

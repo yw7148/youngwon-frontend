@@ -1,9 +1,9 @@
-import { ArrowUpRight, FlaskConical, GitPullRequest, ListChecks, MessageCircle, MousePointer2, Search, UserRound } from 'lucide-react'
+import { ArrowUpRight, FlaskConical, GitPullRequest, ListChecks, MessageCircle, MousePointer2, Search, Sparkles, UserRound } from 'lucide-react'
 import { serverMapPath } from './server-map/path'
 import './laboratory.css'
 
 type Experiment = {
-  id: 'server-map' | 'ethos' | 'promise' | 'review' | 'browser'
+  id: 'server-map' | 'ethos' | 'promise' | 'review' | 'browser' | 'serendipity'
   title: string
   description: string
   source?: string
@@ -26,6 +26,13 @@ const experiments: Experiment[] = [
     status: 'Beta',
     demoUrl: '/lab/ethos',
     description: '가치 구름에서 키워드를 고르고 Ethos AI와 이름을 바꿔 보는 실험.',
+  },
+  {
+    id: 'serendipity',
+    title: 'Serendipity',
+    status: 'Beta',
+    description: '낯선 키워드 사이에서 뜻밖의 연결을 발견하고, 마음에 든 아이디어를 이어가요.',
+    demoUrl: '/lab/serendipity',
   },
   {
     id: 'promise',
@@ -68,6 +75,12 @@ function Sketch({ id }: { id: Experiment['id'] }) {
     </g>
     <path d="m26 45 8 4v12l-8-4Zm125-28 8-4 9 4-9 5Zm-1 71 9-5 9 5-9 5Z" fill="#5073e1" />
   </svg>
+  if (id === 'serendipity') return <>
+    <span className="lab-ser-word">부동산</span>
+    <span className="lab-ser-word">철새</span>
+    <span className="lab-ser-word">나침반</span>
+    <Sparkles className="lab-ser-spark" />
+  </>
   if (id === 'promise') return <>
     <span className="lab-slip lab-question"><MessageCircle />누구를 위한 걸까?</span>
     <span className="lab-slip lab-answer"><UserRound />내 아이디어는…</span>
