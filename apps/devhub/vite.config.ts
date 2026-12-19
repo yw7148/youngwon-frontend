@@ -8,6 +8,7 @@ import { serveTrends } from './server/serendipity-trends.js'
 import { mcpPath } from './src/server-map-starter/catalog.js'
 import { createPublicMapMcp } from './server/server-map-mcp.js'
 import { probeServerMap } from './server/server-map-probe.js'
+import { rewriteEthosFromNode } from './server/ethos-rewrite.js'
 import { serverMapPath } from './src/server-map/path.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -40,6 +41,17 @@ function serveServerMap(req: IncomingMessage, res: ServerResponse, next: (error?
   next()
 }
 
+function serveEthos(req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) {
+  const path = req.url?.split('?')[0]
+  if (path === '/api/lab/ethos/rewrite') {
+    return rewriteEthosFromNode(req, res, { origin: 'http://' + req.headers.host, env: {} }).catch(next)
+  }
+  if ((path === '/lab/ethos' || path === '/lab/ethos/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    req.url = '/ethos.html'
+  }
+  next()
+}
+
 export default defineConfig(({ mode }) => {
   const { VITE_DEVHUB_API_ORIGIN } = loadEnv(mode, process.cwd())
   return {
@@ -58,6 +70,12 @@ export default defineConfig(({ mode }) => {
         name: 'server-map',
         configureServer(server) { server.middlewares.use(serveServerMap) },
         configurePreviewServer(server) { server.middlewares.use(serveServerMap) },
+      },
+      {
+        name: 'ethos',
+        config: () => ({ server: { fs: { deny: ['**/api/lab/ethos/rewrite.js'] } } }),
+        configureServer(server) { server.middlewares.use(serveEthos) },
+        configurePreviewServer(server) { server.middlewares.use(serveEthos) },
       },
       {
         name: 'admin-page',
@@ -86,7 +104,8 @@ export default defineConfig(({ mode }) => {
       },
     ],
     build: {
-      rolldownOptions: { input: ['index.html', 'admin.html', 'server-map.html'] },
+      modulePreload: { polyfill: false },
+      rolldownOptions: { input: ['index.html', 'admin.html', 'server-map.html', 'ethos.html'] },
     },
     server: {
       port: 5173,

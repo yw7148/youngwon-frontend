@@ -70,6 +70,81 @@ for use with the backend's local development mode. Register
 `http://localhost:5173/auth/callback` separately with the Auth Server before
 testing OIDC against it.
 
+## Ethos public experiment
+
+`/lab/ethos` uses the public UI and synthetic graph from
+[Ethos at 0b722e2](https://github.com/yw7148/ethos/tree/0b722e2c6423e1a24fe0b0882914a17c6f4b0a42).
+`ethos.html` comes from `data/lab.html`, and `src/ethos/` contains the
+public graph, lab, keyword validator, node references and styles from `app/`
+plus `data/map.mjs`. The MIT notice ships at `/licenses/ethos.txt`. To update,
+review the corresponding files from a new public commit, carry forward the
+same-origin client, return link, request cancellation, and tab session state,
+then update the commit link and run the checks below.
+
+The public browser sends `POST /api/lab/ethos/rewrite` with JSON
+`{keyword, prompt}` and expects `{keyword, source: "qwen"}`. The UI displays
+Ethos AI. A failure or cancellation leaves the selection, name and input
+available for manual retry. The tab's session storage holds only changed
+keywords and the previous names needed for undo, so both a rewrite and its
+undo survive a reload. Drafts and failed inputs live in page memory.
+A separate tab starts from the synthetic map.
+
+The DevHub Vercel function reads the body through the Node runtime's Web
+Request interface. It validates the request origin, JSON shape, 2 KiB body,
+24-code-point keyword and 180-UTF-16-unit input. It sends one request to
+`POST https://devhub-api.youngwon.me/api/devhub/lab/ethos/rewrite`, refuses
+redirects, and validates the JSON result within 1 KiB. The Gateway forwards
+to the existing DevHub backend at `POST /internal/ethos/rewrite` with its own
+internal service credential. All responses have `Cache-Control: no-store`.
+Public upstream errors 400, 408, 413, 415, 422, 429, 503 and 504 retain their
+status. For 429 and 503 the function also passes through a numeric
+`Retry-After` of up to 3,600 seconds. Service credential failures return a
+generic 502. DevHub returns 503 without queueing when its inference slot is
+busy. The model, Gateway, Vercel upstream call and browser deadlines are
+25, 28, 31 and 35 seconds respectively. Cancellation
+propagates through the function's per-route Vercel cancellation setting and
+outbound request signal.
+
+Configure the function separately in each intended environment.
+
+| Server variable | Purpose |
+| --- | --- |
+| `ETHOS_REWRITE_URL` | Exact string `https://devhub-api.youngwon.me/api/devhub/lab/ethos/rewrite` |
+| `ETHOS_SERVICE_TOKEN` | Gateway bearer credential, 32 random bytes as 64 lowercase hex characters |
+| `ETHOS_CLIENT_HMAC_KEY` | Separate key in the same format for HMAC-SHA256 |
+
+The function relies on the [Vercel edge's request headers](https://vercel.com/docs/headers/request-headers)
+for a single `x-vercel-forwarded-for` IP. It constructs a new request with
+JSON headers, `no-store`, the Gateway bearer token and an `X-Ethos-Client`
+HMAC for per-client limiting.
+A missing or invalid source IP or server configuration returns 503. Verify
+the trusted ingress again if a proxy is added in front of DevHub. The Ethos
+backend owns global and per-client rate limits, the single inference slot and
+actual model cancellation. Request text, results and identity headers stay out
+of logs. `Server-Timing: ethos-upstream` measures the round trip from Vercel
+through the Gateway. Actual inference count and duration require backend evidence.
+
+```sh
+npm run build --workspace=devhub-frontend
+npm run test --workspace=devhub-frontend
+npm run test:ethos --workspace=devhub-frontend
+```
+
+The unit tests inject an upstream fixture. With the upstream unconfigured,
+a valid same-origin POST reaches the 503 configuration check after body
+validation. Malformed JSON returns 400 and an oversized body returns 413.
+The browser flow checks the local route and supplies synthetic responses for
+successful rewrites. Set `DEVHUB_ETHOS_CAPTURE_DIR` to save desktop/mobile
+captures. The release check uses the deployed DevHub route and synthetic inputs
+against the real model, including the two Korean rename cases, with backend
+inference counts and durations. Verify cancellation and slot reuse there.
+
+Coordinate the merge before it triggers Git-linked production builds.
+Check the `devhub-frontend` project and its current production alias, then
+stage a production-target build of the reviewed commit without assigning
+domains. Verify the staged route and promote that project only. Keep the
+previous deployment ID for a [DevHub-only rollback](https://vercel.com/docs/cli/rollback).
+
 ## Separate Vercel project
 
 Set the Devhub project's Root Directory to `apps/devhub` in
