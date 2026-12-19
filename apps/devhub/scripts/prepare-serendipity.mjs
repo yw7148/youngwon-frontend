@@ -27,7 +27,7 @@ async function collect(planPath, candidatePath, maxRequests) {
   if (sources.some(source => source.status !== 'fresh' || source.entries.length < 2)) {
     throw Error('Both current feeds must have at least two usable terms')
   }
-  const keys = new Set(validatePrepared(JSON.parse(base)).filter(entry => entry.origin === 'archive')
+  const keys = new Set(validatePrepared(JSON.parse(base)).filter(entry => entry.origin !== 'local')
     .map(entry => preparedKey(entry.words)))
   const words = plan.map((trio, index) => {
     if (!Array.isArray(trio) || trio.length !== 3) throw Error('Expected three terms in plan row ' + (index + 1))

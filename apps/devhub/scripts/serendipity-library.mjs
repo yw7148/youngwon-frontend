@@ -46,7 +46,8 @@ export function checkLibrary(entries) {
   for (const feed of feeds) {
     if (!observations.has(feed)) throw Error('At least one reviewed live term is needed from ' + feed)
   }
-  return { cards: entries.length, archive: entries.length - local.length, local: local.length, duplicates: 0 }
+  const editorial = entries.filter(entry => entry.origin === 'editorial').length
+  return { cards: entries.length, archive: entries.length - local.length - editorial, editorial, local: local.length, duplicates: 0 }
 }
 
 function requireCurrent(local, now) {
@@ -78,7 +79,7 @@ export async function applyReviewedLibrary(output, { candidate, candidateDigest,
     const selected = accept.map(index => entries[index - 1])
     const before = await readFile(output)
     const previous = validatePrepared(JSON.parse(before))
-    const next = [...previous.filter(entry => entry.origin === 'archive'), ...selected]
+    const next = [...previous.filter(entry => entry.origin !== 'local'), ...selected]
     const summary = checkLibrary(next)
     if (JSON.stringify(next) === JSON.stringify(previous)) return summary
     requireCurrent(selected, now)

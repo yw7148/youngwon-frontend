@@ -391,10 +391,18 @@ Open `/lab/serendipity` from the public laboratory. The approved general
 vocabulary contains 2,822 distinct terms in 82 categories. A separate group
 links to experiments already listed on the public homepage. The browser shelf
 stores only the chosen keywords, their public source links and generated idea.
-The first card and shuffles with no pinned words use the bundled prepared
-library. Feed refreshes update suggestions and keep the selected card and its
-source links intact. Supplementary terms from the prepared library also appear
-in keyword search. A shuffle with pinned words or a sticker replacement can
+The first card and shuffles with no pinned words draw from the bundled library
+without replacement until the current cycle is exhausted. The browser stores
+progress by keyword combination, so a reload or later visit can continue the
+cycle. Recent terms, categories, and scene vocabulary influence the order.
+Opening a prepared card from the shelf or through direct selection counts it once
+in the current cycle. Web Locks coordinate first draws and shuffles across tabs
+that share local storage. Where locks or shared storage are unavailable, a
+tab keeps its own progress in session storage or memory.
+Feed refreshes update suggestions and keep the selected card and its source
+links intact. Readers can open source details for the original links and feed
+timestamps. Supplementary terms from the library also appear in keyword search.
+A shuffle with pinned words or a sticker replacement can
 request an idea if the combination is new. Undo, browser history and shelf
 restoration reuse the card associated with that selection.
 
@@ -422,8 +430,8 @@ includes the service's anonymous cookie. Gateway issues and validates the
 host-only HttpOnly, SameSite=Strict cookie and handles the exact allowed
 frontend Origin with credentialed CORS. Prepared cards and the browser's
 saved and cached results remain available while a generation is limited.
-New results display the public model name returned by DevHub. Prepared cards
-keep the provenance and model label of their recorded source.
+The library and saved cards retain their original provenance internally. Cards
+display the keywords and the idea, with source links available in details.
 When a first explicit selection reaches the server during a limit, DevHub can
 still return a server cache hit. A 428 asks the visitor to continue manually
 so the Gateway can confirm its cookie. A Gateway without the public route,

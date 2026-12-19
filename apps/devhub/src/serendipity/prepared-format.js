@@ -11,12 +11,14 @@ export const publicWork = [
   { label: '사용자 약속', icon: 'book', title: '사용자에게 뭘 제공할까?', url: 'https://github.com/yw7148/youngwon-frontend/pull/36' },
   { label: 'PR 리뷰', icon: 'mail', title: '이 PR, 어디까지 볼까?', url: 'https://github.com/yw7148/pr-risk-lens/pull/1' },
 ]
+const generalVocabulary = new Set(groups.flatMap(group => group.entries))
 const vocabulary = new Set([
-  ...groups.flatMap(group => group.entries),
+  ...generalVocabulary,
   ...directTerms.map(word => word.label),
 ])
 export const archiveModel = 'gpt-6.2-sol (실행 시 표시명)'
 export const preparationModel = 'Qwen3 4B'
+export const preparedLibraryLimit = 384
 const urlPatterns = {
   github: /^https:\/\/github\.com\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/,
   geeknews: /^https:\/\/news\.hada\.io\/topic\?id=\d{1,12}$/,
@@ -50,7 +52,7 @@ export function validPreparedWord(word) {
 }
 
 export function validatePrepared(entries) {
-  if (!Array.isArray(entries) || !entries.length || entries.length > 96) throw Error('Invalid prepared library size')
+  if (!Array.isArray(entries) || !entries.length || entries.length > preparedLibraryLimit) throw Error('Invalid prepared library size')
   const keys = new Set()
   const titles = new Set()
   for (const [index, entry] of entries.entries()) {
@@ -62,6 +64,11 @@ export function validatePrepared(entries) {
     if (entry.origin === 'archive') {
       if (Object.keys(entry).length !== 4 || entry.words.some(word => typeof word !== 'string')) {
         throw Error('Invalid archive card #' + (index + 1))
+      }
+    } else if (entry.origin === 'editorial') {
+      if (Object.keys(entry).length !== 5 || (entry.batch !== 'a' && entry.batch !== 'b')
+        || entry.words.some(word => !generalVocabulary.has(word))) {
+        throw Error('Invalid editorial card #' + (index + 1))
       }
     } else if (entry.origin !== 'local' || Object.keys(entry).length !== (entry.edited === true ? 7 : 6)
       || entry.model !== preparationModel || !isTimestamp(entry.generatedAt)

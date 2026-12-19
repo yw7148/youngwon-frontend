@@ -202,10 +202,8 @@
 .ser-idea p { font-size: clamp(.89rem, 1.65vw, 1.03rem); line-height: 1.56; margin-block: 7px 9px; color: var(--ser-muted); }
 .ser-idea .ser-save { position: absolute; top: 12px; right: 12px; border-color: transparent; }
 .ser-save[aria-pressed="true"] { color: var(--ser-red); }
-.ser-meta, .ser-related { display: flex; align-items: center; flex-wrap: wrap; column-gap: 14px; }
-.ser-meta small, .ser-related small, .ser-notice { font-size: .76rem; color: var(--ser-muted); }
-.ser-related a { min-height: 29px; color: var(--yw-link); font-size: .79rem; display: inline-flex; align-items: center; gap: 4px; }
-.ser-related:empty { display: none; }
+.ser-meta { display: inline-flex; align-items: center; margin-inline-end: 14px; }
+.ser-idea .ser-source-button, .ser-notice { font-size: .76rem; color: var(--ser-muted); }
 .ser-idea .ser-next { justify-content: flex-start; min-height: 34px; padding: 0; font-weight: 750; font-size: .875rem; }
 .ser-next:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ser-notice:not(:empty) { display: block; margin-top: 8px; text-align: right; }
@@ -255,6 +253,9 @@
 .ser-source-list h3 a { font-size: inherit; }
 .ser-source-list li .ser-term { flex: none; max-width: 46%; overflow-wrap: anywhere; }
 .ser-source-list li a { overflow-wrap: anywhere; }
+.ser-source-list details { margin-top: 6px; }
+.ser-panel summary { color: var(--yw-link); cursor: pointer; font-size: .86rem; padding-block: 8px; }
+.ser-source-list li > small { flex: 0 0 34%; }
 @media (max-width: 640px) {
   .serendipity { width: calc(100% - 24px); padding-top: 21px; }
   .ser-paper { border-radius: 18px; }

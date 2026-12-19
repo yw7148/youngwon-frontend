@@ -4,6 +4,8 @@ import { createServer } from 'node:http'
 import { setTimeout as wait } from 'node:timers/promises'
 import { chromium, devices, webkit } from 'playwright'
 import { createServer as createVite } from 'vite'
+import prepared from '../src/serendipity/prepared-ideas.json' with { type: 'json' }
+import { preparedKey } from '../src/serendipity/prepared-format.js'
 
 const calls = []
 let frontendOrigin
@@ -75,26 +77,43 @@ try {
   function button(name) {
     return page.getByRole('button', { name, exact: true })
   }
-  const idea = page.getByRole('region', { name: '생성된 아이디어' })
+  const idea = page.getByRole('region', { name: '아이디어' })
   const heading = idea.getByRole('heading')
   const url = new URL('/lab/serendipity', app.resolvedUrls.local[0]).href
   const stickers = page.locator('.ser-sticker > span')
   const previous = { title: '이전 아이디어', description: '교체한 세 단어를 순서대로 골랐어요.', model: 'fixture' }
   const current = { title: '선택한 아이디어', description: '바뀐 단어를 현재 장면에 적용했어요.', model: 'fixture' }
+  async function inspectSources(assertions) {
+    await button('출처 보기').click()
+    try { return await assertions(page.getByRole('dialog')) }
+    finally { await button('닫기').click() }
+  }
   async function cardSnapshot() {
+    const sources = await button('출처 보기').count()
+      ? await inspectSources(dialog => dialog.getByRole('link').evaluateAll(links => links.map(link => [link.href, link.title])))
+      : []
     return {
       keywords: await stickers.allTextContents(),
       title: await heading.textContent(),
       description: await idea.locator('p').textContent(),
-      model: await idea.locator('.ser-meta small').textContent(),
-      sources: await idea.getByRole('link').evaluateAll(links => links.map(link => [link.href, link.title])),
+      sources,
     }
   }
   async function drawUntil(title) {
-    for (let index = 0; index < 96 && await heading.textContent() !== title; index++) {
-      await button('다시 섞기').click()
-    }
-    assert.equal(await heading.textContent(), title)
+    if (await heading.textContent() === title) return
+    // Leave one known card in the recommendation cycle for focused interaction tests.
+    const selected = prepared.find(entry => entry.title === title)
+    assert.ok(selected)
+    await page.evaluate(({ selectedKey, keys }) => {
+      const key = 'devhub.serendipity.prepared.v3'
+      const previous = JSON.parse(localStorage.getItem(key) ?? '{}')
+      localStorage.setItem(key, JSON.stringify({
+        seen: keys.filter(candidate => candidate !== selectedKey), recent: [],
+        revision: (previous.revision ?? 0) + 1,
+      }))
+    }, { selectedKey: preparedKey(selected.words), keys: prepared.map(entry => preparedKey(entry.words)) })
+    await button('다시 섞기').click()
+    await idea.getByRole('heading', { name: title, exact: true }).waitFor()
   }
   async function searchAndReplace(keyword, index) {
     await button('키워드 찾기').click()
@@ -104,11 +123,15 @@ try {
   }
 
   await page.goto(url)
-  await idea.locator('.ser-meta small').waitFor()
+  await idea.locator('.ser-meta .ser-next').waitFor()
+  // The development entry wraps the app in React StrictMode.
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('devhub.serendipity.prepared.v3')).revision), 1)
   const first = await cardSnapshot()
   const titles = new Set([first.title])
   for (let index = 0; index < 10; index++) {
+    const before = await heading.textContent()
     await button('다시 섞기').click()
+    await page.waitForFunction(title => document.querySelector('.ser-idea h2')?.textContent !== title, before)
     titles.add(await heading.textContent())
   }
   assert.equal(titles.size, 11)
@@ -154,19 +177,24 @@ try {
 
   await drawUntil('달빛이 흐른 순간의 전시 영상')
   await searchAndReplace('영상 편집', 2)
-  assert.match(await idea.locator('.ser-meta small').textContent(), /Qwen3 4B 초안 · 편집/)
-  assert.equal(await idea.getByRole('link', { name: /GeekNews · 영상 편집/ }).getAttribute('href'), 'https://news.hada.io/topic?id=6')
-  assert.equal(await idea.getByRole('link', { name: /GitHub Trending · 영상 편집/ }).getAttribute('href'), 'https://github.com/heygen-com/hyperframes')
-  assert.ok(await idea.getByText('선택한 단어 출처').isVisible())
-  assert.ok(await idea.getByText('아이디어 원래 출처').isVisible())
+  assert.doesNotMatch(await idea.textContent(), /Qwen3|초안 · 편집/)
+  assert.equal(await idea.getByRole('link').count(), 0)
+  await inspectSources(async dialog => {
+    assert.equal(await dialog.getByRole('link', { name: /영상 편집 도구/ }).getAttribute('href'), 'https://news.hada.io/topic?id=6')
+    assert.equal(await dialog.getByRole('link', { name: /heygen-com/ }).getAttribute('href'), 'https://github.com/heygen-com/hyperframes')
+    assert.ok(await dialog.getByText('선택한 단어 출처').isVisible())
+    assert.ok(await dialog.getByText('아이디어 원래 출처').isVisible())
+  })
 
   await drawUntil('철새가 찍은 매물')
   await searchAndReplace('영상 편집', 2)
   await idea.getByRole('heading', { name: '철새가 고르는 집' }).waitFor()
   assert.deepEqual(await stickers.allTextContents(), ['부동산', '철새', '영상 편집'])
   assert.equal(await button('영상 편집 고정').getAttribute('aria-pressed'), 'true')
-  assert.equal(await idea.getByRole('link', { name: /GeekNews · 영상 편집/ }).getAttribute('href'), 'https://news.hada.io/topic?id=6')
-  assert.equal(await idea.getByText('아이디어 원래 출처').count(), 0)
+  await inspectSources(async dialog => {
+    assert.equal(await dialog.getByRole('link', { name: /영상 편집 도구/ }).getAttribute('href'), 'https://news.hada.io/topic?id=6')
+    assert.equal(await dialog.getByText('아이디어 원래 출처').count(), 0)
+  })
   await button('아이디어 보관').click()
   await page.goBack()
   await idea.getByRole('heading', { name: '철새가 찍은 매물' }).waitFor()
@@ -281,7 +309,7 @@ try {
 
   heldTrends = new Promise(resolve => { resumeTrends = resolve })
   await page.reload()
-  await idea.locator('.ser-meta small').waitFor()
+  await idea.locator('.ser-meta .ser-next').waitFor()
   await button('보관함 열기').click()
   await page.getByRole('dialog').getByRole('button', { name: /^선택한 아이디어 .* × / }).click()
   await idea.getByRole('heading', { name: current.title }).waitFor()
@@ -295,7 +323,9 @@ try {
   await page.getByLabel('새 아이디어 생성 제한').waitFor({ state: 'hidden' })
   await button('보관함 열기').click()
   await page.getByRole('dialog').getByRole('button', { name: /^철새가 고르는 집 .* × / }).click()
-  assert.equal(await idea.getByRole('link', { name: /GeekNews · 영상 편집/ }).getAttribute('href'), 'https://news.hada.io/topic?id=6')
+  await inspectSources(async dialog => {
+    assert.equal(await dialog.getByRole('link', { name: /영상 편집 도구/ }).getAttribute('href'), 'https://news.hada.io/topic?id=6')
+  })
   await button('보관함 열기').click()
   await page.getByRole('dialog').getByRole('button', { name: /^둘만의 숨등 .* × / }).click()
   await searchAndReplace('카메라', 2)
@@ -322,13 +352,12 @@ try {
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await refresh
   await searchAndReplace('영상 편집', 2)
-  const feedLink = idea.getByRole('link', { name: /GeekNews · 영상 편집/ })
-  await feedLink.waitFor()
+  await inspectSources(dialog => dialog.getByRole('link', { name: /영상 편집 도구/ }).waitFor())
   assert.equal(sourceChange.closed, false)
   reply(sourceChange, 400)
   await idea.getByText('이 조합을 처리하지 못했어요. 단어를 바꿔 다시 시도해 주세요.').waitFor()
   await page.goBack()
-  await feedLink.waitFor({ state: 'hidden' })
+  assert.equal(await button('출처 보기').count(), 0)
   assert.equal(await idea.getByText('이 조합을 처리하지 못했어요. 단어를 바꿔 다시 시도해 주세요.').count(), 1)
   assert.equal(await button('다시 시도').count(), 0)
   await wait(500)
@@ -353,13 +382,16 @@ try {
   const limit = page.getByLabel('새 아이디어 생성 제한')
   await limit.getByText(/남은 시간 31일 0초/).waitFor()
   assert.equal(await limit.locator('time').getAttribute('datetime'), new Date(+serverTime + 1000 * monthSeconds).toISOString())
+  assert.ok(await limit.locator('time').isVisible())
+  assert.match(await limit.locator('time').textContent(), /12:04:05/)
   assert.match(await limit.locator('time').textContent(), /한국 시간/)
+  assert.equal(await limit.getByText(/남은 시간/).getAttribute('aria-live'), 'off')
   assert.equal(await button('다시 시도').isDisabled(), true)
   assert.equal(calls.length, 11)
 
   for (const locked of await page.locator('.ser-sticker[aria-pressed="true"]').all()) await locked.click()
   await button('다시 섞기').click()
-  await idea.locator('.ser-meta small').waitFor()
+  await idea.locator('.ser-meta .ser-next').waitFor()
   assert.ok(await limit.isVisible())
   await page.goBack()
   await button('보관함 열기').click()
