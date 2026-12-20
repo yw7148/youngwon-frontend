@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  getPassages, getRequirements, MAX_REQUIREMENTS, MAX_RESUME, reviewResume, validate,
+  getPassages, getRequirements, MAX_REQUIREMENTS, MAX_RESUME, practicePassages, practiceQuestion, reviewResume, validate,
 } from "../src/app/(hiro)/[locale]/hiro/analysis.ts";
-import { hasDamagedPdfText, hasReadablePdfText, joinPdfText } from "../src/app/(hiro)/[locale]/hiro/pdf-text.ts";
+import { hasDamagedPdfText, hasReadablePdfText, indexPdfText, joinPdfText, passageBoxes } from "../src/app/(hiro)/[locale]/hiro/pdf-text.ts";
 import { examples } from "../src/app/(hiro)/[locale]/hiro/examples.ts";
 
 test("fictional examples produce distinct evidence and questions, with checked source offsets", () => {
@@ -107,4 +107,44 @@ test("location qualifiers and company-prefixed job titles never stand in for Kub
   const review = reviewResume(`${titles[0]}\n${sms}`, "Developed SMS notifications", "ko", [[0.82, 0.622012]]);
   assert.equal(review[0].evidence[0].text, sms);
   assert.equal(review[0].evidence[0].kind, "semantic");
+});
+
+test("résumé-only prompts quote a wrapped result on the same page and keep the source offsets", () => {
+  const text = "Sky Kim\nSenior Backend Engineer\nReduced deployment time by\n35%.\nAdded safeguards against duplicate payments.";
+  const [selected] = practicePassages(text, () => 1);
+  assert.equal(selected.text, "Reduced deployment time by\n35%.");
+  assert.equal(text.slice(selected.start, selected.end), selected.text);
+  assert.match(practiceQuestion(selected, "en"), /35%/);
+  const separate = practicePassages(text, offset => offset < text.indexOf("35%") ? 1 : 2);
+  assert.ok(separate.every(p => !p.text.includes("35%")));
+  assert.deepEqual(practicePassages("Sky Kim\nBackend Engineer\ncontact me at example@example.org"), []);
+});
+
+test("practice uses the current document only, without a job posting", () => {
+  const [line] = practicePassages("결제 서비스 개발자\n인덱스를 바꿔 응답 시간을 420ms에서 170ms로 줄였습니다.");
+  assert.match(practiceQuestion(line, "ko"), /170ms/);
+  assert.equal(line.line, 2);
+  assert.deepEqual(practicePassages(""), []);
+});
+
+test("PDF highlights follow offsets across repeated text, trimmed lines and inferred spaces", () => {
+  const run = (str, x, y, hasEOL = false) => ({
+    str, dir: "ltr", transform: [12, 0, 0, 12, x, y], width: 10, height: 12, hasEOL,
+  });
+  const entries = [run("  ", 0, 100, true), run("SQL", 0, 80, true), run("SQL", 0, 60),
+    run("개선", 15, 60, true), run("35%", 0, 40, true), run("First. Second.", 0, 20)];
+  const source = indexPdfText(entries, 200, item => ({
+    left: item.transform[4] / 500, top: 1 - item.transform[5] / 100, width: 0.02, height: 0.1,
+  }));
+  assert.equal(source.text, "SQL\nSQL 개선\n35%\nFirst. Second.");
+  const start = source.text.indexOf("SQL 개선");
+  const end = source.text.indexOf("35%") + 3;
+  const boxes = passageBoxes(source, start, end);
+  assert.equal(boxes.length, 2);
+  assert.ok(Math.abs(boxes[0].top - 0.4) < 0.0001);
+  assert.equal(boxes[0].width, 0.05);
+  assert.deepEqual(passageBoxes(source, start, end), boxes);
+  assert.deepEqual(passageBoxes(source, start, source.text.length + 1), []);
+  assert.deepEqual(passageBoxes(source, source.text.indexOf("Second."), source.text.length), []);
+  assert.deepEqual(passageBoxes(indexPdfText(entries, 200, () => null), start, end), []);
 });

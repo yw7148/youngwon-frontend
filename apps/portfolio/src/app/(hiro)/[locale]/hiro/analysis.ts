@@ -122,6 +122,42 @@ function findEvidence(matches: Match[]): Evidence[] {
     .map(({ passage, overlap }) => ({ ...passage, kind: overlap > 0 ? "keyword" : "semantic" }));
 }
 
+const measured = /\d[\d,.]*\s?(?:%|ms\b|GB\b|초|건|배|명|개|시간|minutes?\b|hours?\b)/iu;
+
+// Keep the original offsets for the source button. Prefer concrete statements over headings.
+export function practicePassages(resume: string, pageAt?: (offset: number) => number) {
+  const score = (text: string) => Number(measured.test(text)) * 2 + Number(/[.!?。]$/u.test(text));
+  return getPassages(resume)
+    .map(passage => {
+      // A PDF can wrap the final metric onto a line without any words.
+      const tail = /^\n[ \t]*\d[\d,.]*\s?(?:%|ms|GB|초|건|배|명|개|시간)[.!。]?(?=\n|$)/iu.exec(resume.slice(passage.end));
+      if (!tail || /[.!?。]$/u.test(passage.text)) return passage;
+      const end = passage.end + tail[0].length;
+      if (pageAt?.(passage.start) !== pageAt?.(end - 1)) return passage;
+      return { ...passage, end, text: resume.slice(passage.start, end) };
+    })
+    .filter(({ text }) => !isTitle(text) && !/@|https?:\/\//iu.test(text) && tokens(text).length >= 3)
+    .sort((a, b) => score(b.text) - score(a.text))
+    .slice(0, 3);
+}
+
+export function practiceQuestion(passage: Passage, language: Language) {
+  const metric = passage.text.match(/\d[\d,.]*\s?(?:%|ms|GB|초|건|배|명|개|시간)/giu)?.at(-1);
+  if (metric) {
+    return language === "ko"
+      ? `어떤 조건에서 ${metric}라는 결과가 나왔나요? 직접 맡은 작업의 효과를 어떻게 확인했나요?`
+      : `How did you measure the ${metric} result? How did you verify the impact of your own work?`;
+  }
+  if (measured.test(passage.text)) {
+    return language === "ko"
+      ? "이 수치는 어떤 조건에서 측정했나요? 직접 맡은 작업의 효과를 어떻게 확인했나요?"
+      : "Under what conditions did you measure this result? How did you verify the impact of your own work?";
+  }
+  return language === "ko"
+    ? "이 경험에서 직접 내린 결정은 무엇인가요? 다른 방법과 비교해 왜 그 방법을 택했나요?"
+    : "What decision did you make in this situation? Why did you choose that approach over the alternatives?";
+}
+
 function writeInterview(requirement: string, evidence: Evidence[], language: Language) {
   const primary = evidence[0];
   if (!primary) {
@@ -135,7 +171,7 @@ function writeInterview(requirement: string, evidence: Evidence[], language: Lan
   }
 
   const excerpt = primary.text.length > 150 ? `${primary.text.slice(0, 150).trimEnd()}…` : primary.text;
-  const measurable = /\d[\d,.]*\s?(?:%|ms\b|GB\b|초|건|배|명|개|시간|minutes?\b|hours?\b)/iu.test(primary.text);
+  const measurable = measured.test(primary.text);
   if (language === "ko") {
     return measurable ? {
       check: "수치의 기준선, 측정 범위와 기간, 본인이 기여한 부분을 확인하세요.",
