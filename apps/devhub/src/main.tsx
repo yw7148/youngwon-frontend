@@ -31,7 +31,7 @@ if (window.self !== window.top && isAdmin) {
           <Suspense fallback={<main id="main" className="home" tabIndex={-1}><p role="status">실험실을 여는 중…</p></main>}><Serendipity /></Suspense>
         ) : <Home />}
         <footer className="desk-footer">
-          <span>DevHub · Youngwon</span>
+          <span className="desk-brand"><span className="desk-brand-mark" aria-hidden="true" />DevHub · Youngwon</span>
           {isAdmin && <span>관리자 전용 공간</span>}
           {isSerendipity && <span>공개 실험실</span>}
         </footer>

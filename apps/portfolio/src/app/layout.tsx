@@ -11,6 +11,13 @@ export const metadata: Metadata = {
   },
   description:
     "Kotlin/Spring backend engineer building payment and learning services, with project cases on data migration, recommendation systems, and operational reliability.",
+  icons: {
+    icon: [
+      { url: "/assets/brand/flight/light-small.svg", type: "image/svg+xml", sizes: "any", media: "(prefers-color-scheme: light)" },
+      { url: "/assets/brand/flight/dark-small.svg", type: "image/svg+xml", sizes: "any", media: "(prefers-color-scheme: dark)" },
+    ],
+    apple: { url: "/assets/brand/flight/light-app-180.png", sizes: "180x180", type: "image/png" },
+  },
   robots: {
     index: true,
     follow: true,

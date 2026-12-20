@@ -29,12 +29,22 @@
 }
 .flight-hero h1 {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: .14em;
   inset-block-start: -14px;
   width: fit-content;
   margin-left: -.055em;
   font: 590 clamp(68px, 7vw, 86px)/.97 var(--yw-display);
   letter-spacing: -.047em;
 }
+.flight-mark {
+  flex: none;
+  width: .8em;
+  aspect-ratio: 1;
+  background: url('/assets/brand/flight/light-large.svg') center / contain no-repeat;
+}
+.dark .flight-mark { background-image: url('/assets/brand/flight/dark-large.svg'); }
 .flight-greeting {
   position: relative;
   margin-top: 9px;
@@ -57,32 +67,26 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  --flight-trail: #6598ba;
 }
-.dark .flight-art { --flight-trail: #8ebcdd; }
+.dark .flight-art { opacity: .62; }
 .flight-plane {
   position: absolute;
-  top: 65px;
-  right: 3.4%;
-  width: min(24%, 244px);
-  aspect-ratio: 271 / 167;
+  top: 97px;
+  right: 5.8%;
+  width: min(15%, 150px);
+  aspect-ratio: 150 / 96;
   background: url('/assets/brand/paper-plane.svg') center / contain no-repeat;
-  filter: drop-shadow(0 8px 10px #317ba830);
 }
-.flight-trail-wide, .flight-trail-narrow {
+.flight-trail {
   position: absolute;
-  stroke: var(--flight-trail);
+  top: 137px;
+  right: 17%;
+  width: min(36%, 366px);
+  stroke: #91b8d6;
+  stroke-width: 1.15;
+  stroke-dasharray: 3.5 8;
   stroke-linecap: round;
-  stroke-linejoin: round;
 }
-.flight-trail-wide {
-  top: 131px;
-  right: 21%;
-  width: min(35%, 348px);
-  stroke-width: 1.55;
-  stroke-dasharray: 4 7;
-}
-.flight-trail-narrow { display: none; }
 
 .home-services {
   display: grid;
@@ -288,8 +292,7 @@
 @media (min-width: 601px) and (max-width: 1000px) {
   .flight-hero { min-height: 320px; padding-top: 77px; }
   .flight-greeting, .flight-intro { max-width: 62%; }
-  .flight-plane { width: 27%; }
-  .flight-trail-wide { top: 114px; right: 22%; width: 28%; }
+  .flight-trail { top: 124px; width: 18%; }
   .home-workshop { grid-template-columns: .85fr 2.15fr; }
 }
 @media (max-width: 600px) {
@@ -306,16 +309,7 @@
   .flight-greeting { margin-top: 21px; font-size: clamp(17px, 4.75vw, 21px); }
   .flight-intro { margin-top: 9px; font-size: 16.5px; }
   .flight-intro span { display: block; }
-  .flight-plane { top: 25px; right: 0; width: min(29%, 112px); }
-  .flight-trail-wide { display: none; }
-  .flight-trail-narrow {
-    display: block;
-    top: 55px;
-    right: 21.5%;
-    width: min(17%, 66px);
-    stroke-width: 1.15;
-    stroke-dasharray: 3 5;
-  }
+  .flight-art { display: none; }
   .home-services { grid-template-columns: 1fr; gap: 30px; padding-block: 0 34px; }
   .home-service {
     grid-template-columns: 29px minmax(0, 1fr) 21px;
