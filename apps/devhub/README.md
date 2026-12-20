@@ -10,10 +10,12 @@ See the [route inventory](../../DESIGN.md) for the Portfolio and DevHub screens.
 ## Source and API contract
 
 The UI was imported from [devhub@a44bf69](https://github.com/yw7148/devhub/tree/a44bf690fe233cb0237646eb260580ac7d96e5fe/frontend).
-The type snapshot in `src/api-contract.ts` follows
-[Devhub's worktable API contract](https://github.com/yw7148/devhub/blob/24042f39e77eae4f787a20adc34519426ae993ba/shared/api.ts).
-The backend owns the contract. Update the snapshot and validate compatibility
-when the backend contract changes.
+The independent DevHub OpenAPI contract and the official SDK's generated
+declarations are the inputs for the frontend REST bindings. The generator checks
+both inputs and projects only the operations and fields on the frontend allowlist.
+Builds use the checked-in bindings. In a trusted environment, the comparison
+script verifies all 21 frontend REST operations against the official SDK.
+See [Updating the REST bindings](#updating-the-rest-bindings) for the workflow.
 
 - `GET /api/summary` returns status counts and up to ten recent tasks; the frontend only calls it inside the authorized workroom.
 - `GET /api/tasks` returns the owner's conversation list.
@@ -274,7 +276,8 @@ node apps/devhub/scripts/project-rest-contract.mjs "$DEVHUB_CONTRACT" "$DEVHUB_S
 node apps/devhub/scripts/compare-rest-sdk.mjs "$DEVHUB_SDK_DIR" --live-public
 ```
 
-The comparison uses synthetic administrator requests and checks the production
+The comparison covers all 21 operations against the official SDK. It uses
+synthetic administrator requests and checks the production
 public read by status and response shape. Keep the YAML, SDK package and
 registry configuration in the trusted environment.
 
@@ -330,6 +333,11 @@ development-only key gate; actual OIDC rollout remains a separate smoke check.
 ## 서버 지도에서 새 설계 시작하기
 
 서비스 이름으로 개요를 보고 옆 화살표로 개별 요청을 펼치세요. 요청의 이전·다음과 자동 재생은 설명 경로만 진행합니다. 재생 옵션에서 단계 이동, 현재 단계 반복, 처음으로 이동과 속도 조절을 할 수 있습니다. 공개 API 실측은 별도 버튼으로 시작합니다.
+
+`/lab/server-map`의 **API 계약 체험**은 공개 메모 응답을 축소한 합성 예시입니다.
+필수 필드 제거와 선택 필드 추가를 적용해 기존 소비자 호환성, TypeScript 차이와
+JSON 응답을 확인하고 초기화할 수 있습니다. 체험의 계산은 브라우저 안에서
+수행하며 API 호출이나 SDK 다운로드가 필요 없습니다.
 
 `/lab/server-map`에서 **Recast**를 열면 현재 지도 선택이
 복사 범위의 기본값이 됩니다. 범위와 실행 환경을 고른 뒤 프롬프트를 복사하고
