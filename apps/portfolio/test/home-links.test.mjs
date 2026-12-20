@@ -3,11 +3,12 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import {
   HOME_SERVICE_LINKS,
+  SERVER_MAP_BASE_URL,
   SERVER_MAP_SIMULATION_LINKS,
   formatServiceDestination,
 } from "../src/lib/home-links.ts";
 
-test("home service and server map simulation links match confirmed destinations", () => {
+test("About links to the full server map alongside current services", () => {
   assert.equal(HOME_SERVICE_LINKS.blog, "https://blog.youngwon.me/");
   assert.equal(HOME_SERVICE_LINKS.devhub, "https://devhub.youngwon.me/");
   assert.equal(HOME_SERVICE_LINKS.hiro.ko, "/ko/hiro");
@@ -22,6 +23,10 @@ test("home service and server map simulation links match confirmed destinations"
     "https://youngwon.me/en/hiro"
   );
 
+  assert.equal(SERVER_MAP_BASE_URL, "https://devhub.youngwon.me/lab/server-map");
+});
+
+test("direct project links remain available independently of About", () => {
   assert.equal(
     SERVER_MAP_SIMULATION_LINKS.concertReservation,
     "https://devhub.youngwon.me/lab/server-map?project=concert-reservation"
@@ -65,7 +70,7 @@ test("formatServiceDestination formats external domains and locale-scoped paths"
   );
 });
 
-test("KO and EN content files wire Blog, DevHub, HIRO, and DevHub server map shortcuts", async () => {
+test("KO and EN content files wire Blog, DevHub, HIRO, and the server map banner", async () => {
   const koSource = await readFile(
     new URL("../src/content/portfolio.ko.tsx", import.meta.url),
     "utf8"
@@ -81,11 +86,10 @@ test("KO and EN content files wire Blog, DevHub, HIRO, and DevHub server map sho
   for (const source of [koSource, enSource]) {
     assert.ok(source.includes("HOME_SERVICE_LINKS.blog"));
     assert.ok(source.includes("HOME_SERVICE_LINKS.devhub"));
-    assert.ok(source.includes("SERVER_MAP_SIMULATION_LINKS.concertReservation"));
-    assert.ok(source.includes("SERVER_MAP_SIMULATION_LINKS.danjine"));
+    assert.doesNotMatch(source, /SERVER_MAP_SIMULATION_LINKS/);
   }
 
   assert.doesNotMatch(enSource, /\bmy resume\b/i);
   assert.ok(enSource.includes("Compare your resume with a job description"));
-  assert.ok(enSource.includes("available in Korean."));
+  assert.ok(enSource.includes("View server map (in Korean)"));
 });

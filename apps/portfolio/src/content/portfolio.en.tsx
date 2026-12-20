@@ -1,5 +1,5 @@
 import { Icons } from "@/components/icons";
-import { HOME_SERVICE_LINKS, SERVER_MAP_SIMULATION_LINKS } from "@/lib/home-links";
+import { HOME_SERVICE_LINKS } from "@/lib/home-links";
 import type { PortfolioData } from "./schema";
 import {
   BookOpenIcon,
@@ -33,11 +33,9 @@ export const portfolioEn = {
     servicesDescription:
       "Read technical articles, explore my development work, and prepare for interviews.",
     visitService: "Visit home",
-    serverMapSimulationsTitle: "DevHub Server Map · Past projects",
-    serverMapSimulationsBadge: "Simulation",
-    serverMapSimulationsDescription:
-      "Follow each request step by step on the interactive map, available in Korean.",
-    openSimulation: "Open map",
+    serverMapQuestion: "How do these services work?",
+    serverMapAction: "View server map (in Korean)",
+    newTab: "Opens in a new tab",
     readArticle: "Read article (Korean)",
     writing: "Selected articles",
     writingDescription: "Real project challenges and how I approached, designed, and verified their solutions.",
@@ -139,20 +137,6 @@ export const portfolioEn = {
         "Compare your resume with a job description and get interview questions based on your experience.",
       icon: FileSearchIcon,
       ctaLabel: "Open service",
-    },
-  ],
-  serverMapSimulations: [
-    {
-      id: "concert-reservation",
-      title: "Concert Reservation",
-      href: SERVER_MAP_SIMULATION_LINKS.concertReservation,
-      description: "Queue entry, temporary seat hold, and payment confirmation flow",
-    },
-    {
-      id: "danjine",
-      title: "Danjine",
-      href: SERVER_MAP_SIMULATION_LINKS.danjine,
-      description: "Resident verification, visitor vehicle registration, and fee payment flow",
     },
   ],
   writing: [
