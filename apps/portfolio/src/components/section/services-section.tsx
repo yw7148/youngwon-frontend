@@ -1,12 +1,13 @@
 import type { PortfolioData } from "@/content/schema";
-import { formatServiceDestination } from "@/lib/home-links";
-import { ArrowUpRight, MapIcon } from "lucide-react";
+import { SERVER_MAP_BASE_URL, formatServiceDestination } from "@/lib/home-links";
+import { ArrowUpRight } from "lucide-react";
+import ServerMapDiagram from "./server-map-diagram";
+import styles from "./server-map-banner.module.css";
 
-type Props = Pick<PortfolioData, "services" | "serverMapSimulations" | "labels" | "url">;
+type Props = Pick<PortfolioData, "services" | "labels" | "url">;
 
 export default function ServicesSection({
   services,
-  serverMapSimulations,
   labels,
   url,
 }: Props) {
@@ -42,42 +43,17 @@ export default function ServicesSection({
           </a>
         ))}
       </div>
-      <div
-        aria-labelledby="server-map-simulations-title"
-        className="rounded-2xl border border-dashed border-[var(--dock-border)] bg-muted/35 p-4 sm:px-5 sm:py-4"
-      >
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <MapIcon className="size-4 shrink-0 text-[var(--dock-accent-strong)]" aria-hidden="true" />
-          <h3 id="server-map-simulations-title" className="text-sm font-semibold text-foreground">
-            {labels.serverMapSimulationsTitle}
-          </h3>
-          <span className="rounded-full border border-[var(--dock-border)] bg-background/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-            {labels.serverMapSimulationsBadge}
+      <a className={styles.banner} href={SERVER_MAP_BASE_URL} target="_blank" rel="noopener noreferrer">
+        <span className={styles.text}>
+          <strong>{labels.serverMapQuestion}</strong>
+          <span className={styles.action}>
+            {labels.serverMapAction}
+            <ArrowUpRight size={16} aria-hidden="true" />
           </span>
-        </div>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">
-          {labels.serverMapSimulationsDescription}
-        </p>
-        <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
-          {serverMapSimulations.map((simulation) => (
-            <li key={simulation.id} className="min-w-0">
-              <a
-                href={simulation.href}
-                className="group flex h-full min-w-0 items-center justify-between gap-3 rounded-xl border border-[var(--dock-border)] bg-card/90 px-3.5 py-2.5 transition-colors hover:border-[var(--dock-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dock-accent)]"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <span className="block text-sm font-semibold text-foreground">{simulation.title}</span>
-                  <span className="block text-xs leading-relaxed text-muted-foreground">{simulation.description}</span>
-                </div>
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--dock-accent-strong)] group-hover:underline group-focus-visible:underline">
-                  {labels.openSimulation}
-                  <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
+          <span className="sr-only">{labels.newTab}</span>
+        </span>
+        <ServerMapDiagram />
+      </a>
     </section>
   );
 }

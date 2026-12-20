@@ -14,9 +14,9 @@ const EXPECT_HIRO_LIVE = process.env.EXPECT_HIRO_LIVE === "1";
 const EXPECTED = {
   ko: {
     hiroHref: "/ko/hiro",
-    simulationsBadge: "모의 체험",
-    concertLabel: "콘서트 예약",
-    danjineLabel: "단지네",
+    question: "이 서비스들은 어떻게 동작할까요?",
+    action: "서버 뒷면 보기",
+    newTab: "새 탭에서 열기",
     navLabel: "사이트 메뉴",
     more: "더보기",
     theme: "테마 전환",
@@ -24,9 +24,9 @@ const EXPECTED = {
   },
   en: {
     hiroHref: "/en/hiro",
-    simulationsBadge: "Simulation",
-    concertLabel: "Concert Reservation",
-    danjineLabel: "Danjine",
+    question: "How do these services work?",
+    action: "View server map (in Korean)",
+    newTab: "Opens in a new tab",
     navLabel: "Site navigation",
     more: "More",
     theme: "Toggle theme",
@@ -34,10 +34,7 @@ const EXPECTED = {
   },
 };
 
-const EXPECTED_SIMULATIONS = [
-  "https://devhub.youngwon.me/lab/server-map?project=concert-reservation",
-  "https://devhub.youngwon.me/lab/server-map?project=danjine",
-];
+const SERVER_MAP = "https://devhub.youngwon.me/lab/server-map";
 
 const EXPECTED_WRITING = [
   "https://blog.youngwon.me/posts/payment-migration/",
@@ -252,12 +249,34 @@ async function verifyLocale(browser, baseUrl, locale) {
   await page.waitForURL(`**/${locale}/about#writing`);
   assert.deepEqual(await hrefs(page.locator("#writing a")), EXPECTED_WRITING);
   assert.equal(await page.locator("#contact a").getAttribute("href"), "mailto:youngwon@youngwon.me");
-  const simulation = page.locator('#services [aria-labelledby="server-map-simulations-title"]');
-  assert.deepEqual(await hrefs(simulation.locator("a")), EXPECTED_SIMULATIONS);
-  const simulationText = await simulation.innerText();
-  for (const label of [spec.simulationsBadge, spec.concertLabel, spec.danjineLabel]) {
-    assert.ok(simulationText.includes(label));
+  const services = page.locator("#services");
+  assert.deepEqual(await hrefs(services.locator("a")), [...serviceHrefs, SERVER_MAP]);
+  const banner = services.getByRole("link", { name: [spec.question, spec.action, spec.newTab].join(" "), exact: true });
+  assert.equal(await banner.getAttribute("href"), SERVER_MAP);
+  assert.equal(await banner.getAttribute("target"), "_blank");
+  assert.match(await banner.getAttribute("rel"), /\bnoopener\b/);
+  assert.equal(await banner.locator("a,button").count(), 0);
+  await services.locator(`a[href="${spec.hiroHref}"]`).focus();
+  await page.keyboard.press("Tab");
+  assert.ok(await banner.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle !== "none"));
+  for (const vp of VIEWPORTS) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    const [label, drawing] = await banner.locator(":scope > span, :scope > svg").all();
+    assert.ok(!boxesOverlap(await label.boundingBox(), await drawing.boundingBox()), vp.name);
+    assert.ok(await banner.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await drawing.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
   }
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.ok(await banner.evaluate(el => {
+    const diagram = el.querySelector(":scope > svg");
+    return diagram.getAnimations({ subtree: true }).some(animation => {
+      const frames = animation.effect.getKeyframes().filter(frame => frame.transform);
+      return frames.length > 2 && frames[0].transform === frames.at(-1).transform &&
+        frames.some(frame => frame.transform !== frames[0].transform);
+    });
+  }), "The packet travels out and returns when motion is enabled");
+  await page.emulateMedia({ reducedMotion: "reduce" });
 
   await page.goto(`${baseUrl}/${locale}`);
   await page.locator(`#services a[href="${spec.hiroHref}"]`).click();

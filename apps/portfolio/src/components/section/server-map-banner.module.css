@@ -1,0 +1,126 @@
+.banner {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  overflow: hidden;
+  padding: 16px clamp(17px, 2.5vw, 26px);
+  border: 1px solid #cbdfea;
+  border-radius: 16px;
+  background: linear-gradient(105deg, #f2f9fe 12%, #eaf5ff 69%, #e1f5f5);
+  color: var(--yw-ink);
+  transition: border-color .2s, box-shadow .2s;
+}
+
+.banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(#7aabcc77 .8px, transparent 1px) 0 0 / 13px 13px;
+  mask-image: linear-gradient(90deg, transparent 30%, black 93%);
+}
+
+.banner:is(:hover, :focus-visible) {
+  border-color: #82adc7;
+  box-shadow: 0 4px 14px #1349660b;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.text strong {
+  font-size: clamp(17px, 2vw, 20px);
+  font-weight: 690;
+  line-height: 1.38;
+  letter-spacing: -.04em;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--yw-link);
+}
+
+.action svg { flex: none; transition: transform .18s; }
+.banner:hover .action svg { transform: translate(2px, -2px); }
+.banner:is(:hover, :focus-visible) .action { text-decoration: underline; text-underline-offset: 4px; }
+
+.diagram {
+  width: clamp(178px, 33%, 300px);
+  margin: -10px 1.4% -10px 0;
+  flex: none;
+}
+
+.packet {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: transit 5.6s ease-in-out infinite;
+}
+
+.activity { animation: status 5.6s ease-in-out infinite; }
+
+@keyframes transit {
+  0%, 6%, 100% { transform: translate(50px, 48px); opacity: 0; }
+  10%, 37%, 64%, 87%, 97% { opacity: 1; }
+  25% { transform: translate(133px, 48px); opacity: 1; }
+  28%, 80% { opacity: 0; }
+  34% { transform: translate(170px, 48px); opacity: 0; }
+  52% { transform: translate(254px, 48px); opacity: 1; }
+  56% { transform: translate(254px, 48px); opacity: 0; }
+  77% { transform: translate(170px, 48px); opacity: 1; }
+  83% { transform: translate(133px, 48px); opacity: 0; }
+}
+
+@keyframes status {
+  0%, 20%, 40%, 70%, 92%, 100% { fill: #37c8a0; }
+  26%, 33%, 78%, 84% { fill: white; }
+}
+
+:global(.dark) .banner {
+  background: linear-gradient(105deg, #162e46, #173952 60%, #164653);
+  border-color: #365d75;
+}
+:global(.dark) .banner:is(:hover, :focus-visible) { border-color: #669bc2; }
+:global(.dark) .wire { stroke: #84cded; }
+:global(.dark) .spark { stroke: #bdeafa; }
+
+@media (max-width: 790px) {
+  .diagram { width: 36%; margin-right: 0; }
+}
+
+@media (max-width: 590px) {
+  .banner { border-radius: 13px; gap: 5px; padding: 16px; }
+  .diagram { width: 40%; }
+  .text { gap: 5px; }
+  .text strong { font-size: clamp(14px, 3.85vw, 16px); }
+  .action { font-size: 13px; }
+}
+
+@media (max-width: 400px) {
+  .diagram { width: 39%; }
+  .text { max-width: 160px; }
+}
+
+@media (max-width: 350px) {
+  .diagram { width: 36%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner, .action svg { transition: none; }
+  .packet, .activity { animation: none; }
+  .packet { transform: translate(95px, 48px); }
+  .banner:hover .action svg { transform: none; }
+}

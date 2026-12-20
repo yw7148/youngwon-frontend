@@ -1,5 +1,5 @@
 import { Icons } from "@/components/icons";
-import { HOME_SERVICE_LINKS, SERVER_MAP_SIMULATION_LINKS } from "@/lib/home-links";
+import { HOME_SERVICE_LINKS } from "@/lib/home-links";
 import type { PortfolioData } from "./schema";
 import {
   BookOpenIcon,
@@ -32,11 +32,9 @@ export const portfolioKo = {
     services: "운영 중인 서비스",
     servicesDescription: "기술 글을 읽고, 개발 기록을 살펴보고, 이력서로 면접을 준비해 보세요.",
     visitService: "홈 바로가기",
-    serverMapSimulationsTitle: "DevHub 서버 지도 · 과거 프로젝트",
-    serverMapSimulationsBadge: "모의 체험",
-    serverMapSimulationsDescription:
-      "요청을 선택하면 서버에서 처리되는 과정을 단계별로 볼 수 있습니다.",
-    openSimulation: "체험 열기",
+    serverMapQuestion: "이 서비스들은 어떻게 동작할까요?",
+    serverMapAction: "서버 뒷면 보기",
+    newTab: "새 탭에서 열기",
     readArticle: "글 읽기",
     writing: "대표 기술 글",
     writingDescription: "실제 프로젝트에서 마주한 문제와 설계·검증 과정을 담은 글입니다.",
@@ -138,20 +136,6 @@ export const portfolioKo = {
         "이력서에서 채용 요건과 관련된 경험을 찾고, 그 경험을 바탕으로 면접 질문을 준비해 보세요.",
       icon: FileSearchIcon,
       ctaLabel: "서비스 열기",
-    },
-  ],
-  serverMapSimulations: [
-    {
-      id: "concert-reservation",
-      title: "콘서트 예약",
-      href: SERVER_MAP_SIMULATION_LINKS.concertReservation,
-      description: "대기열 입장, 좌석 임시 선점, 결제 확정 흐름",
-    },
-    {
-      id: "danjine",
-      title: "단지네",
-      href: SERVER_MAP_SIMULATION_LINKS.danjine,
-      description: "입주민 인증, 방문 차량 등록, 관리비 납부 흐름",
     },
   ],
   writing: [

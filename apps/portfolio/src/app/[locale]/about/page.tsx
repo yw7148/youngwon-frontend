@@ -37,7 +37,6 @@ export default async function AboutPage({ params }: Props) {
         <ExperienceSection experience={data.experience} title={data.labels.experience} />
         <ServicesSection
           services={data.services}
-          serverMapSimulations={data.serverMapSimulations}
           labels={data.labels}
           url={data.url}
         />

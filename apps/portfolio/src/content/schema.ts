@@ -42,13 +42,6 @@ export type ServiceItem = {
   ctaLabel?: string;
 };
 
-export type ServerMapSimulationItem = {
-  id: string;
-  title: string;
-  href: string;
-  description: string;
-};
-
 export type WritingItem = LinkItem & {
   id: string;
   description: string;
@@ -69,10 +62,9 @@ export type PortfolioData = {
     services: string;
     servicesDescription: string;
     visitService: string;
-    serverMapSimulationsTitle: string;
-    serverMapSimulationsBadge: string;
-    serverMapSimulationsDescription: string;
-    openSimulation: string;
+    serverMapQuestion: string;
+    serverMapAction: string;
+    newTab: string;
     readArticle: string;
     writing: string;
     writingDescription: string;
@@ -91,6 +83,5 @@ export type PortfolioData = {
   skills: SkillItem[];
   experience: ExperienceItem[];
   services: ServiceItem[];
-  serverMapSimulations: ServerMapSimulationItem[];
   writing: WritingItem[];
 };
