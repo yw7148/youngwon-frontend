@@ -29,11 +29,8 @@ function ServiceIcon({ service }: { service: "blog" | "devhub" | "hiro" }) {
 
 function FlightArt() {
   return <div className="flight-art" aria-hidden="true">
-    <svg className="flight-trail-wide" viewBox="0 0 348 120" fill="none">
-      <path d="M2 111C136 122 276 6 204 2C150-1 155 123 346 5" />
-    </svg>
-    <svg className="flight-trail-narrow" viewBox="0 0 58 53" fill="none">
-      <path d="M2 49Q29 38 24 18C19 4 2 13 11 25Q26 39 56 2" />
+    <svg className="flight-trail" viewBox="0 0 348 120" fill="none">
+      <path d="M2 103C136 108 276 6 204 2C150-1 155 123 346 26" />
     </svg>
     <span className="flight-plane" />
   </div>;
@@ -69,7 +66,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     <main id="main-content" className="landing" tabIndex={-1}>
       <section id="hero" className="flight-hero" aria-labelledby="hero-title">
         <FlightArt />
-        <h1 id="hero-title" lang="en">youngwon</h1>
+        <h1 id="hero-title" lang="en"><span className="flight-mark" aria-hidden="true" />youngwon</h1>
         <p className="flight-greeting">{ko ? "안녕하세요, 백엔드 개발자 김영원입니다." : "Hi, I’m Youngwon Kim, a backend engineer."}</p>
         <p className="flight-intro">
           <span>{ko ? "궁금한 건 직접 만들어 봅니다." : "I build things I’m curious about."}</span>{" "}
