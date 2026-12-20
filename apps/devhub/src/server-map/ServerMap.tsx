@@ -9,6 +9,7 @@ import type { Scenario } from './scenarios'
 import { nodes } from './topology'
 import type { NodeId } from './topology'
 import { projects } from './archives'
+import { ContractPlayground } from './ContractPlayground'
 import { Starter } from '../server-map-starter/Starter'
 import { scopeForSelection } from '../server-map-starter/catalog.js'
 import './server-map.css'
@@ -294,6 +295,7 @@ export function ServerMap() {
         </div>
         <div className="map-header-actions">
           <a className="map-breadcrumb" href="/#lab"><ArrowLeft size={15} aria-hidden="true" /> DevHub 실험실</a>
+          <ContractPlayground onOpen={pausePlayback} />
           {!scenario && <Starter selectedScope={scopeForSelection(service?.id ?? null, null)} onOpen={pausePlayback} />}
         </div>
       </header>

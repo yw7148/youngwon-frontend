@@ -292,12 +292,105 @@ async function verifyMobile(browser) {
   }
 }
 
+async function verifyContract(browser, mobile) {
+  const context = await browser.newContext(mobile ? {
+    ...devices['iPhone SE'], browserName: 'chromium', viewport: { width: 320, height: 568 }, colorScheme: 'dark',
+  } : { viewport: { width: 1366, height: 950 }, colorScheme: 'light' })
+  try {
+    const page = await context.newPage()
+    const requests = []
+    const errors = []
+    await page.route('**/*', route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      if (url.origin === origin && !url.pathname.startsWith('/api/') && !['fetch', 'xhr'].includes(request.resourceType())) {
+        return route.continue()
+      }
+      requests.push(request.url())
+      return route.abort()
+    })
+    page.on('pageerror', error => errors.push(error.message))
+    await page.goto(pageUrl)
+    const trigger = button(page, 'API 계약 체험')
+    const panel = page.getByRole('dialog', { name: 'DevHub API 계약 체험' })
+    const activate = async control => {
+      if (mobile) await control.tap()
+      else {
+        await control.focus()
+        await page.keyboard.press('Enter')
+      }
+    }
+    if (mobile && !await page.locator('html.dark').count()) {
+      const more = page.locator('.dock-more > summary')
+      await more.tap()
+      await button(page, '테마 전환').tap()
+      await more.tap()
+    }
+    if (mobile) await page.locator('html.dark').waitFor({ state: 'attached' })
+    await activate(button(page, 'DevHub'))
+    assert.equal(await button(page, 'DevHub').getAttribute('aria-pressed'), 'true')
+    await activate(trigger)
+    await panel.waitFor()
+    assert.equal(await panel.evaluate(el => getComputedStyle(el).colorScheme), mobile ? 'dark' : 'light')
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth))
+    const result = panel.getByRole('status')
+    const consumer = panel.getByRole('region', { name: '기존 소비자의 타입' }).locator('pre')
+    const diff = panel.getByRole('region', { name: '생성된 타입 차이' }).locator('pre')
+    const example = panel.getByRole('region', { name: '예시 JSON 응답' }).locator('pre')
+    const readExample = async () => JSON.parse(await example.textContent())
+    const original = await readExample()
+    const originalType = await consumer.textContent()
+    const originalDiff = await diff.textContent()
+    assert.match(await panel.textContent(), /합성 데이터.*GET \/api\/public\/notes/s)
+    assert.match(originalType, /title: string/)
+    assert.equal(original[0].title, '예시 메모')
+    assert.equal(Object.hasOwn(original[0], 'link'), false)
+    assert.match(await result.textContent(), /호환 가능/)
+
+    await activate(button(panel, '필수 title 제거'))
+    assert.match(await result.textContent(), /호환성 깨짐.*필수 필드 title/s)
+    assert.match(await diff.textContent(), /^-\s+title: string$/m)
+    const removed = { ...original[0] }
+    delete removed.title
+    assert.deepEqual(await readExample(), [removed])
+    assert.equal(await consumer.textContent(), originalType)
+    if (capture && !mobile) await page.screenshot({ path: join(capture, 'contract-required-title-removed.png') })
+
+    await activate(button(panel, '선택 link 추가'))
+    assert.match(await result.textContent(), /호환 가능.*모르는 필드 link/s)
+    assert.match(await diff.textContent(), /^\+\s+link\?: string \| null$/m)
+    assert.doesNotMatch(await diff.textContent(), /^-/m)
+    assert.deepEqual(await readExample(), [{ ...original[0], link: 'https://example.test' }])
+    assert.equal(await consumer.textContent(), originalType)
+    if (capture && !mobile) await page.screenshot({ path: join(capture, 'contract-optional-link-added.png') })
+
+    await activate(button(panel, '초기화'))
+    assert.match(await result.textContent(), /호환 가능.*필수 필드/s)
+    assert.deepEqual(await readExample(), original)
+    assert.equal(await diff.textContent(), originalDiff)
+    if (mobile) await button(panel, 'API 계약 체험 닫기').tap()
+    else await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+    assert.equal(await trigger.evaluate(el => el === document.activeElement), true)
+    assert.equal(await button(page, 'DevHub').getAttribute('aria-pressed'), 'true')
+    assert.deepEqual(requests, [])
+    assert.deepEqual(errors, [])
+    console.log(`Contract exercise: ${mobile ? '320px dark touch' : 'desktop light keyboard'}, baseline, both diffs, reset, focus, zero API or external requests`)
+  } finally {
+    await context.close()
+  }
+}
+
 let browser
 try {
   if (capture) await mkdir(capture, { recursive: true })
   browser = await chromium.launch()
-  await verifyDesktop(browser)
-  await verifyMobile(browser)
+  if (process.env.DEVHUB_MAP_CONTRACT_ONLY !== '1') {
+    await verifyDesktop(browser)
+    await verifyMobile(browser)
+  }
+  await verifyContract(browser, false)
+  await verifyContract(browser, true)
 } finally {
   await browser?.close()
   if (local) await new Promise(resolve => local.httpServer.close(resolve))
