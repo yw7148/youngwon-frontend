@@ -2,8 +2,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import nextVitals from 'eslint-config-next/core-web-vitals'
 import { fileURLToPath } from 'node:url'
 
-// Keep the shared React and TypeScript rules for Vite, but disable
-// framework-specific Next.js checks for its SPA.
+// Keep the shared rules outside Next.js without applying its router checks.
 const nextRulesOff = Object.fromEntries(
     nextVitals.flatMap(config => Object.keys(config.rules ?? {}))
         .filter(rule => rule.startsWith('@next/next/'))
@@ -18,7 +17,7 @@ const eslintConfig = defineConfig([
         },
     },
     {
-        files: ['apps/devhub/**/*.{js,jsx,mjs,ts,tsx,mts,cts}'],
+        files: ['apps/{blog,devhub}/**/*.{js,jsx,mjs,ts,tsx,mts,cts}'],
         rules: nextRulesOff,
     },
     // Override default ignores of eslint-config-next.
@@ -28,6 +27,8 @@ const eslintConfig = defineConfig([
         '**/out/**',
         '**/build/**',
         '**/dist/**',
+        'apps/blog/.astro/**',
+        'apps/blog/.vercel/**',
         'apps/devhub/.private/**',
         '**/next-env.d.ts',
     ]),

@@ -1,0 +1,83 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { serializeJsonLd } from '../lib/seo';
+import { AUTHOR } from '../lib/site';
+
+const profileJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  url: AUTHOR.url,
+  mainEntity: {
+    '@type': 'Person',
+    '@id': `${AUTHOR.url}#author`,
+    name: AUTHOR.name,
+    url: AUTHOR.url,
+    description: AUTHOR.description,
+    sameAs: [AUTHOR.portfolio, AUTHOR.github],
+  },
+};
+---
+
+<BaseLayout
+  title="소개"
+  description={`${AUTHOR.name}이 완료 기준과 반드시 지켜야 할 조건을 정하고, 설계부터 운영까지 검증하는 방식과 경험을 소개합니다.`}
+>
+  <section class="content-width page-heading">
+    <p class="eyebrow">About the author</p>
+    <h1>{AUTHOR.name}</h1>
+    <p>{AUTHOR.description}</p>
+    <p>
+      Kotlin과 Spring으로 서비스를 만들고 운영합니다.
+      데이터 일관성, 멱등성, API 계약처럼 실패나 재시도 상황에서도 지켜져야 할 조건을 다룹니다.
+      이 블로그에는 그 조건을 정한 이유와 확인한 결과, 아직 확인하지 못한 부분을 함께 남깁니다.
+    </p>
+    <nav class="hero-actions" aria-label="작성자 프로필과 연락처">
+      <a href={AUTHOR.portfolio}>포트폴리오</a>
+      <a href={AUTHOR.github}>GitHub</a>
+      <a href={AUTHOR.email}>이메일</a>
+      <a href="/rss.xml">RSS 구독</a>
+    </nav>
+  </section>
+
+  <section class="content-width about-experience" aria-labelledby="working-principles-title">
+    <h2 id="working-principles-title">개발할 때 세우는 기준</h2>
+    <ul class="check-list">
+      <li><strong>완료의 기준을 먼저 정합니다.</strong> 사용자가 기대하는 결과와 이를 확인할 방법을 작업 전에 구체화합니다.</li>
+      <li><strong>반드시 지킬 조건을 명확히 합니다.</strong> 데이터 일관성, 멱등한 처리, API 호환성처럼 실패와 재시도에도 지켜야 할 조건을 설계와 코드에 드러냅니다.</li>
+      <li><strong>정한 기준을 끝까지 확인합니다.</strong> 정상 흐름과 실패·재시도 상황을 검증하고, 배포 후 동작까지 확인합니다. 확인하지 못한 부분은 남은 과제로 구분합니다.</li>
+    </ul>
+  </section>
+
+  <section class="content-width about-experience" aria-labelledby="experience-title">
+    <h2 id="experience-title">글의 바탕이 된 경험</h2>
+    <ul class="check-list">
+      <li>Riiid에서 학습 제품의 인증 서버와 게이트웨이를 재개발하고 AI 기능을 백엔드에 연동했습니다.</li>
+      <li>CJ 제일제당에서 Computational Biology 플랫폼을 구축·운영하며 Elasticsearch 검색과 Redis 기반 통합 조회를 개선했습니다.</li>
+      <li>개인 서비스의 OCI·k3s 인프라와 컨테이너 배포를 운영하며 서비스 경계와 운영 자동화를 다룹니다.</li>
+    </ul>
+  </section>
+
+  <section class="content-width about-grid">
+    <div>
+      <h2>다루는 주제</h2>
+      <ul class="check-list">
+        <li>도메인의 규칙과 제약을 코드와 모델에 드러내는 방법</li>
+        <li>트랜잭션, 비동기 작업, 멱등성으로 실패와 재시도에도 데이터 일관성을 지키는 방법</li>
+        <li>오류 전파와 API 버전 전환에서 시스템 사이의 계약과 호환성을 확인하는 방법</li>
+        <li>메시지 처리, 실시간 집계, 배포에서 기대한 동작과 성능이 유지되는지 검증하는 과정</li>
+      </ul>
+    </div>
+    <div>
+      <h2>글쓰기 원칙</h2>
+      <ul class="check-list">
+        <li>문제의 맥락과 제약, 완료라고 판단할 기준, 반드시 지켜야 할 조건을 먼저 설명합니다.</li>
+        <li>선택지마다 얻는 것과 잃는 것을 비교하고, 결정의 근거와 처음의 오판을 함께 남깁니다.</li>
+        <li>무엇을 어떻게 검증했고 어떤 결과를 확인했는지 씁니다. 확인하지 못한 부분과 적용 후 남은 한계도 명시합니다.</li>
+        <li>회사 내부 이름과 고객 정보는 제거하되, 판단에 필요했던 기술적 맥락은 보존합니다.</li>
+        <li>AI 사용 여부보다 검증 가능성을 우선하며, 사실과 경험과 의견을 구분해 씁니다.</li>
+        <li>코드 예제에는 실행 환경과 적용 조건을 설명하고, 외부 자료는 공식 문서나 원문을 출처로 연결합니다.</li>
+      </ul>
+    </div>
+  </section>
+  <script is:inline type="application/ld+json" set:html={serializeJsonLd(profileJsonLd)} />
+</BaseLayout>

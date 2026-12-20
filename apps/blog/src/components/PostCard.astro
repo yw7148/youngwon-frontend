@@ -1,0 +1,145 @@
+---
+import { formatCompactDate } from '../lib/format';
+import { getReadingTime, type Post } from '../lib/posts';
+import { getPostImage } from '../lib/seo';
+import { tagHref } from '../lib/tags';
+
+interface Props {
+  post: Post;
+  compact?: { topics: string[]; hidden: boolean };
+}
+
+const { post, compact } = Astro.props;
+const readingTime = getReadingTime(post.data.body);
+const image = getPostImage(post.data);
+const Heading = compact ? 'h2' : 'h3';
+---
+
+<article
+  class:list={['post-card', { 'post-card--compact': compact }]}
+  data-post-topics={compact?.topics.join(' ')}
+  hidden={compact?.hidden}
+>
+  {
+    !image.isDefault && (
+      <img
+        class="post-card-image"
+        src={image.url}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        width="600"
+        height="315"
+      />
+    )
+  }
+  <div class="post-card-content">
+    <div class="post-card-meta">
+      <time datetime={post.data.publishedAt.toISOString()}>{formatCompactDate(post.data.publishedAt)}</time>
+      <span aria-hidden="true">·</span>
+      <span>{readingTime}분</span>
+    </div>
+    <Heading>
+      <a href={`/posts/${post.id}/`}>{post.data.title}</a>
+    </Heading>
+    {!compact && (
+      <div class="tag-row" aria-label="태그">
+        {post.data.tags.map((tag) => <a href={tagHref(tag)}>{tag}</a>)}
+      </div>
+    )}
+  </div>
+</article>
+
+<script>
+  for (const image of document.querySelectorAll<HTMLImageElement>('.post-card--compact .post-card-image')) {
+    image.addEventListener('error', () => { image.hidden = true; }, { once: true });
+    if (image.complete && image.naturalWidth === 0) image.hidden = true;
+  }
+</script>
+
+<style>
+  .post-card--compact {
+    --image-opacity: 0.18;
+    --image-hover-opacity: 0.22;
+  }
+
+  .post-card--compact .post-card-image {
+    inset: 4px 0 4px auto;
+    width: min(43%, 340px);
+    height: calc(100% - 8px);
+    border-radius: 6px;
+    opacity: var(--image-opacity);
+    mask-image: linear-gradient(to right, transparent, #000);
+  }
+
+  @media (hover: hover) {
+    .post-card--compact:hover .post-card-image {
+      opacity: var(--image-hover-opacity);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .post-card--compact .post-card-image {
+      transition: opacity 160ms ease-out;
+    }
+  }
+
+  .post-card--compact .post-card-content {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 24px;
+  }
+
+  .post-card--compact h2 {
+    margin: 0;
+    font-size: clamp(1.16rem, 2.4vw, 1.42rem);
+    font-weight: 660;
+    text-wrap: balance;
+    line-height: 1.35;
+    letter-spacing: -0.025em;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .post-card--compact h2 a::after {
+    content: '';
+    position: absolute;
+    inset: -12px 0;
+  }
+
+  .post-card--compact h2 a {
+    scroll-margin-block: 84px;
+    text-decoration: none;
+  }
+
+  .post-card--compact h2 a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+  }
+
+  .post-card--compact .post-card-meta {
+    order: 1;
+    flex: none;
+    color: color-mix(in srgb, var(--muted) 62%, var(--text));
+    font-size: 0.875rem;
+  }
+
+  @media (max-width: 630px) {
+    .post-card--compact {
+      --image-opacity: 0.12;
+      --image-hover-opacity: 0.15;
+      padding-block: 15px;
+    }
+
+    .post-card--compact .post-card-image {
+      width: 55%;
+    }
+
+    .post-card--compact .post-card-content {
+      flex-direction: column;
+      gap: 5px;
+    }
+  }
+</style>

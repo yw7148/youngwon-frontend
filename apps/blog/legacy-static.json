@@ -1,0 +1,60 @@
+{
+  "source": "https://blog.youngwon.me",
+  "deployment": "dpl_GwS28B2XzWv2y29j9GCchRmhMKtZ",
+  "files": [
+    {
+      "path": "_astro/BaseLayout.BGPKaeUr.css",
+      "sha256": "0e91a371e2da90caafc722ec41e05e4b8d9f1784bce92b32c8ab3fb12739022d",
+      "size": 16564,
+      "sourceMime": "text/css"
+    },
+    {
+      "path": "_astro/PostEnhancements.astro_astro_type_script_index_0_lang.C3XStive.js",
+      "sha256": "bd9966670893d969605e18513cd0d08c7612634cf13096067648f35acd4beeea",
+      "size": 4353,
+      "sourceMime": "application/javascript"
+    },
+    {
+      "path": "_astro/PretendardVariable.CJuje-Rk.woff2",
+      "sha256": "9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4",
+      "size": 2057688,
+      "sourceMime": "font/woff2"
+    },
+    {
+      "path": "_astro/geist-mono-cyrillic-ext-wght-normal.X_5orZeX.woff2",
+      "sha256": "cd8800999070b729e1cc0bf7a48da6c3ac096a044251171b9a7574b56d96d4b4",
+      "size": 6176,
+      "sourceMime": "font/woff2"
+    },
+    {
+      "path": "_astro/geist-mono-cyrillic-wght-normal.DiZS0aHC.woff2",
+      "sha256": "4866787fc952dbdbd591d6923d67bc21c2d894b93f34ab69d0cdf25d47bfb2df",
+      "size": 12940,
+      "sourceMime": "font/woff2"
+    },
+    {
+      "path": "_astro/geist-mono-latin-ext-wght-normal.Bwz-egvJ.woff2",
+      "sha256": "1a189eb997c3e2ece68373e387afaec9e8617424186c4b1ab3cff7c54ba6223b",
+      "size": 14696,
+      "sourceMime": "font/woff2"
+    },
+    {
+      "path": "_astro/geist-mono-latin-wght-normal.XN7g48iV.woff2",
+      "sha256": "684ad5b531f81d43c1e8c7038262d5db7cdc1f68006e04d6c7769efa8d33c8cc",
+      "size": 23128,
+      "sourceMime": "font/woff2"
+    },
+    {
+      "path": "_astro/geist-mono-symbols2-wght-normal.CO5SzqOn.woff2",
+      "sha256": "5bb66d8319ba1602bb2eb67dce8d79c2b4687be8ce183a0574433e949b3c60ad",
+      "size": 5812,
+      "sourceMime": "font/woff2"
+    },
+    {
+      "path": "_astro/geist-mono-vietnamese-wght-normal.DadHysG0.woff2",
+      "sha256": "d39b60889a94a527a7f73c7988a2d6efb6c081614aef683b0b386c02d74c2175",
+      "size": 7696,
+      "sourceMime": "font/woff2"
+    }
+  ]
+}

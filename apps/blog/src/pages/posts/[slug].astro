@@ -1,0 +1,139 @@
+---
+import { render } from 'astro:content';
+import PostComments from '../../components/PostComments.astro';
+import PostEnhancements from '../../components/PostEnhancements.astro';
+import PostFootnotes from '../../components/PostFootnotes.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { formatDate } from '../../lib/format';
+import {
+  getAdjacentPosts,
+  getAllPosts,
+  getPost,
+  getReadingTime,
+  setContentCacheHeaders,
+} from '../../lib/posts';
+import { getPostCanonical, getPostImage, serializeJsonLd } from '../../lib/seo';
+import { AUTHOR } from '../../lib/site';
+import { tagHref } from '../../lib/tags';
+
+const slug = Astro.params.slug;
+if (!slug) return Astro.rewrite('/404');
+
+const post = await getPost(slug);
+if (!post) return Astro.rewrite('/404');
+
+const { Content } = await render(post);
+const posts = await getAllPosts();
+const { newer, older } = getAdjacentPosts(posts, post.id);
+const readingTime = getReadingTime(post.data.body);
+const canonical = getPostCanonical(post);
+const image = getPostImage(post.data);
+const toc = post.data.headings.filter((heading) => heading.depth > 1 && heading.depth <= 3);
+const updatedAt = post.data.updatedAt ?? post.data.publishedAt;
+setContentCacheHeaders(Astro.response.headers);
+const articleJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Article',
+  headline: post.data.title,
+  description: post.data.description,
+  image: image.isDefault ? undefined : [image.url],
+  datePublished: post.data.publishedAt.toISOString(),
+  dateModified: updatedAt.toISOString(),
+  author: {
+    '@type': 'Person',
+    '@id': `${AUTHOR.url}#author`,
+    name: AUTHOR.name,
+    url: AUTHOR.url,
+  },
+  mainEntityOfPage: canonical,
+  url: canonical,
+  keywords: post.data.tags,
+};
+---
+
+<BaseLayout
+  title={post.data.title}
+  description={post.data.description}
+  canonical={canonical}
+  image={image.url}
+  imageAlt={image.alt}
+  type="article"
+  publishedAt={post.data.publishedAt}
+  updatedAt={updatedAt}
+>
+  <article class="content-width post-shell">
+    <header class="post-header">
+      <div class="post-card-meta">
+        <a href="/about/" rel="author">{AUTHOR.name}</a>
+        <span aria-hidden="true">·</span>
+        <time datetime={post.data.publishedAt.toISOString()}>작성 {formatDate(post.data.publishedAt)}</time>
+        {
+          post.data.updatedAt && (
+            <>
+              <span aria-hidden="true">·</span>
+              <time datetime={post.data.updatedAt.toISOString()}>수정 {formatDate(post.data.updatedAt)}</time>
+            </>
+          )
+        }
+        <span aria-hidden="true">·</span>
+        <span>{readingTime}분</span>
+        <span aria-hidden="true">·</span>
+        <span>조회 <span data-post-view-count>—</span></span>
+      </div>
+      <h1>{post.data.title}</h1>
+      <p>{post.data.description}</p>
+      <div class="tag-row" aria-label="태그">
+        {post.data.tags.map((tag) => <a href={tagHref(tag)}>{tag}</a>)}
+      </div>
+    </header>
+
+    <div class:list={['post-body-grid', { 'has-toc': toc.length > 0 }]}>
+      {
+        toc.length > 0 && (
+          <details class="toc">
+            <summary>목차</summary>
+            <ol>
+              {toc.map((heading) => (
+                <li class={`depth-${heading.depth}`}>
+                  <a href={`#${heading.slug}`}>{heading.text}</a>
+                </li>
+              ))}
+            </ol>
+          </details>
+        )
+      }
+      <div class="post-content">
+        <Content />
+      </div>
+    </div>
+
+    <PostEnhancements postId={post.id} postTitle={post.data.title} />
+    <PostFootnotes />
+
+    <PostComments postId={post.id} />
+
+    <nav class="post-navigation" aria-label="이전 글과 다음 글">
+      {
+        newer ? (
+          <a href={`/posts/${newer.id}/`} rel="prev">
+            <span>새 글</span>
+            {newer.data.title}
+          </a>
+        ) : (
+          <span></span>
+        )
+      }
+      {
+        older ? (
+          <a href={`/posts/${older.id}/`} rel="next">
+            <span>이전 글</span>
+            {older.data.title}
+          </a>
+        ) : (
+          <span></span>
+        )
+      }
+    </nav>
+  </article>
+  <script is:inline type="application/ld+json" set:html={serializeJsonLd(articleJsonLd)} />
+</BaseLayout>

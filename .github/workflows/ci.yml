@@ -23,7 +23,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run check --workspace=blog-frontend
+      - run: npm test --workspace=blog-frontend
       - run: npm run build
+      - run: node scripts/retain-legacy-assets.mjs
+        working-directory: apps/blog
 
       - run: npm run test --workspace=devhub-frontend
 

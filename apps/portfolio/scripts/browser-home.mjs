@@ -40,7 +40,7 @@ const EXPECTED_WRITING = [
   "https://blog.youngwon.me/posts/payment-migration/",
   "https://blog.youngwon.me/posts/toefl-recommendation-v2-migration/",
   "https://blog.youngwon.me/posts/transaction-boundaries-and-events/",
-  "https://blog.youngwon.me/posts/",
+  "https://blog.youngwon.me/",
 ];
 
 const VIEWPORTS = [

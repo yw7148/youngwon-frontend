@@ -1,5 +1,6 @@
 import type { PortfolioData } from "@/content/schema";
 import { ArrowUpRight } from "lucide-react";
+import { siteLinks } from "../../../../../packages/site-dock/links";
 
 type Props = Pick<PortfolioData, "writing" | "labels">;
 
@@ -32,7 +33,7 @@ export default function CaseStudiesSection({ writing, labels }: Props) {
           ))}
         </div>
         <a
-          href="https://blog.youngwon.me/posts/"
+          href={siteLinks.blog}
           className="inline-flex items-center gap-2 rounded-sm text-sm font-medium underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {labels.blog}<ArrowUpRight className="size-4" aria-hidden="true" />
