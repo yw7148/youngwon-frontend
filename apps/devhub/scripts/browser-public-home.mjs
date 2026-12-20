@@ -27,6 +27,15 @@ const resolved = {
 }
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port
+const homeAssets = new Set([
+  '/',
+  '/favicon.ico',
+  '/icons/devhub-180.png',
+  '/icons/flight/light-small.svg',
+  '/icons/flight/dark-small.svg',
+  '/icons/flight/light-large.svg',
+  '/icons/flight/dark-large.svg',
+])
 
 async function verify(engine, device, viewport) {
   const browser = await engine.launch()
@@ -45,7 +54,7 @@ async function verify(engine, device, viewport) {
         return route.fulfill({ ...fixture, headers: { 'access-control-allow-origin': origin } })
       }
       const url = new URL(request.url())
-      if (url.origin === origin && request.method() === 'GET' && (url.pathname === '/' || url.pathname.startsWith('/assets/'))) return route.continue()
+      if (url.origin === origin && request.method() === 'GET' && (homeAssets.has(url.pathname) || url.pathname.startsWith('/assets/'))) return route.continue()
       violations.push(request.method() + ' ' + request.url())
       return route.abort()
     })

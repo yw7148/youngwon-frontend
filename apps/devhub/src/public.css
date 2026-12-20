@@ -175,6 +175,14 @@
   font-size: .77rem;
   color: var(--desk-muted);
 }
+.desk-brand { display: inline-flex; align-items: center; gap: .4em; }
+.desk-brand-mark {
+  flex: none;
+  width: 1.3em;
+  aspect-ratio: 1;
+  background: url('/icons/flight/light-large.svg') center / contain no-repeat;
+}
+.dark .desk-brand-mark { background-image: url('/icons/flight/dark-large.svg'); }
 .note-dialog {
   padding: 0;
   width: min(480px, calc(100% - 32px));
