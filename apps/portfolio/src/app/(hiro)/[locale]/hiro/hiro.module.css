@@ -31,6 +31,7 @@
 .hero h1 { font-size: clamp(24px, 2.2vw, 32px); font-weight: 780; letter-spacing: -.045em; }
 .hero h1 span { color: var(--tool-accent); margin-right: 12px; letter-spacing: -.035em; }
 .hero p { color: var(--muted); margin-top: 3px; text-wrap: pretty; }
+.desktopHint { display: none; }
 .tools { flex-shrink: 0; gap: 20px; }
 .upload {
   justify-content: center;
@@ -297,6 +298,7 @@
 }
 
 @media (max-width: 800px) {
+  .desktopHint { display: block; font-size: 13px; line-height: 1.5; word-break: keep-all; }
   .jump { display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 42px; color: var(--tool-accent); font-weight: 700; border-bottom: 1px solid var(--line); }
   .main { width: calc(100% - 28px); }
   .main { padding-block: 14px 30px; }

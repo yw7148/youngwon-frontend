@@ -402,6 +402,7 @@ export function HiroWorkspace({ language }: { language: Language }) {
           <div>
             <h1><span>HIRO</span>{t.hero}</h1>
             <p>{t.description}</p>
+            <p className={styles.desktopHint}>{t.desktopHint}</p>
           </div>
           <div className={styles.tools}>
             <button type="button" className={styles.textButton} onClick={() => { reset(); resumeField.current?.focus({ preventScroll: true }); }}>
