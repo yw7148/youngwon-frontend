@@ -115,12 +115,17 @@ async function verifyOverviews(page, settings, operatingGeometry) {
     const toggle = disclosure(page, name)
     const child = option(page, requestName)
     const archive = index >= 4
-    const priorExpansion = await toggle.getAttribute('aria-expanded')
     await activate(page, parent, settings)
     await page.getByRole('heading', { name: `${name} 개요`, exact: true }).waitFor()
     assert.equal(await parent.getAttribute('aria-pressed'), 'true')
-    assert.equal(await toggle.getAttribute('aria-expanded'), priorExpansion)
-    await opened(page, name)
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    assert.ok(await child.isVisible())
+    await activate(page, toggle, settings)
+    assert.equal(await child.isVisible(), false)
+    assert.equal(await parent.getAttribute('aria-pressed'), 'true')
+    await activate(page, parent, settings)
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    assert.ok(await child.isVisible())
     assert.equal(await child.getAttribute('aria-pressed'), 'false')
     assert.equal(await page.locator('.map-menu [aria-pressed="true"]').count(), 1)
     await verifyIdle(page)
@@ -165,6 +170,7 @@ async function verifyOverviews(page, settings, operatingGeometry) {
     await saveViewport(page, `overview-${id}`, settings, true)
     await activate(page, child, settings)
     await step(page).waitFor({ state: 'attached' })
+    await withPlaybackOptions(page, () => activate(page, button(page, '처음으로'), settings))
     assert.equal(await step(page).inputValue(), '0')
     assert.equal(await parent.getAttribute('aria-pressed'), 'false')
     assert.equal(await child.getAttribute('aria-pressed'), 'true')
@@ -179,11 +185,11 @@ async function verifyOverviews(page, settings, operatingGeometry) {
     assert.equal(await parent.getAttribute('aria-pressed'), 'false')
     if (index === 1) await saveViewport(page, 'request-selected-collapsed', settings, true)
     await activate(page, parent, settings)
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
     assert.equal(await parent.getAttribute('aria-pressed'), 'true')
-    assert.equal(await child.isVisible(), false)
+    assert.equal(await child.isVisible(), true)
     await verifyIdle(page)
-    if (index === 1) await saveViewport(page, 'overview-selected-collapsed', settings, true)
+    if (index === 1) await saveViewport(page, 'overview-reopened', settings, true)
     if (archive) {
       await activate(page, button(page, '전체 지도'), settings)
       await page.waitForURL('**' + path)
@@ -321,6 +327,70 @@ async function verifyTraceFits(page) {
     }
   })
   assert.deepEqual(fit, { clipped: false, labelsOverlap: false, controlsOverlap: false, primaryOnOneRow: true, overflow: false, controlsVisibleWithMap: true })
+}
+
+async function verifyFirstPlayback(page, settings, choose, press, probes) {
+  const quiet = settings.reducedMotion === 'reduce'
+  const replay = button(page, '다시 보기')
+  const pause = button(page, '일시정지')
+  const waitPastStep = () => page.waitForTimeout(1200)
+  // Push the diagram below the viewport before selecting the request.
+  const spacer = await page.addStyleTag({ content: '.map-trace-diagram { margin-top: 120vh !important }' })
+  await choose('인증', '로그인 상태 확인')
+  assert.ok(await diagram(page).evaluate(el => el.getBoundingClientRect().top >= innerHeight))
+  await waitPastStep()
+  await verifyScene(page, ['browser'], [])
+  await spacer.evaluate(el => el.remove())
+  await diagram(page).scrollIntoViewIfNeeded()
+  if (quiet) {
+    await replay.waitFor({ timeout: 2000 })
+    assert.equal(await packet(page).getAttribute('visibility'), 'hidden')
+  } else {
+    await page.locator('.map-trace[data-stage="1"]').waitFor()
+    await pause.waitFor()
+    await replay.waitFor()
+  }
+  await verifyScene(page, ['browser', 'edge', 'traefik', 'auth', 'oracle'],
+    ['browser/edge', 'edge/traefik', 'traefik/auth', 'auth/oracle'], true)
+  await press('인증 요청')
+  await press('인증 요청')
+  await activate(page, option(page, '로그인 상태 확인'), settings)
+  await press('Recast')
+  await press('Recast 닫기')
+  await page.locator('.starter-settings').waitFor({ state: 'detached' })
+  await page.waitForFunction(() => document.activeElement?.classList.contains('starter-trigger'))
+  await verifyDockTheme(page, settings)
+  await diagram(page).scrollIntoViewIfNeeded()
+  await waitPastStep()
+  assert.equal(await step(page).inputValue(), '5')
+  assert.ok(await replay.isVisible())
+  await press('다시 보기')
+  await page.locator('.map-trace[data-stage="1"]').waitFor()
+  await press('일시정지')
+  const paused = await step(page).inputValue()
+  await press('인증 요청')
+  await press('인증 요청')
+  await waitPastStep()
+  assert.equal(await step(page).inputValue(), paused)
+  assert.ok(await button(page, '자동 재생').isVisible())
+  await press('자동 재생')
+  await choose('Blog', 'RSS 피드')
+  await choose('인증', '로그인 상태 확인')
+  if (!quiet) {
+    await page.locator('.map-trace[data-stage="1"]').waitFor()
+    await press('API 계약 체험')
+    const pausedAt = await step(page).inputValue()
+    await press('API 계약 체험 닫기')
+    await waitPastStep()
+    assert.equal(await step(page).inputValue(), pausedAt)
+    assert.ok(await button(page, '자동 재생').isVisible())
+  }
+  await jump(page, '2')
+  await waitPastStep()
+  assert.equal(await step(page).inputValue(), '2')
+  assert.ok(await button(page, 'Traefik 역할 보기').isVisible())
+  assert.ok(await button(page, '자동 재생').isVisible())
+  assert.equal(probes.length, 0)
 }
 
 async function verifyModal(page, settings, requests) {
@@ -517,7 +587,7 @@ async function verify(browser, name, settings, navigationChecks = false) {
     }
     const choose = async (name, child) => {
       await press(name)
-      await opened(page, name)
+      assert.equal(await disclosure(page, name).getAttribute('aria-expanded'), 'true')
       await activate(page, option(page, child), settings)
       await page.getByRole('heading', { name: child, exact: true }).waitFor()
     }
@@ -539,7 +609,8 @@ async function verify(browser, name, settings, navigationChecks = false) {
       await page.goto(origin + path)
     }
 
-    await choose('인증', '로그인 상태 확인')
+    await verifyFirstPlayback(page, settings, choose, press, probes)
+    await press('처음으로')
     assert.equal(await details(page).count(), 0)
     await verifyScene(page, ['browser'], [])
     await verifyTraceFits(page)
@@ -571,7 +642,7 @@ async function verify(browser, name, settings, navigationChecks = false) {
     assert.equal(await button(page, 'Traefik 역할 보기').count(), 0)
     await press('자동 재생')
     await page.getByRole('status').filter({ hasText: 'HTTP 200' }).waitFor()
-    await button(page, '자동 재생').waitFor()
+    await button(page, '다시 보기').waitFor()
     await verifyScene(page, ['browser', 'edge', 'traefik', 'auth', 'oracle'],
       ['browser/edge', 'edge/traefik', 'traefik/auth', 'auth/oracle'], true)
     assert.deepEqual(Object.values(await stepCopy(page)), representativeCopy['로그인 상태 확인'][5])
@@ -620,8 +691,10 @@ async function verify(browser, name, settings, navigationChecks = false) {
     await page.goto(origin + path + '?project=concert-reservation')
     await page.getByRole('heading', { name: '대기열 입장', exact: true }).waitFor()
     assert.equal(await option(page, '대기열 입장').getAttribute('aria-pressed'), 'true')
-    await verifyScene(page, ['browser'], [])
+    await button(page, '다시 보기').waitFor()
+    assert.equal(await step(page).inputValue(), '3')
     await activate(page, option(page, '같은 좌석 동시 시도'), settings)
+    await press('처음으로')
     await verifyScene(page, ['entrantA', 'entrantB'], [])
     await saveViewport(page, 'conflict-start-' + name + '-' + settings.colorScheme, settings)
     await press('다음')
@@ -643,9 +716,11 @@ async function verify(browser, name, settings, navigationChecks = false) {
     await saveViewport(page, 'conflict-final-' + name + '-' + settings.colorScheme, settings)
     await choose('단지네', '입주민 인증')
     await page.waitForURL('**?project=danjine')
+    await press('처음으로')
     await verifyScene(page, ['browser'], [])
     await page.goBack()
     await page.getByRole('heading', { name: '대기열 입장', exact: true }).waitFor()
+    await press('처음으로')
     await verifyScene(page, ['browser'], [])
     assert.equal(probes.length, 1)
     if (navigationChecks && !settings.isMobile && !live) {
