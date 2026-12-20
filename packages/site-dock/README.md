@@ -1,8 +1,10 @@
 # Youngwon navigation and design tokens
 
-Both apps use `dock.css` for the sky palette, type and navigation. `SiteDock.tsx`
-uses the app's existing `next-themes` context. Theme state is stored by each
-origin. The Portfolio and DevHub links use their public origins between apps.
+Portfolio, DevHub and Blog share the sky palette, local fonts and navigation
+styles in `dock.css` and public destinations in `links.ts`. The two React apps
+use `SiteDock.tsx` with `next-themes`. The Astro blog uses native markup in
+[`SiteHeader.astro`](../../apps/blog/src/components/SiteHeader.astro) and applies
+the same `dark` class before first paint. Each origin stores its own theme.
 
 ## Licenses
 

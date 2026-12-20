@@ -1,0 +1,22 @@
+---
+import { AUTHOR, SITE, getDevHubUrl } from '../lib/site';
+
+const devHubUrl = getDevHubUrl(import.meta.env.PUBLIC_DEVHUB_ENABLED);
+const isHome = Astro.url.pathname === '/';
+---
+
+<footer class="site-footer">
+  <div class="content-width footer-inner">
+    <p class="footer-signature">
+      <span class="footer-author"><span class="flight-mark" aria-hidden="true"></span>{SITE.author}</span>
+      {!isHome && ' · 완료의 기준과 검증 과정을 남기는 백엔드 기술 블로그'}
+    </p>
+    <div class="footer-links" aria-label="보조 링크">
+      <a href={AUTHOR.portfolio}>Portfolio</a>
+      {devHubUrl && <a href={devHubUrl}>DevHub</a>}
+      <a href="/rss.xml">RSS</a>
+      {!isHome && <a href="/">Blog</a>}
+      <a href="/about/">About</a>
+    </div>
+  </div>
+</footer>
