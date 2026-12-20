@@ -5,7 +5,11 @@ type TextItem = {
   width: number;
   height: number;
   hasEOL: boolean;
+  fontName?: string;
 };
+
+export type PdfBox = { left: number; top: number; width: number; height: number };
+type Run = { start: number; end: number; box: PdfBox | null };
 
 function separatedBySpace(previous: TextItem, current: TextItem) {
   if (previous.dir !== "ltr" || current.dir !== "ltr") return false;
@@ -17,13 +21,21 @@ function separatedBySpace(previous: TextItem, current: TextItem) {
     && Math.abs(previous.transform[5] - current.transform[5]) < size * 0.25 && gap > size * 0.23;
 }
 
-export function joinPdfText(items: (TextItem | { type: string })[], limit: number) {
+export function indexPdfText(
+  items: (TextItem | { type: string })[],
+  limit: number,
+  locate: (item: TextItem) => PdfBox | null,
+) {
   let text = "";
+  const runs: Run[] = [];
   let previous: TextItem | undefined;
   for (const item of items) {
     if (!("str" in item)) continue;
     // PDF.js emits actual spaces and may split a word into several glyph runs.
     if (item.str && previous && separatedBySpace(previous, item)) text += " ";
+    if (item.str.trim()) {
+      runs.push({ start: text.length, end: text.length + item.str.length, box: locate(item) });
+    }
     text += item.str;
     if (item.hasEOL) {
       text += "\n";
@@ -33,7 +45,43 @@ export function joinPdfText(items: (TextItem | { type: string })[], limit: numbe
     }
     if (text.length > limit) return null;
   }
-  return text.trim();
+  const leading = text.length - text.trimStart().length;
+  for (const run of runs) {
+    run.start -= leading;
+    run.end -= leading;
+  }
+  return { text: text.trim(), runs };
+}
+
+export function joinPdfText(items: (TextItem | { type: string })[], limit: number) {
+  return indexPdfText(items, limit, () => null)?.text ?? null;
+}
+
+// PDF.js reports whole glyph runs, not per-character advances. Never guess a
+// partial width across two sentences, missing text, or a second page.
+export function passageBoxes(source: { text: string; runs: Run[] }, start: number, end: number) {
+  const { text, runs } = source;
+  if (start < 0 || end > text.length || start >= end) return [];
+  const boxes: PdfBox[] = [];
+  let covered = start;
+  for (const run of runs) {
+    if (run.end <= start || run.start >= end) continue;
+    const { box } = run;
+    if (!box || (run.start > covered && text.slice(covered, run.start).trim()) ||
+      (run.start < start && text.slice(Math.max(0, run.start), start).trim()) ||
+      (run.end > end && text.slice(end, run.end).trim())) return [];
+    covered = Math.min(end, run.end);
+    const last = boxes.at(-1);
+    const gap = last && box.left - (last.left + last.width);
+    if (last && gap !== undefined && Math.abs(last.top - box.top) < last.height * 0.3 &&
+        Math.abs(last.height - box.height) < last.height * 0.35 && gap >= -0.003 && gap < 0.02) {
+      last.width = Math.max(last.width, box.left + box.width - last.left);
+      last.height = Math.max(last.height, box.top + box.height - last.top);
+    } else {
+      boxes.push({ ...box });
+    }
+  }
+  return text.slice(covered, end).trim() ? [] : boxes;
 }
 
 export function hasDamagedPdfText(text: string) {

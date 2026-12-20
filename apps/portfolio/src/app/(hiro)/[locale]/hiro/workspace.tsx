@@ -1,18 +1,20 @@
 "use client";
 
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ChevronDown, ClipboardList, FileText,
-  RotateCcw, ScanText, ShieldCheck, Sparkles, Upload, X,
+  ArrowDown, ArrowLeft, ArrowRight, ChevronDown, ClipboardPaste, FileText,
+  RotateCcw, ShieldCheck, Sparkles, Upload, X,
 } from "lucide-react";
 import { flushSync } from "react-dom";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   getPassages, getRequirements, MAX_MODEL_PASSAGES, MAX_REQUIREMENTS, MAX_RESUME,
-  reviewResume, validate, type Language, type Passage, type Review,
+  practicePassages, practiceQuestion, reviewResume, validate, type Language, type Passage, type Review,
 } from "./analysis";
 import { copy } from "./copy";
 import { examples } from "./examples";
 import type { ModelReply, ModelRequest } from "./model-protocol";
+import type { ResumePdf } from "./pdf";
+import { PdfPreview } from "./pdf-preview";
 import styles from "./hiro.module.css";
 
 type ErrorKey = keyof typeof copy.en.errors;
@@ -37,6 +39,23 @@ export function HiroWorkspace({ language }: { language: Language }) {
   const [error, setError] = useState<ErrorKey | null>(null);
   const [model, setModel] = useState<ModelState | null>(null);
   const [pdf, setPdf] = useState<"reading" | "ready" | null>(null);
+  const [doc, setDoc] = useState<ResumePdf | null>(null);
+  const [page, setPage] = useState<number | null>(null);
+  const [source, setSource] = useState<Passage | null>(null);
+  const [picked, setPicked] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const passages = useMemo(() => practicePassages(resume, doc?.pageAt), [resume, doc]);
+  const active = passages[picked] ?? passages[0];
+  const selection = useMemo(() => {
+    const passage = analysis ? source : active;
+    if (!doc || !passage) return null;
+    const index = passages.findIndex(p => p.start === passage.start && p.end === passage.end);
+    return { passage, number: index >= 0 ? index + 1 : undefined, requested: source !== null };
+  }, [doc, analysis, source, active, passages]);
+  const sourcePage = doc && selection ? doc.pageAt(selection.passage.start) : 1;
+  const shownPage = page ?? sourcePage;
+  useEffect(() => () => doc?.dispose(), [doc]);
+
   const resumeField = useRef<HTMLTextAreaElement>(null);
   const requirementField = useRef<HTMLTextAreaElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
@@ -55,6 +74,8 @@ export function HiroWorkspace({ language }: { language: Language }) {
   }, []);
 
   function invalidateAnalysis() {
+    setSource(null);
+    setPage(null);
     // A running inference can only be interrupted by terminating its worker.
     if (modelSession.current?.run) disposeModel();
     setModel(null);
@@ -74,6 +95,10 @@ export function HiroWorkspace({ language }: { language: Language }) {
   const reset = useCallback(() => {
     disposeModel();
     stopPdf();
+    setSource(null);
+    setPage(null);
+    setDoc(null);
+    setPicked(0);
     setResume("");
     setRequirements("");
     setSample(null);
@@ -109,11 +134,14 @@ export function HiroWorkspace({ language }: { language: Language }) {
     }
     if (field === "resume") {
       cancelPdf();
+      setDoc(null);
+      setPicked(0);
+      if (sample !== null && requirements === examples[language][sample].requirements) setRequirements("");
+      setSample(null);
       setResume(value);
     } else {
       setRequirements(value);
     }
-    setSample(null);
     setError(null);
   }
 
@@ -122,6 +150,8 @@ export function HiroWorkspace({ language }: { language: Language }) {
     invalidateAnalysis();
     cancelPdf();
     setError(null);
+    setDoc(null);
+    setPicked(0);
     setSample(index);
     setResume(example.resume);
     setRequirements(example.requirements);
@@ -129,15 +159,17 @@ export function HiroWorkspace({ language }: { language: Language }) {
   }
 
   function choosePdf() {
-    invalidateAnalysis();
-    setError(null);
     fileField.current?.click();
   }
 
   async function importPdf(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     if (!file) return;
-    invalidateAnalysis();
+    // Preserve completed results while validating a replacement.
+    if (modelSession.current?.run) {
+      disposeModel();
+      setModel(null);
+    }
     stopPdf();
     const controller = new AbortController();
     const job = { controller, timeout: window.setTimeout(() => controller.abort(), 20_000) };
@@ -149,9 +181,20 @@ export function HiroWorkspace({ language }: { language: Language }) {
       const { readPdf, PdfError } = await import("./pdf");
       if (pdfJob.current !== job) return;
       try {
-        const text = await readPdf(file, controller.signal);
-        if (pdfJob.current !== job) return;
-        setResume(text);
+        const next = await readPdf(file, controller.signal);
+        if (pdfJob.current !== job) {
+          next.dispose();
+          return;
+        }
+        disposeModel();
+        invalidateAnalysis();
+        setDoc(next);
+        setRevision(previous => previous + 1);
+        setPicked(0);
+        setResume(next.text);
+        if (sample !== null) {
+          setRequirements(current => current === examples[language][sample].requirements ? "" : current);
+        }
         setSample(null);
         setPdf("ready");
       } catch (reason) {
@@ -261,7 +304,20 @@ export function HiroWorkspace({ language }: { language: Language }) {
     }
   }
 
-  function viewSource({ start, end }: Passage) {
+  function viewSource(passage: Passage) {
+    const { start, end } = passage;
+    if (doc) {
+      setSource({ ...passage });
+      setPage(null);
+      if (doc.boxesFor(start, end).length) {
+        resumeField.current?.setSelectionRange(start, end);
+        return;
+      }
+    }
+    selectText(passage);
+  }
+
+  function selectText({ start, end }: Passage) {
     const field = resumeField.current;
     if (!field) return;
     field.focus({ preventScroll: true });
@@ -304,116 +360,95 @@ export function HiroWorkspace({ language }: { language: Language }) {
         : model?.status === "limit" ? t.modelLimit : "";
   const resumeInvalid = error === "resume" || error === "resumeLength";
   const requirementsInvalid = error === "requirements" || error === "lines" || error === "requirementLength";
+  const inputs = (
+    <div className={styles.panelBody}>
+      <div className={styles.examples}>
+        <p>{doc ? t.other : t.examples}</p>
+        <div className={styles.exampleButtons}>
+          {examples[language].map((example, index) => (
+            <button key={example.name} type="button" aria-pressed={sample === index} onClick={() => loadExample(index)}>
+              {example.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className={styles.field}>
+        <div className={styles.fieldHead}>
+          <label htmlFor="hiro-resume"><FileText size={17} aria-hidden />{doc ? t.extracted : t.resume}</label>
+          <button type="button" className={styles.textButton} onClick={() => {
+            resumeField.current?.focus();
+            resumeField.current?.select();
+          }}>
+            <ClipboardPaste size={15} aria-hidden />{t.paste}
+          </button>
+        </div>
+        {pdf === "ready" && <p className={styles.status} role="status">{t.pdfReady}</p>}
+        <textarea key={revision} ref={resumeField} id="hiro-resume" className={styles.resume} value={resume}
+          aria-label={t.resume} placeholder={t.resumePlaceholder} autoComplete="off" spellCheck={false}
+          aria-invalid={resumeInvalid} aria-describedby={resumeInvalid ? "hiro-error hiro-pdf-hint" : "hiro-pdf-hint"}
+          onChange={(event) => updateInput(event.target.value, "resume")} />
+        <div className={styles.fieldFoot}>
+          <span>{doc ? t.editHint : sample !== null ? t.sample : t.local}</span>
+          <span>{resume.length.toLocaleString(language)} / 12,000</span>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className={styles.shell} lang={language}>
       <main id="hiro-workspace" className={styles.main} tabIndex={-1}>
-        <section className={styles.hero} aria-labelledby="hiro-heading">
-          <div className={styles.heroCopy}>
-            <p className={styles.identity}><strong>HIRO</strong><span className={styles.privacy}><ShieldCheck size={16} aria-hidden="true" />{t.local}</span></p>
-            <h1 id="hiro-heading">{t.hero}</h1>
+        <header className={styles.hero}>
+          <div>
+            <h1><span>HIRO</span>{t.hero}</h1>
             <p>{t.description}</p>
           </div>
-          <div className={styles.heroArt} aria-hidden="true">
-            <div className={styles.artBack} />
-            <div className={styles.artPaper}>
-              <FileText size={28} />
-              <span /><span /><span />
-            </div>
-            <div className={styles.artScan}><ScanText size={28} /></div>
+          <div className={styles.tools}>
+            <button type="button" className={styles.textButton} onClick={() => { reset(); resumeField.current?.focus({ preventScroll: true }); }}>
+              <RotateCcw size={15} aria-hidden />{t.reset}
+            </button>
+            {pdf === "reading" ? (
+              <button type="button" className={styles.upload} onClick={cancelPdf}>
+                <X size={17} aria-hidden />{t.pdfCancel}
+              </button>
+            ) : (
+              <button type="button" className={styles.upload} onClick={choosePdf} aria-describedby="hiro-pdf-hint">
+                <Upload size={17} aria-hidden />{doc ? t.replace : t.pdf}
+              </button>
+            )}
+            <input ref={fileField} type="file" accept=".pdf,application/pdf" hidden onChange={importPdf} />
           </div>
-        </section>
+        </header>
+        <div className={styles.info}>
+          <span><ShieldCheck size={16} aria-hidden />{t.local}</span>
+          <span id="hiro-pdf-hint">{t.pdfHint}</span>
+        </div>
+        {error && <p className={styles.error} id="hiro-error" role="alert">{t.errors[error]}</p>}
+        {pdf === "reading" && <p className={styles.status} role="status">{t.pdfReading}</p>}
 
         <div className={styles.workspace}>
-          <section className={styles.panel} aria-labelledby="hiro-inputs">
-            <div className={styles.panelHead}>
-              <h2 id="hiro-inputs"><FileText size={19} aria-hidden="true" />{t.inputs}</h2>
-              <button type="button" className={styles.textButton} onClick={() => { reset(); resumeField.current?.focus(); }}>
-                <RotateCcw size={15} aria-hidden="true" />{t.reset}
-              </button>
-            </div>
+          {doc ? (
+            <section key="viewer" className={styles.panel} aria-label={t.original}>
+              <a className={styles.jump} href="#hiro-results">{analysis ? t.results : t.overview}<ArrowDown size={16} aria-hidden /></a>
+              <PdfPreview key={revision} language={language} doc={doc} page={shownPage} onPage={setPage}
+                selection={sourcePage === shownPage ? selection : null} onText={selectText} />
+              <button type="button" className={styles.editJump} onClick={() => {
+                resumeField.current?.focus({ preventScroll: true });
+                resumeField.current?.scrollIntoView({ block: "center" });
+              }}>{t.editText}</button>
+            </section>
+          ) : <section key="inputs" className={styles.panel} aria-label={t.inputs}>{inputs}</section>}
 
-            <div className={styles.panelBody}>
-              <div className={styles.examples}>
-                <p>{t.examples}</p>
-                <div className={styles.exampleButtons}>
-                  {examples[language].map((example, index) => (
-                    <button key={example.name} type="button" aria-pressed={sample === index} onClick={() => loadExample(index)}>
-                      {example.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className={styles.field}>
-                <div className={styles.fieldHead}>
-                  <label htmlFor="hiro-resume">{t.resume}</label>
-                  {pdf === "reading" ? (
-                    <button type="button" className={styles.textButton} onClick={cancelPdf}>
-                      <X size={15} aria-hidden="true" />{t.pdfCancel}
-                    </button>
-                  ) : (
-                    <button type="button" className={styles.textButton} onClick={choosePdf}>
-                      <Upload size={15} aria-hidden="true" />{t.pdf}
-                    </button>
-                  )}
-                  <input ref={fileField} type="file" accept=".pdf,application/pdf" hidden onChange={importPdf} />
-                </div>
-                <textarea ref={resumeField} id="hiro-resume" className={styles.resume} value={resume}
-                  placeholder={t.resumePlaceholder} autoComplete="off" spellCheck={false}
-                  aria-invalid={resumeInvalid} aria-describedby={resumeInvalid ? "hiro-error hiro-pdf-hint" : "hiro-pdf-hint"}
-                  onChange={(event) => updateInput(event.target.value, "resume")} />
-                <div className={styles.fieldFoot}>
-                  <span id="hiro-pdf-hint">{t.pdfHint}</span>
-                  <span>{resume.length.toLocaleString(language)} / 12,000</span>
-                </div>
-                {pdf && <p className={styles.status} role="status">{pdf === "reading" ? t.pdfReading : t.pdfReady}</p>}
-              </div>
-
-              <div className={styles.field}>
-                <label htmlFor="hiro-requirements">{t.requirements}</label>
-                <textarea ref={requirementField} id="hiro-requirements" value={requirements}
-                  placeholder={t.requirementsPlaceholder} autoComplete="off" spellCheck={false}
-                  aria-invalid={requirementsInvalid}
-                  aria-describedby={requirementsInvalid ? "hiro-error hiro-requirements-hint" : "hiro-requirements-hint"}
-                  onChange={(event) => updateInput(event.target.value, "requirements")} />
-                <div className={styles.fieldFoot}>
-                  <span id="hiro-requirements-hint">{t.requirementsHint}</span>
-                  <span>{requirements.length.toLocaleString(language)} / 2,400</span>
-                </div>
-              </div>
-
-              {error && <p className={styles.error} id="hiro-error" role="alert">{t.errors[error]}</p>}
-
-              <div className={styles.actions}>
-                <button type="button" className={styles.primary} disabled={pdf === "reading"} onClick={() => compare(false)}>
-                  {t.run}<ArrowRight size={18} aria-hidden="true" />
-                </button>
-                {modelRunning ? (
-                  <button type="button" className={styles.secondary} onClick={() => { disposeModel(); setModel(null); }}>
-                    <X size={16} aria-hidden="true" />{t.cancel}
-                  </button>
-                ) : (
-                  <button type="button" className={styles.secondary} aria-describedby="hiro-model-hint"
-                    disabled={pdf === "reading"} onClick={() => compare(true)}>
-                    <Sparkles size={16} aria-hidden="true" />{t.model}
-                  </button>
-                )}
-              </div>
-              <p id="hiro-model-hint" className={styles.modelHint}>{t.modelHint}</p>
-              {modelStatus && <p className={styles.status} role="status">{modelStatus}</p>}
-            </div>
-          </section>
-
-          <section className={styles.panel} aria-labelledby="hiro-results">
+          <section className={`${styles.panel} ${styles.reviewPanel}`} aria-labelledby="hiro-results">
             <div className={styles.panelHead}>
               <h2 ref={resultTitle} tabIndex={-1} id="hiro-results">
-                <ClipboardList size={19} aria-hidden="true" />{t.results}
+                <Sparkles size={20} aria-hidden />{analysis ? t.results : t.overview}
               </h2>
+              {sample !== null && <span className={styles.method}>{t.sample}</span>}
               {analysis && <span className={styles.method} role="status">
                 {analysis.method === "semantic" ? t.semanticMode : t.keywordMode}
               </span>}
             </div>
-
             {analysis ? (
               <div className={styles.resultsBody}>
                 <p className={styles.resultHint}>{t.resultsHint}</p>
@@ -446,14 +481,74 @@ export function HiroWorkspace({ language }: { language: Language }) {
                   </details>
                 ))}
               </div>
+            ) : active ? (
+              <div className={styles.panelBody}>
+                <div className={styles.excerpts}>
+                  <h3>{t.excerpts}</h3>
+                  {passages.map((passage, index) => (
+                    <button type="button" key={passage.start} aria-pressed={active === passage}
+                      onClick={() => {
+                        setPicked(index);
+                        if (doc) viewSource(passage);
+                      }}>
+                      <span>{index + 1}</span>{passage.text}
+                    </button>
+                  ))}
+                </div>
+                <div className={styles.practice}>
+                  <h3>{t.practice}</h3>
+                  <p>{practiceQuestion(active, language)}</p>
+                  <div className={styles.fieldFoot}>
+                    <button type="button" className={styles.textButton} onClick={() => viewSource(active)}>
+                      <FileText size={15} aria-hidden />{doc && t.page(doc.pageAt(active.start)) + " · "}{t.source(active.line)}
+                    </button>
+                    <span>{t.template}</span>
+                  </div>
+                </div>
+              </div>
             ) : (
               <div className={styles.empty}>
-                <span><ArrowDown size={20} aria-hidden="true" /></span>
-                <h3>{t.emptyTitle}</h3>
-                <p>{t.empty}</p>
+                <span><ArrowDown size={20} aria-hidden /></span>
+                <h3>{resume.trim() ? t.resume : t.emptyTitle}</h3>
+                <p>{resume.trim() ? t.noExcerpt : t.empty}</p>
               </div>
             )}
+            <div className={styles.comparison}>
+              <div className={styles.field}>
+                <div className={styles.fieldHead}>
+                  <label htmlFor="hiro-requirements">{t.requirements}</label>
+                  <span className={styles.optional}>{t.optional}</span>
+                </div>
+                <textarea ref={requirementField} id="hiro-requirements" value={requirements}
+                  placeholder={t.requirementsPlaceholder} autoComplete="off" spellCheck={false}
+                  aria-invalid={requirementsInvalid}
+                  aria-describedby={requirementsInvalid ? "hiro-error hiro-requirements-hint" : "hiro-requirements-hint"}
+                  onChange={(event) => updateInput(event.target.value, "requirements")} />
+                <div className={styles.fieldFoot}>
+                  <span id="hiro-requirements-hint">{t.requirementsHint}</span>
+                  <span>{requirements.length.toLocaleString(language)} / 2,400</span>
+                </div>
+              </div>
+              <div className={styles.actions}>
+                <button type="button" className={styles.primary} disabled={pdf === "reading"} onClick={() => compare(false)}>
+                  {t.run}<ArrowRight size={18} aria-hidden="true" />
+                </button>
+                {modelRunning ? (
+                  <button type="button" className={styles.secondary} onClick={() => { disposeModel(); setModel(null); }}>
+                    <X size={16} aria-hidden="true" />{t.cancel}
+                  </button>
+                ) : (
+                  <button type="button" className={styles.secondary} aria-describedby="hiro-model-hint"
+                    disabled={pdf === "reading"} onClick={() => compare(true)}>
+                    <Sparkles size={16} aria-hidden="true" />{t.model}
+                  </button>
+                )}
+              </div>
+              <p id="hiro-model-hint" className={styles.modelHint}>{t.modelHint}</p>
+              {modelStatus && <p className={styles.status} role="status">{modelStatus}</p>}
+            </div>
           </section>
+          {doc && <section key="inputs" className={styles.panel} aria-label={t.extracted}>{inputs}</section>}
         </div>
 
         <details className={styles.about}>

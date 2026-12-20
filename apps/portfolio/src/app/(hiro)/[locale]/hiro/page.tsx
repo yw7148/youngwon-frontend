@@ -15,8 +15,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!isLocale(locale)) notFound();
   const title = locale === "ko" ? "HIRO · 이력서 검토와 면접 준비" : "HIRO · Résumé review and interview preparation";
   const description = locale === "ko"
-    ? "브라우저에서 이력서와 채용 요건을 대조하고 근거에 기반한 면접 질문을 준비하세요."
-    : "Compare job requirements with résumé evidence and prepare grounded interview questions in your browser.";
+    ? "브라우저에서 이력서 PDF를 열거나 텍스트를 붙여넣고 면접을 준비하세요. 채용 요건과 대조할 수도 있어요."
+    : "Open a résumé PDF or paste text to prepare for interviews in your browser. Optionally compare it with a job description.";
 
   return {
     title,
