@@ -39,6 +39,7 @@ async function verifyTooltip(page) {
   const trigger = launch(page)
   const hint = tooltip(page)
   const breadcrumb = page.getByRole('link', { name: 'DevHub 실험실', exact: true })
+  const contractTrigger = button(page, 'API 계약 체험')
   await verifyDescription(page)
   assert.equal(await hint.isVisible(), false)
   await trigger.hover()
@@ -61,6 +62,8 @@ async function verifyTooltip(page) {
   await hint.waitFor({ state: 'hidden' })
 
   await breadcrumb.focus()
+  await page.keyboard.press('Tab')
+  assert.equal(await contractTrigger.evaluate(el => el === document.activeElement), true)
   await page.keyboard.press('Tab')
   await hint.waitFor()
   assert.equal(await trigger.evaluate(el => el === document.activeElement), true)

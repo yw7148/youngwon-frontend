@@ -94,7 +94,7 @@ export function ContractPlayground({ onOpen }: { onOpen: () => void }) {
   const [open, setOpen] = useState(false)
 
   return <>
-    <button className="contract-trigger" ref={trigger} type="button" onClick={() => {
+    <button className="contract-trigger" ref={trigger} type="button" aria-haspopup="dialog" onClick={() => {
       onOpen()
       setOpen(true)
       dialog.current?.showModal()
