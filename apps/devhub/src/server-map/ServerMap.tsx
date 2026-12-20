@@ -57,6 +57,7 @@ type Selection =
   | { kind: 'overview'; id: ServiceGroup['id'] }
   | { kind: 'request'; scenario: Scenario }
 const all: Selection = { kind: 'all' }
+type Playback = { mode: 'waiting' | 'auto' | 'step'; key: number } | 'finished' | null
 
 function selectedGroup(selection: Selection) {
   if (selection.kind === 'overview') return groups.find(group => group.id === selection.id)
@@ -88,7 +89,7 @@ function ServiceMenu({ selection, choose, expanded, setExpanded }: {
       return <li key={service.id} data-service={service.id}>
         <div className="map-menu-row" data-request-selected={Boolean(child)}>
           <button className="map-service-name" type="button" aria-pressed={selected} aria-describedby={description}
-            onClick={() => choose({ kind: 'overview', id: service.id })}>
+            onClick={() => { setExpanded(service.id); choose({ kind: 'overview', id: service.id }) }}>
             <span className="map-service-color" aria-hidden="true" />{service.name}
           </button>
           {child && <span hidden id={description}>선택한 요청 · {requestName(child)}</span>}
@@ -137,7 +138,7 @@ export function ServerMap() {
   const route = plan?.route ?? emptyRoute
   const [reading, setReading] = useState<Observation | null>(null)
   const [pending, setPending] = useState(false)
-  const [playback, setPlayback] = useState<{ mode: 'auto' | 'step'; key: number } | null>(null)
+  const [playback, setPlayback] = useState<Playback>(() => scenario ? { mode: 'waiting', key: 0 } : null)
   const [stage, setStage] = useState(0)
   const [selectedNode, setSelectedNode] = useState<NodeId | null>(null)
   const [speedIndex, setSpeedIndex] = useState(0)
@@ -147,37 +148,71 @@ export function ServerMap() {
   const tracePanel = useRef<HTMLElement>(null)
   const draw = useRef<((position: number) => void) | null>(null)
   const inflight = useRef<AbortController | null>(null)
-  const revision = useRef(0)
   const end = route.length
+  const playing = playback !== null && playback !== 'finished'
 
   useEffect(() => () => inflight.current?.abort(), [])
   useEffect(() => {
-    if (!playback || !end) return
+    if (!playing || playback.mode !== 'waiting') return
+    const diagram = tracePanel.current?.querySelector('.map-trace-diagram')
+    if (!diagram) return
+
+    // Only a new request arms this observer. Manual controls invalidate its key.
+    const { key } = playback
+    let visible = false
+    function start() {
+      if (!visible || document.hidden || key !== playbackKey.current) return
+      const nextKey = ++playbackKey.current
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setStage(end)
+        setPlayback('finished')
+      } else {
+        position.current = 0
+        setPlayback({ mode: 'auto', key: nextKey })
+      }
+    }
+    const observer = new IntersectionObserver(entries => {
+      visible = entries[entries.length - 1].intersectionRatio >= 0.5
+      start()
+    }, { threshold: 0.5 })
+    observer.observe(diagram)
+    document.addEventListener('visibilitychange', start)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', start)
+    }
+  }, [end, playback, playing])
+
+  useEffect(() => {
+    if (!playing || playback.mode === 'waiting' || !end) return
+    const { mode, key } = playback
     let frame: number
     let last: number | undefined
     const duration = stage === end ? 1600 : stage === 0 ? 680 : 980
     function tick(now: number) {
-      if (playback?.key !== playbackKey.current) return
+      if (key !== playbackKey.current) return
       position.current = Math.min(1, position.current + Math.min(64, now - (last ?? now)) * speeds[speedIndex] / duration)
       last = now
       draw.current?.(position.current)
       if (position.current < 1) frame = requestAnimationFrame(tick)
-      else if (playback.mode === 'auto' && stage < end) {
+      else if (mode === 'auto' && stage < end) {
         position.current = 0
         setStage(stage + 1)
-      } else setPlayback(null)
+      } else setPlayback(stage === end ? 'finished' : null)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [end, playback, speedIndex, stage])
+  }, [end, playback, playing, speedIndex, stage])
 
   function pausePlayback() {
+    if (!playing) return
     playbackKey.current++
     setPlayback(null)
   }
 
   function seek(next: number) {
-    pausePlayback()
+    playbackKey.current++
+    setPlayback(next === end ? 'finished' : null)
     position.current = 1
     setStage(next)
     draw.current?.(1)
@@ -205,9 +240,9 @@ export function ServerMap() {
   const resetSelection = useCallback((next: Selection) => {
     inflight.current?.abort()
     inflight.current = null
-    playbackKey.current++
+    const key = ++playbackKey.current
     setPending(false)
-    setPlayback(null)
+    setPlayback(next.kind === 'request' ? { mode: 'waiting', key } : null)
     position.current = 1
     setStage(0)
     setSelectedNode(null)
@@ -247,8 +282,8 @@ export function ServerMap() {
   }
 
   function togglePlayback() {
-    if (playback) pausePlayback()
-    else if (stage === end && position.current >= 1) play('auto', 0)
+    if (playing) pausePlayback()
+    else if (playback === 'finished') play('auto', 0)
     else play('auto', stage, false)
   }
 
@@ -324,8 +359,8 @@ export function ServerMap() {
               <div className="map-actions" role="group" aria-label="요청과 재생 제어">
                 <button type="button" disabled={stage === 0} onClick={() => seek(stage - 1)}><ArrowLeft size={15} aria-hidden="true" />이전</button>
                 <button type="button" className="map-play" onClick={togglePlayback}>
-                  {playback ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-                  {playback ? '일시정지' : '자동 재생'}
+                  {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+                  {playing ? '일시정지' : playback === 'finished' ? '다시 보기' : '자동 재생'}
                 </button>
                 <button type="button" className="map-primary" disabled={response} onClick={() => play('step', stage + 1)}>다음<ArrowRight size={15} aria-hidden="true" /></button>
               </div>
