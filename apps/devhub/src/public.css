@@ -164,6 +164,36 @@
 }
 .note-bottom time { font: 600 .68rem/1.4 ui-monospace, monospace; color: var(--paper-muted); letter-spacing: .015em; }
 .note-bottom svg { flex: none; width: 18px; height: 18px; }
+.note-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 15px;
+  background: #8c3249;
+  color: #fff9ed;
+  border-radius: 24px;
+  font-size: .92rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.note-play::after { content: ''; position: absolute; inset: 0; }
+.note-play:hover { background: #702339; }
+.note-play svg { width: 15px; height: 15px; }
+.note-intro {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--paper-muted);
+  background: transparent;
+  border: 0;
+  font-size: .85rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.note-intro:focus-visible, .note-play:focus-visible { outline: 3px solid var(--yw-focus); outline-offset: 3px; }
 .desk-footer {
   width: min(1040px, calc(100% - 64px));
   margin-inline: auto;

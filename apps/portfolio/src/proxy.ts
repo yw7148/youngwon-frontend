@@ -10,6 +10,7 @@ function getLocaleFromPathname(pathname: string): Locale | null {
 function withLocaleCookie(response: NextResponse, locale: Locale) {
   response.cookies.set(localeCookieName, locale, {
     path: "/",
+    maxAge: 31536000,
     sameSite: "lax",
   });
 
@@ -20,9 +21,11 @@ function redirectToDefaultLocale(request: NextRequest) {
   const url = request.nextUrl.clone();
   const pathname = url.pathname === "/" ? "" : url.pathname;
 
-  url.pathname = `/${routing.defaultLocale}${pathname}`;
+  const previous = request.cookies.get(localeCookieName)?.value;
+  const locale = previous && isLocale(previous) ? previous : routing.defaultLocale;
+  url.pathname = `/${locale}${pathname}`;
 
-  return withLocaleCookie(NextResponse.redirect(url), routing.defaultLocale);
+  return withLocaleCookie(NextResponse.redirect(url), locale);
 }
 
 export function proxy(request: NextRequest) {

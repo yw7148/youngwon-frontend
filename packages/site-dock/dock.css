@@ -80,7 +80,7 @@
 .site-dock {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 86fr 87fr 106fr 108fr 108fr;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0;
   width: min(100%, 510px);
   padding: 5px;
@@ -113,10 +113,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+.site-dock svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.site-dock [data-icon="github"] { fill: currentColor; stroke: none; }
+.site-dock [data-icon="more"] { stroke-width: 4; }
 .site-dock summary { cursor: pointer; list-style: none; }
 .site-dock summary::-webkit-details-marker { display: none; }
 .site-dock .dock-item svg { width: 19px; height: 19px; flex: none; }
-.site-dock .dock-item[aria-current], .dock-more[open] > .dock-item {
+.site-dock .dock-item[aria-current], .dock-more[open] > .dock-item, .dock-more:has([aria-current]) > .dock-item {
   background: var(--yw-glass-active);
   color: var(--yw-active);
 }
@@ -132,7 +135,9 @@
   top: calc(100% + 12px);
   right: 0;
   display: grid;
-  width: min(210px, calc(100vw - 48px));
+  width: min(224px, calc(100vw - 48px));
+  max-height: calc(100dvh - 120px - env(safe-area-inset-bottom));
+  overflow-y: auto;
   margin: 0;
   padding: 6px;
   list-style: none;
@@ -161,18 +166,19 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+.dock-panel [aria-pressed="true"]::after { content: "✓"; margin-inline-start: auto; color: var(--yw-active); }
 .dock-panel a[aria-current] { background: var(--yw-surface); color: var(--yw-link); }
 @media (hover: hover) {
   .site-dock .dock-item:hover { background: var(--yw-glass-active); text-decoration: none; }
   .dock-panel :is(a, button):hover { background: var(--yw-surface); color: var(--yw-link); text-decoration: none; }
 }
 .dock-panel svg { width: 17px; height: 17px; flex: none; }
-.site-dock .theme-icon-sun, .dark .site-dock .theme-icon-moon { display: none; }
-.dark .site-dock .theme-icon-sun { display: block; }
+.site-dock [data-icon="sun"], .dark .site-dock [data-icon="moon"] { display: none; }
+.dark .site-dock [data-icon="sun"] { display: block; }
 
 @media (max-width: 600px) {
   .site-header { padding-top: max(17px, env(safe-area-inset-top)); }
-  .site-dock { width: min(100%, 352px); grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 4px; }
+  .site-dock { width: min(100%, 352px); padding: 4px; }
   .site-dock .dock-item { flex-direction: column; gap: 7px; min-height: 55px; font-size: clamp(10.5px, 3.25vw, 12.7px); }
   .site-dock .dock-item svg { width: 20px; height: 20px; }
 }

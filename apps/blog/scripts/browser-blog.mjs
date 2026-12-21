@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const baseURL = 'http://127.0.0.1:4321';
+const baseURL = process.env.BLOG_BASE_URL || 'http://127.0.0.1:4321';
 const site = 'https://blog.youngwon.me';
 const post = '/posts/payment-migration/';
 const browser = await chromium.launch();
@@ -46,7 +46,7 @@ async function checkPage(width, height, colorScheme) {
   await page.keyboard.press('Tab');
   assert.equal(await page.locator(':focus').getAttribute('href'), '#content');
   const root = page.locator('html');
-  const navigation = page.getByRole('navigation', { name: '사이트 및 블로그 메뉴' });
+  const navigation = page.getByRole('navigation', { name: '사이트 메뉴' });
   const menu = navigation.locator('.dock-more');
   const trigger = menu.locator('summary');
   const panel = menu.locator('.dock-panel');
@@ -55,7 +55,7 @@ async function checkPage(width, height, colorScheme) {
   assert.equal(await navigation.locator('[aria-current]').getAttribute('href'), '/');
   assert.equal(await navigation.getByRole('link', { name: '전체 글', exact: true }).count(), 0);
   const items = await navigation.locator(':scope > .dock-item, :scope > .dock-more > summary').all();
-  assert.equal(items.length, 4);
+  assert.equal(items.length, 5);
   const dock = await navigation.boundingBox();
   const targets = await Promise.all(items.map((item) => item.boundingBox()));
   const firstTarget = targets[0];
@@ -192,14 +192,22 @@ async function checkDeepLinkAndImageFailure() {
     await page.evaluate(() => document.fonts.ready);
     const rowBeforeFailure = await row.boundingBox();
 
-    await page.route(coverUrl, (route) => route.abort());
+    let attempts = 0;
+    await page.route(coverUrl, (route) => ++attempts === 2 ? route.continue() : route.abort());
     await page.reload();
-    await row.locator('.post-card-image[hidden]').waitFor({ state: 'attached' });
+    await row.locator('.post-card-image[loading="eager"]:visible').waitFor();
+    assert.equal(attempts, 2);
+    await cover.evaluate((image) => image.decode());
+
+    await page.reload();
+    await row.locator('.post-card-image[loading="eager"][hidden]').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.querySelector('.post-card-image[loading="eager"]')?.complete);
+    assert.equal(attempts, 4);
     await page.evaluate(() => document.fonts.ready);
     assert.deepEqual(await row.boundingBox(), rowBeforeFailure);
     assert.ok(await row.locator('h2 a').isVisible());
     assert.ok(await row.locator('time').isVisible());
-    console.log('Direct filter URL and image failure passed.');
+    console.log('Direct filter URL, one retry and persistent image failure passed.');
   } finally {
     await context.close();
   }

@@ -177,7 +177,7 @@ async function verifyLocale(browser, baseUrl, locale) {
   const targetLocale = locale === "ko" ? "en" : "ko";
   assert.equal(await more.textContent(), spec.more);
   assert.deepEqual(await hrefs(navigation.locator(":scope > a")),
-    [`/${locale}`, `/${locale}/about`, serviceHrefs[1], "https://github.com/yw7148"]);
+    [`/${locale}`, serviceHrefs[0], serviceHrefs[1], "https://github.com/yw7148"]);
   assert.equal(await navigation.locator("[aria-current=page]").getAttribute("href"), `/${locale}`);
   assert.equal(await navigation.locator('[href="https://github.com/yw7148"]').getAttribute("rel"), "noopener noreferrer");
   assert.equal(await panel.isVisible(), false);
@@ -190,7 +190,7 @@ async function verifyLocale(browser, baseUrl, locale) {
   await page.keyboard.press("Enter");
   await panel.waitFor();
   await page.keyboard.press("Tab");
-  assert.equal(await page.locator(":focus").getAttribute("href"), serviceHrefs[0]);
+  assert.equal(await page.locator(":focus").getAttribute("href"), `/${locale}/about`);
   await page.keyboard.press("Escape");
   assert.equal(await panel.isVisible(), false);
   assert.ok(await more.evaluate(element => element === document.activeElement));

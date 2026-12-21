@@ -1,6 +1,5 @@
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ThemeProvider } from 'next-themes'
 import { Home } from './Home'
 import { PublicDock } from './PublicDock'
 import './style.css'
@@ -19,23 +18,21 @@ if (window.self !== window.top && isAdmin) {
   void import('./oidc').then(({ finishFramedLogin }) => finishFramedLogin())
 } else createRoot(root).render(
   <StrictMode>
-    <ThemeProvider attribute="class" defaultTheme="light" enableColorScheme={false}>
-      <div className={`public-shell${isAdmin ? ' admin-shell' : isServerMap ? ' map-shell' : ''}`}>
-        <a className="skip-link" href="#main">본문 바로가기</a>
-        <PublicDock admin={isAdmin} home={!isAdmin && !isServerMap && !isSerendipity} />
-        {isAdmin ? (
-          <Suspense fallback={<main id="main" className="home" tabIndex={-1}><p role="status">인증 확인 중…</p></main>}><AdminGate /></Suspense>
-        ) : isServerMap ? (
-          <Suspense fallback={<main id="main" className="home" tabIndex={-1}><p role="status">서버 지도 불러오는 중…</p></main>}><ServerMap /></Suspense>
-        ) : isSerendipity ? (
-          <Suspense fallback={<main id="main" className="home" tabIndex={-1}><p role="status">실험실을 여는 중…</p></main>}><Serendipity /></Suspense>
-        ) : <Home />}
-        <footer className="desk-footer">
-          <span className="desk-brand"><span className="desk-brand-mark" aria-hidden="true" />DevHub · Youngwon</span>
-          {isAdmin && <span>관리자 전용 공간</span>}
-          {isSerendipity && <span>공개 실험실</span>}
-        </footer>
-      </div>
-    </ThemeProvider>
+    <div className={`public-shell${isAdmin ? ' admin-shell' : isServerMap ? ' map-shell' : ''}`}>
+      <a className="skip-link" href="#main">본문 바로가기</a>
+      <PublicDock admin={isAdmin} home={!isAdmin && !isServerMap && !isSerendipity} />
+      {isAdmin ? (
+        <Suspense fallback={<main id="main" className="home" tabIndex={-1}><p role="status">인증 확인 중…</p></main>}><AdminGate /></Suspense>
+      ) : isServerMap ? (
+        <Suspense fallback={<main id="main" className="home" tabIndex={-1}><p role="status">서버 지도 불러오는 중…</p></main>}><ServerMap /></Suspense>
+      ) : isSerendipity ? (
+        <Suspense fallback={<main id="main" className="home" tabIndex={-1}><p role="status">실험실을 여는 중…</p></main>}><Serendipity /></Suspense>
+      ) : <Home />}
+      <footer className="desk-footer">
+        <span className="desk-brand"><span className="desk-brand-mark" aria-hidden="true" />DevHub · Youngwon</span>
+        {isAdmin && <span>관리자 전용 공간</span>}
+        {isSerendipity && <span>공개 실험실</span>}
+      </footer>
+    </div>
   </StrictMode>,
 )

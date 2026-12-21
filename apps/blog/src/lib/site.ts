@@ -22,7 +22,7 @@ export const AUTHOR = {
   email: 'mailto:youngwon@youngwon.me',
 } as const;
 
-// Enable only after the public DevHub domain is ready for visitors.
+// Optional duplicate link in the footer. The shared dock always includes Workshop.
 export function getDevHubUrl(enabled: string | undefined) {
   return enabled === 'true' ? siteLinks.workshop : undefined;
 }

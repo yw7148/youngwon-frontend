@@ -2,6 +2,8 @@ import react from '@vitejs/plugin-react'
 import { toNodeHandler } from '@modelcontextprotocol/node'
 import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
+import { hash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { adminUI } from './server/admin-ui.js'
 import { serveTrends } from './server/serendipity-trends.js'
@@ -52,10 +54,23 @@ function serveEthos(req: IncomingMessage, res: ServerResponse, next: (error?: un
   next()
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
+  const preferences = readFileSync(new URL('../../packages/site-dock/preferences.js', import.meta.url), 'utf8')
+  const fileName = 'assets/site-preferences-' + hash('sha256', preferences).slice(0, 12) + '.js'
   const { VITE_DEVHUB_API_ORIGIN } = loadEnv(mode, process.cwd())
   return {
     plugins: [
+      {
+        name: 'site-preferences',
+        // Ethos permits only same-origin scripts. Block parsing until preferences are applied.
+        generateBundle() {
+          this.emitFile({ type: 'asset', fileName, source: preferences })
+        },
+        transformIndexHtml() {
+          const script = command === 'build' ? { attrs: { src: '/' + fileName } } : { children: preferences }
+          return [{ tag: 'script', ...script, injectTo: 'head-prepend' }]
+        },
+      },
       {
         name: 'serendipity-trends',
         configureServer(server) {
