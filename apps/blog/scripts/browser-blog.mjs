@@ -192,14 +192,22 @@ async function checkDeepLinkAndImageFailure() {
     await page.evaluate(() => document.fonts.ready);
     const rowBeforeFailure = await row.boundingBox();
 
-    await page.route(coverUrl, (route) => route.abort());
+    let attempts = 0;
+    await page.route(coverUrl, (route) => ++attempts === 2 ? route.continue() : route.abort());
     await page.reload();
-    await row.locator('.post-card-image[hidden]').waitFor({ state: 'attached' });
+    await row.locator('.post-card-image[loading="eager"]:visible').waitFor();
+    assert.equal(attempts, 2);
+    await cover.evaluate((image) => image.decode());
+
+    await page.reload();
+    await row.locator('.post-card-image[loading="eager"][hidden]').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.querySelector('.post-card-image[loading="eager"]')?.complete);
+    assert.equal(attempts, 4);
     await page.evaluate(() => document.fonts.ready);
     assert.deepEqual(await row.boundingBox(), rowBeforeFailure);
     assert.ok(await row.locator('h2 a').isVisible());
     assert.ok(await row.locator('time').isVisible());
-    console.log('Direct filter URL and image failure passed.');
+    console.log('Direct filter URL, one retry and persistent image failure passed.');
   } finally {
     await context.close();
   }

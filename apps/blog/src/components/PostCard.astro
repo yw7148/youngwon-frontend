@@ -52,9 +52,30 @@ const Heading = compact ? 'h2' : 'h3';
 </article>
 
 <script>
+  // WebKit can drop concurrent CDN transfers. Retry failed covers once, one at a time.
+  let retries = Promise.resolve();
   for (const image of document.querySelectorAll<HTMLImageElement>('.post-card-image')) {
-    image.addEventListener('error', () => { image.hidden = true; }, { once: true });
-    if (image.complete && image.naturalWidth === 0) image.hidden = true;
+    const retry = () => {
+      image.hidden = true;
+      const src = image.src;
+      if (new URL(src).origin !== 'https://assets.youngwon.me') return;
+      // Let the browser finish handling the failed load before reusing its URL.
+      const ready = new Promise(resolve => setTimeout(resolve, 200));
+      retries = retries.then(async () => {
+        await ready;
+        image.removeAttribute('src');
+        image.loading = 'eager';
+        image.src = src;
+        try {
+          await image.decode();
+          image.hidden = false;
+        } catch {
+          // Keep the title and metadata visible without a broken image.
+        }
+      });
+    };
+    if (image.complete && image.naturalWidth === 0) retry();
+    else image.addEventListener('error', retry, { once: true });
   }
 </script>
 
