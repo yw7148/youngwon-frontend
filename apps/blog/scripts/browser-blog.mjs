@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const baseURL = 'http://127.0.0.1:4321';
+const baseURL = process.env.BLOG_BASE_URL || 'http://127.0.0.1:4321';
 const site = 'https://blog.youngwon.me';
 const post = '/posts/payment-migration/';
 const browser = await chromium.launch();
@@ -46,7 +46,7 @@ async function checkPage(width, height, colorScheme) {
   await page.keyboard.press('Tab');
   assert.equal(await page.locator(':focus').getAttribute('href'), '#content');
   const root = page.locator('html');
-  const navigation = page.getByRole('navigation', { name: '사이트 및 블로그 메뉴' });
+  const navigation = page.getByRole('navigation', { name: '사이트 메뉴' });
   const menu = navigation.locator('.dock-more');
   const trigger = menu.locator('summary');
   const panel = menu.locator('.dock-panel');
@@ -55,7 +55,7 @@ async function checkPage(width, height, colorScheme) {
   assert.equal(await navigation.locator('[aria-current]').getAttribute('href'), '/');
   assert.equal(await navigation.getByRole('link', { name: '전체 글', exact: true }).count(), 0);
   const items = await navigation.locator(':scope > .dock-item, :scope > .dock-more > summary').all();
-  assert.equal(items.length, 4);
+  assert.equal(items.length, 5);
   const dock = await navigation.boundingBox();
   const targets = await Promise.all(items.map((item) => item.boundingBox()));
   const firstTarget = targets[0];

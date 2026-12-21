@@ -200,6 +200,11 @@ select {
   z-index: 1;
 }
 
+.post-card .post-card-meta {
+  width: fit-content;
+  color: color-mix(in srgb, var(--muted) 62%, var(--text));
+}
+
 .post-card-meta {
   display: flex;
   flex-wrap: wrap;
@@ -211,7 +216,7 @@ select {
 }
 
 .post-card h3 {
-  margin: 6px 0;
+  margin: 0 0 5px;
   font-size: clamp(1.12rem, 2vw, 1.3rem);
   line-height: 1.3;
 }

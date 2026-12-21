@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
-import { ThemeProvider } from "@/components/theme-provider";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import "./globals.css";
 import "./portfolio.css";
+
+const preferences = readFileSync(join(process.cwd(), "../../packages/site-dock/preferences.js"), "utf8");
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://youngwon.me"),
@@ -41,7 +44,8 @@ export default function RootLayout({
       lang="ko"
       suppressHydrationWarning
     >
-      <body><ThemeProvider attribute="class" defaultTheme="light">{children}</ThemeProvider></body>
+      <head><script dangerouslySetInnerHTML={{ __html: preferences }} /></head>
+      <body>{children}</body>
     </html>
   );
 }

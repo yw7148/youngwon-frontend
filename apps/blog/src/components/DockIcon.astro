@@ -1,0 +1,8 @@
+---
+import { icons } from '../../../../packages/site-dock/icons';
+interface Props { name: keyof typeof icons }
+const { name } = Astro.props;
+---
+<svg aria-hidden="true" data-icon={name} viewBox={name === 'github' ? '0 0 16 16' : '0 0 24 24'}>
+  <path d={icons[name]} />
+</svg>

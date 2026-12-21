@@ -35,7 +35,7 @@ npm run test:browser --workspace=blog-frontend
 
 - **원고가 표시되지 않을 때** `CONTENT_REPOSITORY`(`owner/repository`)와 `CONTENT_REF`를 확인합니다. 기본값은 `yw7148/blog.youngwon.me-content`와 `main`입니다. GitHub API 호출 한도에 걸리면 읽기 전용 토큰을 `GITHUB_TOKEN`에 설정합니다.
 - **조회수·좋아요·댓글이 필요할 때** `UPSTASH_REDIS_REST_URL`과 `UPSTASH_REDIS_REST_TOKEN`을 함께 설정합니다. 댓글 작성에는 `COMMENT_HMAC_SECRET`도 필요하며 32바이트 이상의 무작위 값을 권장합니다.
-- **선택 기능을 켤 때** Cloudflare Web Analytics에는 `PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN`을 사용합니다. DevHub 링크는 공개 DNS와 HTTPS 접속을 확인한 뒤 `PUBLIC_DEVHUB_ENABLED=true`로 표시합니다.
+- **선택 기능을 켤 때** Cloudflare Web Analytics에는 `PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN`을 사용합니다. 상단 작업실 링크는 항상 표시합니다. 하단에도 DevHub 링크를 추가하려면 `PUBLIC_DEVHUB_ENABLED=true`를 설정합니다.
 
 GitHub 토큰, Redis 자격 증명, 댓글 비밀값은 서버 전용입니다. `PUBLIC_` 접두사는 브라우저에 공개되는 변수에만 사용하고 `.env`는 커밋에서 제외합니다.
 
